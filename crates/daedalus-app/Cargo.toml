@@ -17,6 +17,7 @@ eframe.workspace = true
 egui.workspace = true
 serde.workspace = true
 toml.workspace = true
+portable-pty.workspace = true
 
 [lints]
 workspace = true

@@ -222,3 +222,43 @@ fn visuals() -> Visuals {
     w.open.corner_radius = r4;
     v
 }
+
+/// Terminal ANSI palette (normal 0–7, bright 8–15), tuned to the theme.
+pub const ANSI: [Color32; 16] = [
+    hex(0x3B3E43),
+    hex(0xE06C75),
+    hex(0x6AAB73),
+    hex(0xE0A458),
+    hex(0x56A8F5),
+    hex(0xC77DBB),
+    hex(0x2AACB8),
+    hex(0xBCBEC4),
+    hex(0x6F737A),
+    hex(0xF07F88),
+    hex(0x87C78F),
+    hex(0xF0C27B),
+    hex(0x7FBDF8),
+    hex(0xD99BD0),
+    hex(0x5CC9D4),
+    hex(0xDFE1E5),
+];
+
+/// xterm 256-colour index → colour.
+pub fn xterm_color(i: u8) -> Color32 {
+    match i {
+        0..=15 => ANSI[i as usize],
+        16..=231 => {
+            const LEVELS: [u8; 6] = [0, 95, 135, 175, 215, 255];
+            let n = i - 16;
+            Color32::from_rgb(
+                LEVELS[(n / 36) as usize],
+                LEVELS[((n / 6) % 6) as usize],
+                LEVELS[(n % 6) as usize],
+            )
+        }
+        232..=255 => {
+            let v = 8 + 10 * (i - 232);
+            Color32::from_rgb(v, v, v)
+        }
+    }
+}

@@ -24,6 +24,7 @@ pub enum Icon {
     More,
     Maximize,
     Minimize,
+    Plus,
 }
 
 /// Maps the 24×24 SVG viewBox into `rect`.
@@ -187,6 +188,10 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
         }
         Icon::Maximize => c.rect(5.0, 5.0, 14.0, 14.0, 1.0),
         Icon::Minimize => c.line(&[(5.0, 12.0), (19.0, 12.0)]),
+        Icon::Plus => {
+            c.line(&[(5.0, 12.0), (19.0, 12.0)]);
+            c.line(&[(12.0, 5.0), (12.0, 19.0)]);
+        }
     }
 }
 

@@ -8,10 +8,12 @@ pub mod index;
 pub mod language;
 pub mod placeholder;
 pub mod project;
+pub mod run;
 pub mod search;
 pub mod settings;
 pub mod state;
 pub mod syntax;
+pub mod terminal;
 
 pub use buffer::{LineCol, LineEnding, TextBuffer};
 pub use command::{Command, CommandBus, EditorAction, Placement, WindowId};

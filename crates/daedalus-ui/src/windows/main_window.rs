@@ -424,6 +424,10 @@ fn bottom_tool(ui: &mut Ui, state: &AppState, bus: &mut CommandBus, active: Wind
             widgets::chip(&mut hui, &state.run.config_name);
         }
     }
+    if active == WindowId::Terminal {
+        hui.spacing_mut().item_spacing.x = 2.0;
+        windows::terminal::header(&mut hui, state, bus);
+    }
     hui.with_layout(Layout::right_to_left(Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         if widgets::icon_toggle(
@@ -457,12 +461,40 @@ fn bottom_tool(ui: &mut Ui, state: &AppState, bus: &mut CommandBus, active: Wind
         }
         ui.add_space(8.0);
         if active == WindowId::Run {
+            let running = state.run.status == RunStatus::Running;
+            if running {
+                if widgets::icon_toggle(
+                    ui,
+                    Icon::Stop,
+                    theme::ERROR,
+                    false,
+                    "Stop (Ctrl+F2)",
+                    vec2(22.0, 22.0),
+                )
+                .clicked()
+                {
+                    bus.push(Command::Stop);
+                }
+            } else if widgets::icon_toggle(
+                ui,
+                Icon::Play,
+                theme::SUCCESS,
+                false,
+                "Rerun (Shift+F10)",
+                vec2(22.0, 22.0),
+            )
+            .clicked()
+            {
+                bus.push(Command::Run);
+            }
+            ui.add_space(8.0);
             run_status(ui, &state.run.status);
         }
     });
 
     match active {
         WindowId::Run => run_console(ui, state),
+        WindowId::Terminal => windows::terminal::body(ui, state, bus),
         other => windows::stub::tool_body(ui, other),
     }
 }

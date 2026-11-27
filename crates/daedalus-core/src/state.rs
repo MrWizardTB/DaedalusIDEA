@@ -14,9 +14,11 @@ use crate::config::{Config, unix_now};
 use crate::index::{ProjectIndex, SymbolKind};
 use crate::language::Language;
 use crate::project::{NodeId, NodeKind, ProjectTree};
+use crate::run::{self, RunConfig};
 use crate::search::{Candidate, Category, Target};
 use crate::settings::{self as settings_reg, SettingsPage};
 use crate::syntax::Syntax;
+use crate::terminal::Screen;
 
 /// Files larger than this are refused (the editor is not a hex viewer).
 pub const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
@@ -144,11 +146,87 @@ pub enum RunStatus {
     },
 }
 
+/// Lines kept in the Run console.
+pub const CONSOLE_LIMIT: usize = 50_000;
+
 #[derive(Clone, Debug, Default)]
 pub struct RunState {
     pub config_name: String,
     pub status: RunStatus,
     pub console: Vec<ConsoleLine>,
+    /// Detected configurations for the open project.
+    pub configs: Vec<RunConfig>,
+    pub selected: usize,
+}
+
+impl RunState {
+    pub fn push_line(&mut self, line: ConsoleLine) {
+        if self.console.len() >= CONSOLE_LIMIT {
+            self.console.drain(..CONSOLE_LIMIT / 10);
+        }
+        self.console.push(line);
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct TerminalSession {
+    pub id: u64,
+    /// Tab label, e.g. "zsh: labyrinth-core".
+    pub title: String,
+    pub screen: Screen,
+    /// Set when the shell has exited (message shown in the tab body).
+    pub exited: Option<String>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct TerminalsState {
+    pub sessions: Vec<TerminalSession>,
+    pub active: usize,
+    next_id: u64,
+}
+
+impl TerminalsState {
+    pub fn get_mut(&mut self, id: u64) -> Option<&mut TerminalSession> {
+        self.sessions.iter_mut().find(|t| t.id == id)
+    }
+
+    pub fn active(&self) -> Option<&TerminalSession> {
+        self.sessions.get(self.active)
+    }
+}
+
+/// Shell to start: an explicit request, then Settings › Tools, then `$SHELL`,
+/// then the first of zsh / bash / sh found on `PATH`.
+pub fn resolve_shell(requested: Option<&str>, configured: &str) -> String {
+    if let Some(r) = requested {
+        return which(r).unwrap_or_else(|| r.to_owned());
+    }
+    if !configured.trim().is_empty() {
+        return configured.trim().to_owned();
+    }
+    if cfg!(windows) {
+        return std::env::var("COMSPEC").unwrap_or_else(|_| "cmd.exe".into());
+    }
+    if let Ok(sh) = std::env::var("SHELL")
+        && !sh.is_empty()
+    {
+        return sh;
+    }
+    ["zsh", "bash", "sh"]
+        .iter()
+        .find_map(|s| which(s))
+        .unwrap_or_else(|| "/bin/sh".into())
+}
+
+/// Look a program up on `PATH`.
+pub fn which(name: &str) -> Option<String> {
+    if name.contains('/') {
+        return Path::new(name).is_file().then(|| name.to_owned());
+    }
+    std::env::split_paths(&std::env::var_os("PATH")?)
+        .map(|d| d.join(name))
+        .find(|p| p.is_file())
+        .map(|p| p.display().to_string())
 }
 
 #[derive(Clone, Debug, Default)]
@@ -216,6 +294,8 @@ pub struct AppState {
     /// Search index of the open project.
     pub index: ProjectIndex,
     pub indexing: bool,
+    /// Shell sessions in the Terminal tool window.
+    pub terminals: TerminalsState,
     /// Effects queued by the command being applied.
     effects: Vec<Command>,
 }
@@ -283,9 +363,13 @@ impl AppState {
         self.pending_close = None;
         self.welcome = false;
         self.open_dialog = false;
-        // placeholder: run configurations are detected in milestone 4
+        let configs = run::detect(path, &self.config);
         self.run = RunState {
-            config_name: self.project.name.clone(),
+            config_name: configs
+                .first()
+                .map(|c| c.name.clone())
+                .unwrap_or_else(|| self.project.name.clone()),
+            configs,
             ..RunState::default()
         };
         self.status.branch = self
@@ -571,12 +655,17 @@ impl AppState {
                     _ => self.tree.toggle(id),
                 }
             }
-            Command::ShowWindow(w) => self.show_window(w),
+            Command::ShowWindow(w) => {
+                self.show_window(w);
+                if w == WindowId::Terminal && self.terminals.sessions.is_empty() {
+                    self.new_terminal(None);
+                }
+            }
             Command::ToggleWindow(w) => {
                 if self.is_window_open(w) {
                     self.close_window(w);
                 } else {
-                    self.show_window(w);
+                    return self.apply_inner(Command::ShowWindow(w));
                 }
             }
             Command::CloseWindow(w) => self.close_window(w),
@@ -596,6 +685,83 @@ impl AppState {
                     self.layout.bottom_maximized = !self.layout.bottom_maximized;
                 }
             }
+            Command::Run => self.start_run(),
+            Command::Stop => {
+                if self.run.status == RunStatus::Running {
+                    return Some(Command::StopRun);
+                }
+            }
+            Command::RunOutput(lines) => {
+                for (stream, text) in lines {
+                    let text = run::strip_ansi(&text);
+                    let kind = run::classify(stream, &text);
+                    self.run.push_line(ConsoleLine::new(kind, text));
+                }
+            }
+            Command::RunFinished {
+                code,
+                millis,
+                stopped,
+            } => {
+                let secs = millis as f32 / 1000.0;
+                let success = code == Some(0) && !stopped;
+                let (kind, text) = match (stopped, code) {
+                    (true, _) => (ConsoleKind::Warning, "Process stopped".to_owned()),
+                    (false, Some(c)) => (
+                        if c == 0 {
+                            ConsoleKind::Dim
+                        } else {
+                            ConsoleKind::Error
+                        },
+                        format!("Process finished with exit code {c}"),
+                    ),
+                    (false, None) => (ConsoleKind::Error, "Process terminated by a signal".into()),
+                };
+                self.run
+                    .push_line(ConsoleLine::new(ConsoleKind::Normal, ""));
+                self.run.push_line(ConsoleLine::new(kind, text));
+                self.run.status = RunStatus::Finished { secs, success };
+            }
+            Command::NewTerminal(shell) => self.new_terminal(shell.as_deref()),
+            Command::SelectTerminal(i) => {
+                if i < self.terminals.sessions.len() {
+                    self.terminals.active = i;
+                }
+            }
+            Command::CloseTerminal(id) => {
+                if let Some(i) = self.terminals.sessions.iter().position(|t| t.id == id) {
+                    let s = self.terminals.sessions.remove(i);
+                    let n = self.terminals.sessions.len();
+                    if self.terminals.active >= n {
+                        self.terminals.active = n.saturating_sub(1);
+                    }
+                    if s.exited.is_none() {
+                        return Some(Command::CloseTerminal(id));
+                    }
+                }
+            }
+            Command::TerminalOutput { id, bytes } => {
+                if let Some(t) = self.terminals.get_mut(id) {
+                    t.screen.feed(&bytes);
+                    let reply = t.screen.take_responses();
+                    if !reply.is_empty() {
+                        return Some(Command::TerminalInput { id, bytes: reply });
+                    }
+                }
+            }
+            Command::TerminalResize { id, cols, rows } => {
+                if let Some(t) = self.terminals.get_mut(id) {
+                    t.screen.resize(cols.into(), rows.into());
+                    if t.exited.is_none() {
+                        return Some(Command::TerminalResize { id, cols, rows });
+                    }
+                }
+            }
+            Command::TerminalExited { id, message } => {
+                if let Some(t) = self.terminals.get_mut(id) {
+                    t.exited = Some(message);
+                }
+            }
             Command::ToggleMinimap => {
                 self.config.editor.show_minimap = !self.config.editor.show_minimap;
                 self.effects.push(Command::SaveConfig);
@@ -606,7 +772,11 @@ impl AppState {
             Command::ForceQuit
             | Command::PasteFromClipboard
             | Command::SaveConfig
-            | Command::IndexProject(_) => return Some(cmd),
+            | Command::IndexProject(_)
+            | Command::TerminalInput { .. }
+            | Command::StartRun(_)
+            | Command::StopRun
+            | Command::SpawnTerminal { .. } => return Some(cmd),
             other => return Some(other),
         }
         None
@@ -661,6 +831,81 @@ impl AppState {
                 b.redo();
             }
         }
+    }
+
+    fn start_run(&mut self) {
+        if self.run.status == RunStatus::Running {
+            self.report(
+                "A process is already running; stop it first (Ctrl+F2)",
+                true,
+            );
+            return;
+        }
+        let Some(root) = self.project.root.clone() else {
+            self.report("Open a project to run it", true);
+            return;
+        };
+        // Re-detect so Settings changes (cargo args, Gradle wrapper) apply.
+        self.run.configs = run::detect(&root, &self.config);
+        let Some(cfg) = self
+            .run
+            .configs
+            .get(self.run.selected)
+            .or(self.run.configs.first())
+            .cloned()
+        else {
+            self.report(
+                "Nothing to run: no Cargo.toml or build.gradle(.kts) in the project root",
+                true,
+            );
+            return;
+        };
+        self.run.config_name = cfg.name.clone();
+        self.run.console.clear();
+        self.run.push_line(ConsoleLine::new(
+            ConsoleKind::Dim,
+            format!("$ {}", cfg.command_line()),
+        ));
+        self.run.status = RunStatus::Running;
+        self.layout.bottom = Some(WindowId::Run);
+        self.effects.push(Command::StartRun(cfg));
+    }
+
+    fn new_terminal(&mut self, shell: Option<&str>) {
+        let shell = resolve_shell(shell, &self.config.tools.shell);
+        let short = Path::new(&shell)
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| shell.clone());
+        let place = if self.project.name.is_empty() {
+            "~".to_owned()
+        } else {
+            self.project.name.clone()
+        };
+        let id = self.terminals.next_id;
+        self.terminals.next_id += 1;
+        let (cols, rows) = (120, 30);
+        self.terminals.sessions.push(TerminalSession {
+            id,
+            title: format!("{short}: {place}"),
+            screen: Screen::new(cols, rows),
+            exited: None,
+        });
+        self.terminals.active = self.terminals.sessions.len() - 1;
+        self.layout.bottom = Some(WindowId::Terminal);
+        let cwd = self
+            .project
+            .root
+            .clone()
+            .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
+            .unwrap_or_else(|| PathBuf::from("."));
+        self.effects.push(Command::SpawnTerminal {
+            id,
+            shell,
+            cwd,
+            cols: cols as u16,
+            rows: rows as u16,
+        });
     }
 
     fn request_close(&mut self, i: usize) {
@@ -748,6 +993,7 @@ impl AppState {
                     success: true,
                 },
                 console: ph::run_console(),
+                ..RunState::default()
             },
             status: StatusInfo {
                 branch: "main".into(),
@@ -819,7 +1065,9 @@ mod tests {
     fn effects_are_returned_to_the_app() {
         let mut s = AppState::default();
         assert_eq!(s.apply(Command::Quit), vec![Command::ForceQuit]);
-        assert_eq!(s.apply(Command::Run), vec![Command::Run]);
+        // No project open: Run reports instead of starting anything.
+        assert!(s.apply(Command::Run).is_empty());
+        assert!(s.status.error);
         assert_eq!(s.apply(Command::ToggleMinimap), vec![Command::SaveConfig]);
         assert!(s.apply(Command::NextTab).is_empty());
     }
@@ -909,5 +1157,100 @@ mod tests {
         let dirs = s.tree.nodes.iter().position(|n| n.name == "model").unwrap();
         s.apply(Command::OpenNode(dirs));
         assert!(s.tree.node(dirs).expanded);
+    }
+
+    #[test]
+    fn terminal_sessions_lifecycle() {
+        let mut s = AppState::default();
+        let fx = s.apply(Command::ShowWindow(WindowId::Terminal));
+        assert_eq!(
+            s.terminals.sessions.len(),
+            1,
+            "opening the window starts a shell"
+        );
+        let id = s.terminals.sessions[0].id;
+        assert!(matches!(fx.as_slice(), [Command::SpawnTerminal { id: i, .. }] if *i == id));
+
+        // Output feeds the screen; DSR replies go back to the shell.
+        let fx = s.apply(Command::TerminalOutput {
+            id,
+            bytes: b"$ ls\r\n\x1b[6n".to_vec(),
+        });
+        assert_eq!(s.terminals.sessions[0].screen.screen_text()[0], "$ ls");
+        assert_eq!(
+            fx,
+            vec![Command::TerminalInput {
+                id,
+                bytes: b"\x1b[2;1R".to_vec()
+            }]
+        );
+        // Resizes apply to the screen and reach the PTY.
+        let fx = s.apply(Command::TerminalResize {
+            id,
+            cols: 40,
+            rows: 10,
+        });
+        assert_eq!(s.terminals.sessions[0].screen.size(), (40, 10));
+        assert_eq!(fx.len(), 1);
+
+        s.apply(Command::NewTerminal(Some("bash".into())));
+        assert_eq!(s.terminals.active, 1);
+        assert!(s.terminals.sessions[1].title.starts_with("bash"));
+        // Closing a live shell asks the app to kill it.
+        let fx = s.apply(Command::CloseTerminal(id));
+        assert_eq!(fx, vec![Command::CloseTerminal(id)]);
+        assert_eq!(s.terminals.sessions.len(), 1);
+        assert_eq!(s.terminals.active, 0);
+        let other = s.terminals.sessions[0].id;
+        s.apply(Command::TerminalExited {
+            id: other,
+            message: "exited".into(),
+        });
+        assert!(s.apply(Command::CloseTerminal(other)).is_empty());
+    }
+
+    #[test]
+    fn run_lifecycle() {
+        let dir = std::env::temp_dir().join(format!("daedalus-runstate-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("Cargo.toml"), "[package]\nname = \"maze\"\n").unwrap();
+        let mut s = AppState::default();
+        s.apply(Command::OpenProject(dir.clone()));
+        assert_eq!(s.run.config_name, "maze");
+        let fx = s.apply(Command::Run);
+        assert!(matches!(fx.as_slice(), [Command::StartRun(c)] if c.name == "maze"));
+        assert_eq!(s.run.status, RunStatus::Running);
+        assert_eq!(s.run.console[0].text, "$ cargo run --color never");
+        // Second Run while running is refused.
+        assert!(s.apply(Command::Run).is_empty());
+        s.apply(Command::RunOutput(vec![
+            (crate::run::OutputStream::Stderr, "   Compiling maze".into()),
+            (crate::run::OutputStream::Stdout, "hello".into()),
+        ]));
+        assert_eq!(s.run.console[1].kind, ConsoleKind::Dim);
+        assert_eq!(s.run.console[2].kind, ConsoleKind::Normal);
+        assert_eq!(s.apply(Command::Stop), vec![Command::StopRun]);
+        s.apply(Command::RunFinished {
+            code: None,
+            millis: 500,
+            stopped: true,
+        });
+        assert_eq!(
+            s.run.status,
+            RunStatus::Finished {
+                secs: 0.5,
+                success: false
+            }
+        );
+        assert_eq!(s.run.console.last().unwrap().text, "Process stopped");
+        assert!(s.apply(Command::Stop).is_empty());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn shell_resolution_prefers_request_then_config() {
+        assert_eq!(resolve_shell(None, "/opt/fish"), "/opt/fish");
+        assert!(resolve_shell(Some("sh"), "/opt/fish").ends_with("sh"));
+        assert!(!resolve_shell(None, "").is_empty());
     }
 }

@@ -39,6 +39,7 @@ Dev switches (for layout checks):
 * `DAEDALUS_PPP=1` — pin pixels-per-point, so 1 point = 1 pixel on scaled displays.
 * `DAEDALUS_SHOW="Search Everywhere"` — open a window (by title) at start-up.
 * `DAEDALUS_CONFIG_DIR=/some/dir` — use another settings directory.
+* `DAEDALUS_RUN=1` — start the project's run configuration after opening it.
 
 ## Settings
 

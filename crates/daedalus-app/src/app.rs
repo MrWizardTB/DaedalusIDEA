@@ -11,6 +11,7 @@ use daedalus_core::index::{self, ProjectIndex};
 use daedalus_core::{AppState, Command, CommandBus};
 use egui::{KeyboardShortcut, ViewportCommand};
 
+use crate::processes::Processes;
 use crate::shift_shift::ShiftShift;
 use crate::sysinfo;
 
@@ -31,6 +32,7 @@ pub struct DaedalusApp {
     base_zoom: f32,
     applied_zoom_percent: u32,
     index_job: Option<IndexJob>,
+    processes: Processes,
 }
 
 /// A background project-index build.
@@ -83,12 +85,14 @@ impl DaedalusApp {
             base_zoom,
             applied_zoom_percent: 0,
             index_job: None,
+            processes: Processes::default(),
         }
         .with_startup_path()
     }
 
     /// `daedalus <dir>` opens a project; `daedalus <file>` opens its folder and the file.
     fn with_startup_path(mut self) -> Self {
+        self.open_startup_path();
         // `DAEDALUS_SHOW=<window title>`: open a window at start-up (layout checks).
         if let Ok(title) = std::env::var("DAEDALUS_SHOW")
             && let Some(w) = daedalus_core::WindowId::ALL
@@ -97,9 +101,15 @@ impl DaedalusApp {
         {
             self.bus.push(Command::ShowWindow(w));
         }
+        self
+    }
+
+    fn open_startup_path(&mut self) {
         let Some(arg) = std::env::args_os().nth(1) else {
-            return self;
+            return;
         };
+        // `DAEDALUS_RUN=1`: start the run configuration once the project is open.
+        let run_now = std::env::var_os("DAEDALUS_RUN").is_some();
         let path = std::path::PathBuf::from(arg);
         let path = path.canonicalize().unwrap_or(path);
         if path.is_file() {
@@ -109,7 +119,9 @@ impl DaedalusApp {
         } else {
             self.bus.push(Command::OpenProject(path));
         }
-        self
+        if run_now {
+            self.bus.push(Command::Run);
+        }
     }
 
     fn apply_forced_size(&mut self, ctx: &egui::Context) {
@@ -149,10 +161,17 @@ impl DaedalusApp {
         if modal {
             return;
         }
+        // A focused terminal gets Ctrl+letter keys (Ctrl+C, Ctrl+D, Ctrl+R…);
+        // shortcuts with Alt or function keys still work.
+        let terminal_focused = daedalus_ui::windows::terminal::is_focused(ctx);
         let keymap = &self.keymap;
         let bus = &mut self.bus;
         ctx.input_mut(|i| {
             for (shortcut, cmd) in keymap {
+                let ctrl_only = shortcut.modifiers.command && !shortcut.modifiers.alt;
+                if terminal_focused && ctrl_only {
+                    continue;
+                }
                 if i.consume_shortcut(shortcut) {
                     bus.push(cmd.clone());
                 }
@@ -165,6 +184,18 @@ impl DaedalusApp {
         if pct != self.applied_zoom_percent {
             self.applied_zoom_percent = pct;
             ctx.set_zoom_factor(self.base_zoom * pct as f32 / 100.0);
+        }
+    }
+
+    fn poll_processes(&mut self, ctx: &egui::Context) {
+        let mut out = Vec::new();
+        self.processes.poll_run(&mut out);
+        self.processes.poll_terminals(&mut out);
+        for c in out {
+            self.bus.push(c);
+        }
+        if self.processes.has_pending_terminal_output() {
+            ctx.request_repaint();
         }
     }
 
@@ -245,6 +276,7 @@ impl DaedalusApp {
     fn effect(&mut self, ctx: &egui::Context, cmd: Command) {
         match cmd {
             Command::ForceQuit => {
+                self.processes.shutdown();
                 self.allow_close = true;
                 ctx.send_viewport_cmd(ViewportCommand::Close);
             }
@@ -260,10 +292,46 @@ impl DaedalusApp {
                 }
             }
             Command::IndexProject(root) => self.start_index(ctx, root),
-            Command::Run | Command::Stop => {
-                // placeholder: cargo/Gradle runner wired in milestone 4
-                self.state.report("Runner arrives in milestone 4", false);
+            Command::StartRun(cfg) => {
+                let repaint_ctx = ctx.clone();
+                if let Err(e) = self
+                    .processes
+                    .start_run(&cfg, move || repaint_ctx.request_repaint())
+                {
+                    use daedalus_core::run::OutputStream;
+                    self.bus
+                        .push(Command::RunOutput(vec![(OutputStream::Stderr, e.clone())]));
+                    self.bus.push(Command::RunFinished {
+                        code: None,
+                        millis: 0,
+                        stopped: false,
+                    });
+                    self.state.report(e, true);
+                }
             }
+            Command::StopRun => self.processes.stop_run(),
+            Command::SpawnTerminal {
+                id,
+                shell,
+                cwd,
+                cols,
+                rows,
+            } => {
+                let repaint_ctx = ctx.clone();
+                if let Err(e) =
+                    self.processes
+                        .spawn_terminal(id, &shell, &cwd, cols, rows, move || {
+                            repaint_ctx.request_repaint()
+                        })
+                {
+                    self.bus.push(Command::TerminalExited { id, message: e });
+                }
+            }
+            Command::TerminalInput { id, bytes } => self.processes.write_terminal(id, &bytes),
+            Command::TerminalResize { id, cols, rows } => {
+                self.processes.resize_terminal(id, cols, rows)
+            }
+            Command::CloseTerminal(id) => self.processes.close_terminal(id),
             Command::Debug => {
                 // placeholder: DAP debugger wired in milestone 8
                 self.state.report("Debugger arrives in milestone 8", false);
@@ -294,6 +362,7 @@ impl eframe::App for DaedalusApp {
         self.intercept_close(&ctx);
         self.poll_system();
         self.poll_index();
+        self.poll_processes(&ctx);
         self.apply_zoom(&ctx);
         self.handle_input(&ctx);
         daedalus_ui::show(ui, &self.state, &mut self.bus);

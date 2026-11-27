@@ -10,6 +10,7 @@ use std::path::PathBuf;
 
 use crate::index::ProjectIndex;
 use crate::project::NodeId;
+use crate::run::{OutputStream, RunConfig};
 use crate::settings::{SettingValue, SettingsPage};
 
 /// Every window in the IDE, apart from the main window itself.
@@ -249,6 +250,48 @@ pub enum Command {
     Run,
     Debug,
     Stop,
+    /// Start a process (effect for the app layer).
+    StartRun(RunConfig),
+    /// Kill the running process (effect for the app layer).
+    StopRun,
+    RunOutput(Vec<(OutputStream, String)>),
+    RunFinished {
+        code: Option<i32>,
+        millis: u64,
+        stopped: bool,
+    },
+    // Terminal
+    /// Open a shell tab; `None` uses the configured / login shell.
+    NewTerminal(Option<String>),
+    SelectTerminal(usize),
+    CloseTerminal(u64),
+    /// Start a shell in a PTY (effect for the app layer).
+    SpawnTerminal {
+        id: u64,
+        shell: String,
+        cwd: PathBuf,
+        cols: u16,
+        rows: u16,
+    },
+    /// Bytes for the shell's stdin (passed to the app layer).
+    TerminalInput {
+        id: u64,
+        bytes: Vec<u8>,
+    },
+    TerminalOutput {
+        id: u64,
+        bytes: Vec<u8>,
+    },
+    /// The view measured a new size (applied here, then passed to the PTY).
+    TerminalResize {
+        id: u64,
+        cols: u16,
+        rows: u16,
+    },
+    TerminalExited {
+        id: u64,
+        message: String,
+    },
     // Settings
     ShowSettingsPage(SettingsPage),
     SelectSettingsPage(SettingsPage),

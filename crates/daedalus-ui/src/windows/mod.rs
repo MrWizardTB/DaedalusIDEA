@@ -7,3 +7,4 @@ pub mod open_project;
 pub mod search_everywhere;
 pub mod settings;
 pub mod stub;
+pub mod terminal;
