@@ -5,7 +5,7 @@
 
 use crate::state::{ConsoleKind, ConsoleLine};
 
-// placeholder: real file contents are read from disk in milestone 2
+// placeholder: sample-project file contents, shown until the Welcome screen in milestone 6
 pub fn file_text(name: &str) -> &'static str {
     match name {
         "ThreadSolver.kt" => THREAD_SOLVER,

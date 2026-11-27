@@ -4,6 +4,8 @@
 //! Only the visible lines are laid out each frame, so the cost of a frame does
 //! not depend on file length.
 
+use daedalus_core::state::EditorTab;
+use daedalus_core::syntax::Highlight;
 use daedalus_core::{AppState, Command, CommandBus, EditorAction, LineCol, TextBuffer};
 use egui::{
     Align2, Color32, Id, Rect, ScrollArea, Sense, Stroke, Ui, UiBuilder, pos2, text::LayoutJob,
@@ -28,7 +30,12 @@ pub fn show(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
         return;
     };
     let tab = &state.editors[active];
-    code_area(ui, active, &tab.buffer, state.layout.minimap, bus);
+    let modal_open = state.dialog.is_some()
+        || state.search_open
+        || state.open_dialog
+        || state.pending_close.is_some()
+        || state.pending_quit;
+    code_area(ui, active, tab, state.layout.minimap, !modal_open, bus);
 }
 
 fn tab_strip(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
@@ -131,7 +138,15 @@ struct Cache {
     last_cursor: usize,
 }
 
-fn code_area(ui: &mut Ui, tab_index: usize, buf: &TextBuffer, minimap: bool, bus: &mut CommandBus) {
+fn code_area(
+    ui: &mut Ui,
+    tab_index: usize,
+    tab: &EditorTab,
+    minimap: bool,
+    take_focus: bool,
+    bus: &mut CommandBus,
+) {
+    let buf = &tab.buffer;
     let area = ui.available_rect_before_wrap();
     ui.allocate_rect(area, Sense::hover());
     let font = theme::mono(FONT_SIZE);
@@ -185,7 +200,31 @@ fn code_area(ui: &mut Ui, tab_index: usize, buf: &TextBuffer, minimap: bool, bus
         );
         let origin = ui.min_rect().min;
         let content_rect = Rect::from_min_size(origin, content);
-        let resp = ui.allocate_rect(content_rect, Sense::click_and_drag());
+        ui.allocate_rect(content_rect, Sense::hover());
+        let text_id = Id::unique(("editor_text", tab_index));
+        // Interact over the visible part only (the content can be huge).
+        let resp = ui.interact(
+            viewport.translate(origin.to_vec2()),
+            text_id,
+            Sense::click_and_drag(),
+        );
+        if take_focus && ui.memory(|m| m.focused().is_none()) {
+            resp.request_focus();
+        }
+        if resp.has_focus() {
+            ui.memory_mut(|m| {
+                m.set_focus_lock_filter(
+                    text_id,
+                    egui::EventFilter {
+                        tab: true,
+                        horizontal_arrows: true,
+                        vertical_arrows: true,
+                        escape: false,
+                    },
+                )
+            });
+            keyboard(ui, bus);
+        }
         let painter = ui.painter();
 
         let first = (((viewport.top() - PAD_TOP) / LH).floor().max(0.0)) as usize;
@@ -232,8 +271,13 @@ fn code_area(ui: &mut Ui, tab_index: usize, buf: &TextBuffer, minimap: bool, bus
 
         // Text.
         let baseline_off = (LH - FONT_SIZE * 1.25) / 2.0;
+        let highlights = tab
+            .syntax
+            .as_ref()
+            .map(|s| s.highlight_lines(buf, first..last));
         for l in first..last {
-            let job = line_job(buf.line_content(l), &font);
+            let hl = highlights.as_ref().map(|h| h[l - first].as_slice());
+            let job = line_job(buf.line_content(l), hl, &font);
             let galley = painter.layout_job(job);
             painter.galley(
                 pos2(origin.x + PAD_LEFT, line_top(l) + baseline_off),
@@ -246,13 +290,25 @@ fn code_area(ui: &mut Ui, tab_index: usize, buf: &TextBuffer, minimap: bool, bus
         let caret_x =
             origin.x + PAD_LEFT + visual_col(buf.line_content(cursor.line), cursor.col) as f32 * cw;
         let caret = Rect::from_min_size(pos2(caret_x - 1.0, line_top(cursor.line)), vec2(2.0, LH));
-        painter.rect_filled(caret, 0.0, theme::TEXT_EMPHASIS);
+        let blink_on = ui.input(|i| (i.time * 1.6).fract() < 0.6);
+        if resp.has_focus() && blink_on || !resp.has_focus() && take_focus {
+            painter.rect_filled(caret, 0.0, theme::TEXT_EMPHASIS);
+        }
+        if resp.has_focus() {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(300));
+        }
         if cursor_moved {
             ui.scroll_to_rect(caret.expand2(vec2(cw * 4.0, LH)), None);
         }
 
         // Mouse → caret.
         if let Some(pos) = resp.interact_pointer_pos()
+            && resp.double_clicked()
+        {
+            let idx = pos_to_char(buf, pos - origin, cw);
+            bus.push(Command::Edit(EditorAction::SelectWord { char_idx: idx }));
+        } else if let Some(pos) = resp.interact_pointer_pos()
             && (resp.clicked() || resp.drag_started() || resp.dragged())
         {
             let extend = resp.dragged() && !resp.drag_started() || ui.input(|i| i.modifiers.shift);
@@ -302,22 +358,109 @@ fn code_area(ui: &mut Ui, tab_index: usize, buf: &TextBuffer, minimap: bool, bus
     }
 }
 
-/// Layout job for one line, with tabs expanded.
-// placeholder: plain colouring; tree-sitter highlighting lands in milestone 2
-fn line_job(line: RopeSlice<'_>, font: &egui::FontId) -> LayoutJob {
-    let mut text = String::with_capacity(line.len_bytes());
+/// Colour for a highlight class.
+pub fn highlight_color(h: Highlight) -> egui::Color32 {
+    use theme::syntax as c;
+    match h {
+        Highlight::Plain => c::PLAIN,
+        Highlight::Keyword => c::KEYWORD,
+        Highlight::String => c::STRING,
+        Highlight::Comment => c::COMMENT,
+        Highlight::Function => c::FUNCTION,
+        Highlight::Number => c::NUMBER,
+        Highlight::Type | Highlight::Constant => c::TYPE,
+        Highlight::Annotation => c::ANNOTATION,
+    }
+}
+
+/// Layout job for one line, with tabs expanded and coloured runs.
+/// `hl` holds one class per byte of the line.
+fn line_job(line: RopeSlice<'_>, hl: Option<&[Highlight]>, font: &egui::FontId) -> LayoutJob {
+    let mut job = LayoutJob::default();
+    let mut run = String::new();
+    let mut run_kind = Highlight::Plain;
     let mut col = 0;
+    let mut byte = 0;
+    let flush = |run: &mut String, kind: Highlight, job: &mut LayoutJob| {
+        if !run.is_empty() {
+            job.append(
+                run,
+                0.0,
+                egui::TextFormat::simple(font.clone(), highlight_color(kind)),
+            );
+            run.clear();
+        }
+    };
     for c in line.chars() {
+        let kind = hl.and_then(|h| h.get(byte).copied()).unwrap_or_default();
+        if kind != run_kind {
+            flush(&mut run, run_kind, &mut job);
+            run_kind = kind;
+        }
         if c == '\t' {
             let n = TAB_WIDTH - col % TAB_WIDTH;
-            text.extend(std::iter::repeat_n(' ', n));
+            run.extend(std::iter::repeat_n(' ', n));
             col += n;
         } else {
-            text.push(c);
+            run.push(c);
             col += 1;
         }
+        byte += c.len_utf8();
     }
-    LayoutJob::simple_singleline(text, font.clone(), theme::syntax::PLAIN)
+    flush(&mut run, run_kind, &mut job);
+    job
+}
+
+/// Translate key events into editor commands (runs while the editor has focus).
+fn keyboard(ui: &Ui, bus: &mut CommandBus) {
+    use egui::{Event, Key};
+    let events = ui.input(|i| i.events.clone());
+    for ev in events {
+        let action = match ev {
+            Event::Text(t) => Some(EditorAction::Insert(t)),
+            Event::Copy => {
+                bus.push(Command::Copy);
+                None
+            }
+            Event::Cut => {
+                bus.push(Command::Cut);
+                None
+            }
+            Event::Paste(t) => {
+                bus.push(Command::Paste(t));
+                None
+            }
+            Event::Key {
+                key,
+                pressed: true,
+                modifiers: m,
+                ..
+            } => {
+                let extend = m.shift;
+                let word = m.command || m.alt;
+                match key {
+                    Key::ArrowLeft => Some(EditorAction::Left { extend, word }),
+                    Key::ArrowRight => Some(EditorAction::Right { extend, word }),
+                    Key::ArrowUp => Some(EditorAction::Up { extend }),
+                    Key::ArrowDown => Some(EditorAction::Down { extend }),
+                    Key::PageUp => Some(EditorAction::PageUp { extend }),
+                    Key::PageDown => Some(EditorAction::PageDown { extend }),
+                    Key::Home => Some(EditorAction::Home { extend }),
+                    Key::End => Some(EditorAction::End { extend }),
+                    Key::Enter if !m.command && !m.alt => Some(EditorAction::Newline),
+                    Key::Backspace => Some(EditorAction::Backspace),
+                    Key::Delete => Some(EditorAction::Delete),
+                    // placeholder: indent style comes from Settings in milestone 3
+                    Key::Tab if !m.shift => Some(EditorAction::Insert("    ".into())),
+                    _ => None,
+                }
+            }
+            _ => None,
+        };
+        if let Some(a) = action {
+            bus.push(Command::Edit(a));
+        }
+    }
 }
 
 /// Visual column (tabs expanded) of char column `col` in `line`.

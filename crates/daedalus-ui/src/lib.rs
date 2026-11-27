@@ -24,4 +24,8 @@ pub fn show(ui: &mut egui::Ui, state: &AppState, bus: &mut CommandBus) {
     if state.search_open {
         windows::stub::dialog(&ctx, WindowId::SearchEverywhere, bus);
     }
+    if state.open_dialog {
+        windows::open_project::show(&ctx, state, bus);
+    }
+    windows::confirm::show(&ctx, state, bus);
 }

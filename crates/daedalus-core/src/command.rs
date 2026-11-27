@@ -179,6 +179,10 @@ pub enum EditorAction {
         char_idx: usize,
         extend: bool,
     },
+    /// Select the word at a char index (double click).
+    SelectWord {
+        char_idx: usize,
+    },
     Undo,
     Redo,
 }
@@ -193,10 +197,24 @@ pub enum Command {
     Save,
     SaveAll,
     CloseProject,
+    CloseOpenDialog,
+    /// Exit, asking first if there are unsaved tabs.
     Quit,
+    /// Answer to the "unsaved changes" prompt on exit.
+    ConfirmQuit {
+        save: bool,
+    },
+    /// Exit now (effect for the app layer).
+    ForceQuit,
     // Editor tabs
     ActivateTab(usize),
+    /// Close a tab, asking first if it has unsaved changes.
     CloseTab(usize),
+    /// Answer to the "unsaved changes" prompt on close.
+    ConfirmCloseTab {
+        save: bool,
+    },
+    CancelPendingClose,
     CloseActiveTab,
     NextTab,
     PrevTab,

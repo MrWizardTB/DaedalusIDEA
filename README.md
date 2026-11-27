@@ -19,10 +19,17 @@ effect handler.
 ## Build & run
 
 ```sh
-cargo run -p daedalus-app            # debug
+cargo run -p daedalus-app            # debug, sample project
+cargo run -p daedalus-app -- <dir>   # open a project (a file opens its project root + the file)
 cargo build --release                # ./target/release/daedalus
 cargo clippy --all-targets -- -D warnings
 cargo test
+```
+
+Frame-time check (10,000-line file, must stay under 16 ms per frame):
+
+```sh
+cargo test --release -p daedalus-ui --test editor_perf -- --nocapture
 ```
 
 Dev switches (for layout checks):

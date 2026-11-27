@@ -7,6 +7,7 @@ pub mod language;
 pub mod placeholder;
 pub mod project;
 pub mod state;
+pub mod syntax;
 
 pub use buffer::{LineCol, LineEnding, TextBuffer};
 pub use command::{Command, CommandBus, EditorAction, Placement, WindowId};

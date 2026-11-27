@@ -5,36 +5,100 @@
 //! commands needing the outside world (file dialogs, processes, clipboard,
 //! quitting) are handed back to the app layer.
 
-use std::path::PathBuf;
+use std::io::{self, Read};
+use std::path::{Path, PathBuf};
 
 use crate::buffer::TextBuffer;
 use crate::command::{Command, EditorAction, Placement, WindowId};
 use crate::language::Language;
 use crate::project::{NodeId, NodeKind, ProjectTree};
+use crate::syntax::Syntax;
 
-#[derive(Clone, Debug)]
+/// Files larger than this are refused (the editor is not a hex viewer).
+pub const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
+
+#[derive(Debug)]
 pub struct EditorTab {
     pub title: String,
     pub path: Option<PathBuf>,
     pub buffer: TextBuffer,
     pub language: Language,
-    /// Set when the caret moved by keyboard so the view scrolls it into view.
-    pub reveal_cursor: bool,
+    /// Parse tree for highlighting; `None` for languages without a grammar.
+    pub syntax: Option<Syntax>,
 }
 
 impl EditorTab {
-    pub fn new(title: impl Into<String>, path: Option<PathBuf>, buffer: TextBuffer) -> Self {
+    pub fn new(title: impl Into<String>, path: Option<PathBuf>, mut buffer: TextBuffer) -> Self {
         let title = title.into();
         let language = path
             .as_deref()
             .map(Language::from_path)
             .unwrap_or_else(|| Language::from_path(title.as_ref()));
+        let syntax = Syntax::new(language, &mut buffer);
         Self {
             title,
             path,
             buffer,
             language,
-            reveal_cursor: false,
+            syntax,
+        }
+    }
+
+    /// Read a file from disk.
+    pub fn open(path: &Path) -> io::Result<Self> {
+        let meta = std::fs::metadata(path)?;
+        if meta.len() > MAX_FILE_BYTES {
+            return Err(io::Error::other(format!(
+                "file is too large ({} MB)",
+                meta.len() / (1024 * 1024)
+            )));
+        }
+        let mut bytes = Vec::with_capacity(meta.len() as usize);
+        std::fs::File::open(path)?.read_to_end(&mut bytes)?;
+        if bytes[..bytes.len().min(8192)].contains(&0) {
+            return Err(io::Error::other("binary file"));
+        }
+        let buffer = TextBuffer::from_reader(bytes.as_slice())
+            .map_err(|_| io::Error::other("file is not valid UTF-8"))?;
+        let title = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        Ok(Self::new(title, Some(path.to_path_buf()), buffer))
+    }
+
+    /// Write the buffer to its path atomically (temp file + rename).
+    pub fn save(&mut self) -> io::Result<()> {
+        let Some(path) = self.path.clone() else {
+            return Err(io::Error::other("this tab has no file on disk"));
+        };
+        let dir = path.parent().unwrap_or(Path::new("."));
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let tmp = dir.join(format!(".{name}.daedalus-tmp"));
+        let result = (|| {
+            let mut file = std::fs::File::create(&tmp)?;
+            self.buffer.write_to(io::BufWriter::new(&mut file))?;
+            file.sync_all()?;
+            if let Ok(meta) = std::fs::metadata(&path) {
+                std::fs::set_permissions(&tmp, meta.permissions())?;
+            }
+            std::fs::rename(&tmp, &path)
+        })();
+        if result.is_err() {
+            let _ = std::fs::remove_file(&tmp);
+        }
+        result?;
+        self.buffer.mark_saved();
+        Ok(())
+    }
+
+    /// Feed buffer edits to the parse tree.
+    pub fn sync_syntax(&mut self) {
+        match &mut self.syntax {
+            Some(s) => s.update(&mut self.buffer),
+            None => {
+                self.buffer.take_edits();
+            }
         }
     }
 }
@@ -114,6 +178,8 @@ impl Default for LayoutState {
 pub struct StatusInfo {
     pub branch: String,
     pub activity: String,
+    /// `activity` describes a failure.
+    pub error: bool,
     /// Resident memory of the IDE process, in MiB.
     pub memory_used_mb: u64,
     pub memory_total_mb: u64,
@@ -135,6 +201,12 @@ pub struct AppState {
     pub status: StatusInfo,
     /// Text the app layer should put on the system clipboard.
     pub clipboard_out: Option<String>,
+    /// File > Open dialog is showing.
+    pub open_dialog: bool,
+    /// Tab waiting for a save / discard answer before closing.
+    pub pending_close: Option<usize>,
+    /// Exit waiting for a save / discard answer.
+    pub pending_quit: bool,
 }
 
 impl AppState {
@@ -170,16 +242,154 @@ impl AppState {
         self.active_editor = Some(self.editors.len() - 1);
     }
 
+    pub fn report(&mut self, message: impl Into<String>, error: bool) {
+        self.status.activity = message.into();
+        self.status.error = error;
+    }
+
+    pub fn has_unsaved(&self) -> bool {
+        self.editors.iter().any(|t| t.buffer.is_dirty())
+    }
+
+    /// Open a project directory: scan its tree and close all tabs.
+    pub fn open_project(&mut self, path: &Path) -> io::Result<()> {
+        let tree = ProjectTree::scan(path)?;
+        let root_node = tree.node(tree.roots[0]);
+        self.project = ProjectInfo {
+            name: root_node.name.clone(),
+            root: root_node.path.clone(),
+        };
+        self.tree = tree;
+        self.selected_node = None;
+        self.editors.clear();
+        self.active_editor = None;
+        self.pending_close = None;
+        self.welcome = false;
+        self.open_dialog = false;
+        // placeholder: run configurations are detected in milestone 4
+        self.run = RunState {
+            config_name: self.project.name.clone(),
+            ..RunState::default()
+        };
+        self.status.branch = self
+            .project
+            .root
+            .as_deref()
+            .and_then(read_git_branch)
+            .unwrap_or_default();
+        let name = self.project.name.clone();
+        self.report(format!("Opened {name}"), false);
+        Ok(())
+    }
+
+    pub fn open_file(&mut self, path: &Path) {
+        if let Some(i) = self
+            .editors
+            .iter()
+            .position(|t| t.path.as_deref() == Some(path))
+        {
+            self.active_editor = Some(i);
+            return;
+        }
+        match EditorTab::open(path) {
+            Ok(tab) => {
+                self.open_tab(tab);
+                self.selected_node = self.tree.reveal(path).or(self.selected_node);
+            }
+            Err(e) => self.report(format!("Cannot open {}: {e}", path.display()), true),
+        }
+    }
+
+    fn save_tab(&mut self, i: usize) -> bool {
+        let Some(tab) = self.editors.get_mut(i) else {
+            return false;
+        };
+        let title = tab.title.clone();
+        match tab.save() {
+            Ok(()) => {
+                self.report(format!("Saved {title}"), false);
+                true
+            }
+            Err(e) => {
+                self.report(format!("Cannot save {title}: {e}"), true);
+                false
+            }
+        }
+    }
+
+    fn save_all(&mut self) -> bool {
+        let mut ok = true;
+        let mut saved = 0;
+        for i in 0..self.editors.len() {
+            if self.editors[i].buffer.is_dirty() {
+                ok &= self.save_tab(i);
+                saved += 1;
+            }
+        }
+        if ok && saved > 1 {
+            self.report(format!("Saved {saved} files"), false);
+        }
+        ok
+    }
+
     /// Apply a command. Returns it back when it needs the app layer
-    /// (I/O, processes, clipboard, window management).
+    /// (processes, clipboard, window management).
     pub fn apply(&mut self, cmd: Command) -> Option<Command> {
+        let effect = self.apply_inner(cmd);
+        if let Some(tab) = self.active_tab_mut() {
+            tab.sync_syntax();
+        }
+        effect
+    }
+
+    fn apply_inner(&mut self, cmd: Command) -> Option<Command> {
         match cmd {
+            Command::OpenProjectDialog => self.open_dialog = true,
+            Command::CloseOpenDialog => self.open_dialog = false,
+            Command::OpenProject(path) => {
+                if let Err(e) = self.open_project(&path) {
+                    self.report(format!("Cannot open {}: {e}", path.display()), true);
+                }
+            }
+            Command::OpenFile(path) => self.open_file(&path),
+            Command::Save => {
+                if let Some(i) = self.active_editor {
+                    self.save_tab(i);
+                }
+            }
+            Command::SaveAll => {
+                self.save_all();
+            }
+            Command::Quit => {
+                if self.has_unsaved() {
+                    self.pending_quit = true;
+                } else {
+                    return Some(Command::ForceQuit);
+                }
+            }
+            Command::ConfirmQuit { save } => {
+                self.pending_quit = false;
+                if !save || self.save_all() {
+                    return Some(Command::ForceQuit);
+                }
+            }
+            Command::ConfirmCloseTab { save } => {
+                if let Some(i) = self.pending_close.take()
+                    && (!save || self.save_tab(i))
+                {
+                    self.close_tab(i);
+                }
+            }
+            Command::CancelPendingClose => {
+                self.pending_close = None;
+                self.pending_quit = false;
+            }
             Command::ActivateTab(i) if i < self.editors.len() => self.active_editor = Some(i),
             Command::ActivateTab(_) => {}
-            Command::CloseTab(i) => self.close_tab(i),
+            Command::CloseTab(i) => self.request_close(i),
             Command::CloseActiveTab => {
                 if let Some(i) = self.active_editor {
-                    self.close_tab(i);
+                    self.request_close(i);
                 }
             }
             Command::NextTab | Command::PrevTab => {
@@ -241,6 +451,8 @@ impl AppState {
             Command::ToggleMinimap => self.layout.minimap = !self.layout.minimap,
             Command::NewProject => self.dialog = Some(WindowId::NewProject),
             Command::CloseProject => self.welcome = true,
+            // The app layer turns these into viewport commands.
+            Command::ForceQuit | Command::PasteFromClipboard => return Some(cmd),
             other => return Some(other),
         }
         None
@@ -278,19 +490,35 @@ impl AppState {
             EditorAction::Home { extend } => b.move_line_start(extend),
             EditorAction::End { extend } => b.move_line_end(extend),
             EditorAction::SelectAll => b.select_all(),
-            EditorAction::SetCursor { char_idx, extend } => {
-                b.set_cursor(char_idx, extend);
-                return;
+            EditorAction::SetCursor { char_idx, extend } => b.set_cursor(char_idx, extend),
+            EditorAction::SelectWord { char_idx } => b.select_word_at(char_idx),
+            EditorAction::Undo => {
+                b.undo();
             }
-            // placeholder: undo history wired in milestone 2
-            EditorAction::Undo | EditorAction::Redo => return,
+            EditorAction::Redo => {
+                b.redo();
+            }
         }
-        tab.reveal_cursor = true;
+    }
+
+    fn request_close(&mut self, i: usize) {
+        match self.editors.get(i) {
+            Some(t) if t.buffer.is_dirty() => self.pending_close = Some(i),
+            Some(_) => self.close_tab(i),
+            None => {}
+        }
     }
 
     fn close_tab(&mut self, i: usize) {
         if i >= self.editors.len() {
             return;
+        }
+        if let Some(p) = self.pending_close {
+            self.pending_close = match p.cmp(&i) {
+                std::cmp::Ordering::Equal => None,
+                std::cmp::Ordering::Greater => Some(p - 1),
+                std::cmp::Ordering::Less => Some(p),
+            };
         }
         self.editors.remove(i);
         self.active_editor = match self.active_editor {
@@ -328,7 +556,7 @@ impl AppState {
         }
     }
 
-    // placeholder: real files are opened from disk in milestone 2
+    // placeholder: sample-project files (no path on disk) until the Welcome screen in milestone 6
     fn open_placeholder_file(&mut self, id: NodeId) {
         let name = self.tree.node(id).name.clone();
         let text = crate::placeholder::file_text(&name);
@@ -336,7 +564,7 @@ impl AppState {
     }
 
     /// State matching the Main window artboard.
-    // placeholder: replaced by an opened project in milestone 2
+    // placeholder: shown without a project argument until the Welcome screen in milestone 6
     pub fn placeholder() -> Self {
         use crate::placeholder as ph;
         let mut s = Self {
@@ -356,6 +584,7 @@ impl AppState {
             status: StatusInfo {
                 branch: "main".into(),
                 activity: "Indexing finished".into(),
+                error: false,
                 memory_used_mb: 0,
                 memory_total_mb: 0,
             },
@@ -385,6 +614,16 @@ impl AppState {
     }
 }
 
+/// Current branch from `.git/HEAD`, without libgit2.
+// placeholder: replaced by git2 in milestone 7
+fn read_git_branch(root: &Path) -> Option<String> {
+    let head = std::fs::read_to_string(root.join(".git/HEAD")).ok()?;
+    Some(match head.trim().strip_prefix("ref: refs/heads/") {
+        Some(branch) => branch.to_owned(),
+        None => head.trim().chars().take(7).collect(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -411,7 +650,7 @@ mod tests {
     #[test]
     fn effects_are_returned_to_the_app() {
         let mut s = AppState::default();
-        assert_eq!(s.apply(Command::Quit), Some(Command::Quit));
+        assert_eq!(s.apply(Command::Quit), Some(Command::ForceQuit));
         assert_eq!(s.apply(Command::Run), Some(Command::Run));
         assert_eq!(s.apply(Command::ToggleMinimap), None);
     }

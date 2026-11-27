@@ -1,5 +1,6 @@
 //! Project model: the file tree shown in the Project tool window.
 
+use std::io;
 use std::path::{Path, PathBuf};
 
 /// Index of a node inside [`ProjectTree::nodes`].
@@ -42,6 +43,34 @@ pub struct TreeNode {
     pub vcs: Option<VcsBadge>,
     pub children: Vec<NodeId>,
     pub expanded: bool,
+    /// Directory children have been read from disk.
+    pub loaded: bool,
+}
+
+/// Directory names never shown in the tree.
+pub const SKIPPED_DIRS: &[&str] = &[
+    ".git",
+    ".idea",
+    ".gradle",
+    ".venv",
+    "__pycache__",
+    "node_modules",
+    "target",
+    "build",
+];
+
+/// `/home/me/dev/x` → `~/dev/x`.
+pub fn tilde(path: &Path) -> String {
+    if let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))
+        && let Ok(rest) = path.strip_prefix(&home)
+    {
+        return if rest.as_os_str().is_empty() {
+            "~".into()
+        } else {
+            format!("~/{}", rest.display())
+        };
+    }
+    path.display().to_string()
 }
 
 #[derive(Clone, Debug, Default)]
@@ -55,6 +84,40 @@ pub struct ProjectTree {
 pub struct VisibleRow {
     pub id: NodeId,
     pub depth: usize,
+}
+
+/// Files that mark a project root.
+const ROOT_MARKERS: &[&str] = &[
+    "Cargo.toml",
+    "settings.gradle.kts",
+    "settings.gradle",
+    "build.gradle.kts",
+    "build.gradle",
+    "pom.xml",
+    "package.json",
+    "pyproject.toml",
+    "go.mod",
+];
+
+/// Project root for a file: the nearest ancestor holding `.git`, else the
+/// outermost ancestor holding a build file (a Cargo workspace beats its member
+/// crates), else the file's own directory.
+pub fn find_root(file: &Path) -> PathBuf {
+    let start = if file.is_dir() {
+        file
+    } else {
+        file.parent().unwrap_or(file)
+    };
+    let mut marked = None;
+    for dir in start.ancestors() {
+        if dir.join(".git").exists() {
+            return dir.to_path_buf();
+        }
+        if ROOT_MARKERS.iter().any(|m| dir.join(m).is_file()) {
+            marked = Some(dir);
+        }
+    }
+    marked.unwrap_or(start).to_path_buf()
 }
 
 impl ProjectTree {
@@ -73,9 +136,109 @@ impl ProjectTree {
     }
 
     pub fn toggle(&mut self, id: NodeId) {
-        if let Some(n) = self.nodes.get_mut(id) {
-            n.expanded = !n.expanded;
+        if id >= self.nodes.len() {
+            return;
         }
+        if !self.nodes[id].expanded {
+            // An unreadable directory just shows up empty.
+            let _ = self.load_children(id);
+        }
+        self.nodes[id].expanded = !self.nodes[id].expanded;
+    }
+
+    /// Scan a project directory: the root and its direct children; deeper
+    /// directories load lazily on expand.
+    pub fn scan(root: &Path) -> io::Result<Self> {
+        let root = root.canonicalize()?;
+        if !root.is_dir() {
+            return Err(io::Error::new(
+                io::ErrorKind::NotADirectory,
+                "not a directory",
+            ));
+        }
+        let mut t = Self::default();
+        let name = root
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| root.display().to_string());
+        let id = t.add(
+            None,
+            TreeNode {
+                name,
+                kind: NodeKind::Root,
+                detail: Some(tilde(&root)),
+                path: Some(root),
+                vcs: None,
+                children: Vec::new(),
+                expanded: true,
+                loaded: false,
+            },
+        );
+        t.load_children(id)?;
+        Ok(t)
+    }
+
+    /// Read a directory node's children (once). Directories first, then
+    /// files, each sorted case-insensitively.
+    pub fn load_children(&mut self, id: NodeId) -> io::Result<()> {
+        let node = &self.nodes[id];
+        if node.loaded || node.kind == NodeKind::File {
+            return Ok(());
+        }
+        let Some(dir) = node.path.clone() else {
+            return Ok(());
+        };
+        let mut entries: Vec<(bool, String, PathBuf)> = Vec::new();
+        for entry in std::fs::read_dir(&dir)? {
+            let entry = entry?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let is_dir = entry.file_type().map(|t| t.is_dir()).unwrap_or(false);
+            if is_dir && SKIPPED_DIRS.contains(&name.as_str()) {
+                continue;
+            }
+            entries.push((is_dir, name, entry.path()));
+        }
+        entries.sort_by(|a, b| {
+            b.0.cmp(&a.0)
+                .then_with(|| a.1.to_lowercase().cmp(&b.1.to_lowercase()))
+        });
+        self.nodes[id].loaded = true;
+        for (is_dir, name, path) in entries {
+            self.add(
+                Some(id),
+                TreeNode {
+                    name,
+                    kind: if is_dir {
+                        NodeKind::Dir
+                    } else {
+                        NodeKind::File
+                    },
+                    path: Some(path),
+                    detail: None,
+                    vcs: None,
+                    children: Vec::new(),
+                    expanded: false,
+                    loaded: !is_dir,
+                },
+            );
+        }
+        Ok(())
+    }
+
+    /// Expand every ancestor of `path` (loading as needed) and return its node.
+    pub fn reveal(&mut self, path: &Path) -> Option<NodeId> {
+        let mut current = *self.roots.first()?;
+        let root = self.nodes[current].path.clone()?;
+        let rel = path.strip_prefix(&root).ok()?;
+        for part in rel.components() {
+            let _ = self.load_children(current);
+            self.nodes[current].expanded = true;
+            current = *self.nodes[current]
+                .children
+                .iter()
+                .find(|&&c| self.nodes[c].name == part.as_os_str().to_string_lossy())?;
+        }
+        Some(current)
     }
 
     pub fn is_expandable(&self, id: NodeId) -> bool {
@@ -112,7 +275,7 @@ impl ProjectTree {
     }
 
     /// Placeholder tree copied from the Main window artboard.
-    // placeholder: replaced by a real directory scan in milestone 2
+    // placeholder: sample tree shown without a project argument, until milestone 6
     pub fn placeholder() -> Self {
         let mut t = Self::default();
         let node = |name: &str, kind: NodeKind, expanded: bool| TreeNode {
@@ -123,6 +286,7 @@ impl ProjectTree {
             vcs: None,
             children: Vec::new(),
             expanded,
+            loaded: true,
         };
         let root = t.add(
             None,
@@ -157,6 +321,21 @@ impl ProjectTree {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_project_root_from_a_nested_file() {
+        let base = std::env::temp_dir().join(format!("daedalus-root-{}", std::process::id()));
+        let file = base.join("ws/crates/a/src/lib.rs");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, "").unwrap();
+        std::fs::write(base.join("ws/crates/a/Cargo.toml"), "").unwrap();
+        std::fs::write(base.join("ws/Cargo.toml"), "").unwrap();
+        // Outermost build file wins when there is no VCS root.
+        assert_eq!(find_root(&file), base.join("ws"));
+        std::fs::create_dir_all(base.join("ws/crates/a/.git")).unwrap();
+        assert_eq!(find_root(&file), base.join("ws/crates/a"));
+        let _ = std::fs::remove_dir_all(&base);
+    }
 
     #[test]
     fn visible_rows_respect_expansion() {

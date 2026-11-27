@@ -534,16 +534,23 @@ fn status_bar(ui: &mut Ui, state: &AppState) {
             );
         }
         if !state.status.activity.is_empty() {
+            let (mark, color) = if state.status.error {
+                ("⚠", theme::ERROR)
+            } else {
+                ("✓", theme::TEXT_SECONDARY)
+            };
             widgets::text(
                 ui,
-                format!("✓ {}", state.status.activity),
+                format!("{mark} {}", state.status.activity),
                 small.clone(),
-                theme::TEXT_SECONDARY,
+                color,
             );
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let s = &state.status;
-            let mem = if s.memory_total_mb > 0 {
+            let mem = if s.memory_used_mb == 0 {
+                String::new()
+            } else if s.memory_total_mb > 0 {
                 format!("{} MB of {} MB", s.memory_used_mb, s.memory_total_mb)
             } else {
                 format!("{} MB", s.memory_used_mb)

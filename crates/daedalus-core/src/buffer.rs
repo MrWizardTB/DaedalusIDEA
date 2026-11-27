@@ -40,6 +40,61 @@ pub struct LineCol {
     pub col: usize,
 }
 
+/// Row / byte-column position, as tree-sitter wants it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TextPoint {
+    pub row: usize,
+    /// Byte offset within the row.
+    pub column: usize,
+}
+
+/// One raw edit in byte coordinates, for incremental re-parsing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ByteEdit {
+    pub start_byte: usize,
+    pub old_end_byte: usize,
+    pub new_end_byte: usize,
+    pub start: TextPoint,
+    pub old_end: TextPoint,
+    pub new_end: TextPoint,
+}
+
+#[derive(Clone, Debug)]
+struct Change {
+    at: usize,
+    removed: String,
+    inserted: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum EditKind {
+    Typing,
+    Deleting,
+    Other,
+}
+
+#[derive(Clone, Debug)]
+struct Transaction {
+    changes: Vec<Change>,
+    cursor_before: usize,
+    cursor_after: usize,
+    kind: EditKind,
+}
+
+const UNDO_LIMIT: usize = 1000;
+
+#[derive(Clone, Debug, Default)]
+struct History {
+    undo: Vec<Transaction>,
+    redo: Vec<Transaction>,
+    /// Changes recorded by the transaction in progress.
+    pending: Vec<Change>,
+    /// Set while undoing/redoing, so replayed edits are not recorded.
+    replaying: bool,
+    /// The next edit starts a new undo group.
+    group_broken: bool,
+}
+
 #[derive(Clone, Debug)]
 pub struct TextBuffer {
     rope: Rope,
@@ -53,6 +108,9 @@ pub struct TextBuffer {
     /// Bumped on every edit, so caches (highlighting, LSP sync) can invalidate.
     version: u64,
     saved_version: u64,
+    history: History,
+    /// Raw edits not yet consumed by the syntax tree.
+    edits: Vec<ByteEdit>,
 }
 
 impl Default for TextBuffer {
@@ -63,26 +121,13 @@ impl Default for TextBuffer {
 
 impl TextBuffer {
     pub fn from_text(text: &str) -> Self {
-        let line_ending = if text.contains("\r\n") {
-            LineEnding::CrLf
-        } else {
-            LineEnding::Lf
-        };
-        Self {
-            rope: Rope::from_str(text),
-            cursor: 0,
-            anchor: None,
-            preferred_col: None,
-            line_ending,
-            version: 0,
-            saved_version: 0,
-        }
+        let rope = Rope::from_str(text);
+        let line_ending = detect_line_ending(&rope);
+        Self::with_rope(rope, line_ending)
     }
 
-    pub fn from_reader(reader: impl io::Read) -> io::Result<Self> {
-        let rope = Rope::from_reader(reader)?;
-        let line_ending = detect_line_ending(&rope);
-        Ok(Self {
+    fn with_rope(rope: Rope, line_ending: LineEnding) -> Self {
+        Self {
             rope,
             cursor: 0,
             anchor: None,
@@ -90,7 +135,15 @@ impl TextBuffer {
             line_ending,
             version: 0,
             saved_version: 0,
-        })
+            history: History::default(),
+            edits: Vec::new(),
+        }
+    }
+
+    pub fn from_reader(reader: impl io::Read) -> io::Result<Self> {
+        let rope = Rope::from_reader(reader)?;
+        let line_ending = detect_line_ending(&rope);
+        Ok(Self::with_rope(rope, line_ending))
     }
 
     pub fn write_to(&self, writer: impl io::Write) -> io::Result<()> {
@@ -184,6 +237,11 @@ impl TextBuffer {
 
     /// Place the caret. With `extend`, the selection grows from the current anchor.
     pub fn set_cursor(&mut self, char_idx: usize, extend: bool) {
+        self.history.group_broken = true;
+        self.place_cursor(char_idx, extend);
+    }
+
+    fn place_cursor(&mut self, char_idx: usize, extend: bool) {
         let char_idx = char_idx.min(self.len_chars());
         if extend {
             self.anchor.get_or_insert(self.cursor);
@@ -274,29 +332,206 @@ impl TextBuffer {
         self.set_cursor(i, extend);
     }
 
-    // ---- editing -----------------------------------------------------------
+    /// Select the word (or run of other non-space chars) around `char_idx`.
+    pub fn select_word_at(&mut self, char_idx: usize) {
+        let len = self.len_chars();
+        let idx = char_idx.min(len);
+        let class = |c: char| {
+            if c.is_alphanumeric() || c == '_' {
+                0
+            } else if c.is_whitespace() {
+                1
+            } else {
+                2
+            }
+        };
+        let probe = if idx < len {
+            idx
+        } else {
+            idx.saturating_sub(1)
+        };
+        if len == 0 || self.rope.char(probe) == '\n' {
+            return self.set_cursor(idx, false);
+        }
+        let k = class(self.rope.char(probe));
+        let mut start = probe;
+        while start > 0
+            && class(self.rope.char(start - 1)) == k
+            && self.rope.char(start - 1) != '\n'
+        {
+            start -= 1;
+        }
+        let mut end = probe;
+        while end < len && class(self.rope.char(end)) == k && self.rope.char(end) != '\n' {
+            end += 1;
+        }
+        self.set_cursor(start, false);
+        self.place_cursor(end, true);
+    }
 
+    // ---- raw edits ---------------------------------------------------------
+
+    fn byte_point(&self, byte: usize) -> TextPoint {
+        let row = self.rope.byte_to_line(byte);
+        TextPoint {
+            row,
+            column: byte - self.rope.line_to_byte(row),
+        }
+    }
+
+    /// Insert `text` at a char index. Low level: does not move the caret.
     pub fn insert(&mut self, char_idx: usize, text: &str) {
-        let char_idx = char_idx.min(self.len_chars());
-        self.rope.insert(char_idx, text);
+        if text.is_empty() {
+            return;
+        }
+        let at = char_idx.min(self.len_chars());
+        let start_byte = self.rope.char_to_byte(at);
+        let start = self.byte_point(start_byte);
+        self.rope.insert(at, text);
+        let new_end_byte = start_byte + text.len();
+        self.edits.push(ByteEdit {
+            start_byte,
+            old_end_byte: start_byte,
+            new_end_byte,
+            start,
+            old_end: start,
+            new_end: self.byte_point(new_end_byte),
+        });
+        if !self.history.replaying {
+            self.history.pending.push(Change {
+                at,
+                removed: String::new(),
+                inserted: text.to_owned(),
+            });
+        }
         self.version += 1;
     }
 
+    /// Remove a char range. Low level: does not move the caret.
     pub fn remove(&mut self, range: Range<usize>) {
         let end = range.end.min(self.len_chars());
         let start = range.start.min(end);
         if start == end {
             return;
         }
+        let start_byte = self.rope.char_to_byte(start);
+        let old_end_byte = self.rope.char_to_byte(end);
+        let start_pt = self.byte_point(start_byte);
+        let old_end = self.byte_point(old_end_byte);
+        if !self.history.replaying {
+            self.history.pending.push(Change {
+                at: start,
+                removed: self.rope.slice(start..end).to_string(),
+                inserted: String::new(),
+            });
+        }
         self.rope.remove(start..end);
+        self.edits.push(ByteEdit {
+            start_byte,
+            old_end_byte,
+            new_end_byte: start_byte,
+            start: start_pt,
+            old_end,
+            new_end: start_pt,
+        });
         self.version += 1;
     }
 
+    /// Raw edits since the last call (consumed by the syntax tree).
+    pub fn take_edits(&mut self) -> Vec<ByteEdit> {
+        std::mem::take(&mut self.edits)
+    }
+
+    // ---- undo ----------------------------------------------------------------
+
+    /// Run `f` as one undoable step; consecutive typing / deleting merge.
+    fn transact(&mut self, kind: EditKind, f: impl FnOnce(&mut Self)) {
+        let before = self.cursor;
+        self.history.pending.clear();
+        f(self);
+        let changes = std::mem::take(&mut self.history.pending);
+        if changes.is_empty() {
+            return;
+        }
+        let h = &mut self.history;
+        h.redo.clear();
+        let merge = !h.group_broken
+            && kind != EditKind::Other
+            && h.undo.last().is_some_and(|t| t.kind == kind);
+        if merge && let Some(t) = h.undo.last_mut() {
+            t.changes.extend(changes);
+            t.cursor_after = self.cursor;
+        } else {
+            h.undo.push(Transaction {
+                changes,
+                cursor_before: before,
+                cursor_after: self.cursor,
+                kind,
+            });
+            if h.undo.len() > UNDO_LIMIT {
+                h.undo.remove(0);
+            }
+        }
+        h.group_broken = false;
+    }
+
+    pub fn can_undo(&self) -> bool {
+        !self.history.undo.is_empty()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        !self.history.redo.is_empty()
+    }
+
+    pub fn undo(&mut self) -> bool {
+        let Some(t) = self.history.undo.pop() else {
+            return false;
+        };
+        self.history.replaying = true;
+        for c in t.changes.iter().rev() {
+            self.remove(c.at..c.at + c.inserted.chars().count());
+            self.insert(c.at, &c.removed);
+        }
+        self.history.replaying = false;
+        self.set_cursor(t.cursor_before, false);
+        self.history.redo.push(t);
+        true
+    }
+
+    pub fn redo(&mut self) -> bool {
+        let Some(t) = self.history.redo.pop() else {
+            return false;
+        };
+        self.history.replaying = true;
+        for c in &t.changes {
+            self.remove(c.at..c.at + c.removed.chars().count());
+            self.insert(c.at, &c.inserted);
+        }
+        self.history.replaying = false;
+        self.set_cursor(t.cursor_after, false);
+        self.history.undo.push(t);
+        true
+    }
+
+    // ---- editing commands (each is one undo step) --------------------------
+
     /// Replace the selection (if any) with `text` and move the caret after it.
     pub fn insert_at_cursor(&mut self, text: &str) {
-        let at = self.delete_selection().unwrap_or(self.cursor);
-        self.insert(at, text);
-        self.set_cursor(at + text.chars().count(), false);
+        let single = text.chars().count() == 1 && !text.contains('\n');
+        let kind = if single && self.selection().is_none() {
+            EditKind::Typing
+        } else {
+            EditKind::Other
+        };
+        self.transact(kind, |b| {
+            let at = b.delete_selection_raw().unwrap_or(b.cursor);
+            b.insert(at, text);
+            b.place_cursor(at + text.chars().count(), false);
+        });
+        // A space ends the word: the next word is its own undo step.
+        if text.chars().all(char::is_whitespace) {
+            self.history.group_broken = true;
+        }
     }
 
     /// Insert a newline, carrying over the current line's indentation.
@@ -309,44 +544,65 @@ impl TextBuffer {
             .collect();
         let text = format!("{}{indent}", self.line_ending.as_str());
         self.insert_at_cursor(&text);
+        self.history.group_broken = true;
     }
 
     pub fn backspace(&mut self) {
-        if self.delete_selection().is_some() || self.cursor == 0 {
-            return;
-        }
-        let start = self.cursor - 1;
-        // Treat "\r\n" as one unit.
-        let start =
-            if start > 0 && self.rope.char(start) == '\n' && self.rope.char(start - 1) == '\r' {
+        let kind = if self.selection().is_some() {
+            EditKind::Other
+        } else {
+            EditKind::Deleting
+        };
+        self.transact(kind, |b| {
+            if b.delete_selection_raw().is_some() || b.cursor == 0 {
+                return;
+            }
+            let start = b.cursor - 1;
+            // Treat "\r\n" as one unit.
+            let start = if start > 0 && b.rope.char(start) == '\n' && b.rope.char(start - 1) == '\r'
+            {
                 start - 1
             } else {
                 start
             };
-        self.remove(start..self.cursor);
-        self.set_cursor(start, false);
+            b.remove(start..b.cursor);
+            b.place_cursor(start, false);
+        });
     }
 
     pub fn delete_forward(&mut self) {
-        if self.delete_selection().is_some() || self.cursor >= self.len_chars() {
-            return;
-        }
-        let end = if self.rope.char(self.cursor) == '\r'
-            && self.cursor + 1 < self.len_chars()
-            && self.rope.char(self.cursor + 1) == '\n'
-        {
-            self.cursor + 2
+        let kind = if self.selection().is_some() {
+            EditKind::Other
         } else {
-            self.cursor + 1
+            EditKind::Deleting
         };
-        self.remove(self.cursor..end);
+        self.transact(kind, |b| {
+            if b.delete_selection_raw().is_some() || b.cursor >= b.len_chars() {
+                return;
+            }
+            let end = if b.rope.char(b.cursor) == '\r'
+                && b.cursor + 1 < b.len_chars()
+                && b.rope.char(b.cursor + 1) == '\n'
+            {
+                b.cursor + 2
+            } else {
+                b.cursor + 1
+            };
+            b.remove(b.cursor..end);
+        });
     }
 
-    /// Delete the selection, returning where it started.
+    /// Delete the selection as its own undo step, returning where it started.
     pub fn delete_selection(&mut self) -> Option<usize> {
+        let mut at = None;
+        self.transact(EditKind::Other, |b| at = b.delete_selection_raw());
+        at
+    }
+
+    fn delete_selection_raw(&mut self) -> Option<usize> {
         let sel = self.selection()?;
         self.remove(sel.clone());
-        self.set_cursor(sel.start, false);
+        self.place_cursor(sel.start, false);
         Some(sel.start)
     }
 }
@@ -464,6 +720,85 @@ mod tests {
         assert_eq!(b.cursor(), 4);
         b.move_line_start(false);
         assert_eq!(b.cursor(), 0);
+    }
+
+    #[test]
+    fn undo_redo_groups_typing() {
+        let mut b = TextBuffer::default();
+        for c in "let x".chars() {
+            b.insert_at_cursor(&c.to_string());
+        }
+        assert_eq!(b.rope().to_string(), "let x");
+        // "let " and "x" are separate words.
+        assert!(b.undo());
+        assert_eq!(b.rope().to_string(), "let ");
+        assert!(b.undo());
+        assert_eq!(b.rope().to_string(), "");
+        assert!(!b.undo());
+        assert!(b.redo());
+        assert!(b.redo());
+        assert_eq!(b.rope().to_string(), "let x");
+        assert_eq!(b.cursor(), 5);
+        // A new edit clears the redo stack.
+        b.undo();
+        b.insert_at_cursor("y");
+        assert!(!b.can_redo());
+        assert_eq!(b.rope().to_string(), "let y");
+    }
+
+    #[test]
+    fn cursor_move_breaks_undo_group() {
+        let mut b = TextBuffer::default();
+        b.insert_at_cursor("a");
+        b.insert_at_cursor("b");
+        b.move_left(false);
+        b.insert_at_cursor("c");
+        assert_eq!(b.rope().to_string(), "acb");
+        b.undo();
+        assert_eq!(b.rope().to_string(), "ab");
+        b.undo();
+        assert_eq!(b.rope().to_string(), "");
+    }
+
+    #[test]
+    fn undo_restores_replaced_selection() {
+        let mut b = TextBuffer::from_text("hello world");
+        b.select_word_at(8);
+        assert_eq!(b.selected_text().as_deref(), Some("world"));
+        b.insert_at_cursor("rope");
+        b.undo();
+        assert_eq!(b.rope().to_string(), "hello world");
+        b.backspace();
+        b.backspace();
+        b.set_cursor(11, false);
+        b.backspace();
+        b.backspace();
+        // Moving the caret split the two backspace runs into two undo steps.
+        b.undo();
+        assert_eq!(b.rope().to_string(), "hello wor");
+        b.undo();
+        assert_eq!(b.rope().to_string(), "hello world");
+    }
+
+    #[test]
+    fn byte_edits_are_recorded_in_bytes_and_points() {
+        let mut b = TextBuffer::from_text("é\nab");
+        b.take_edits();
+        b.set_cursor(3, false); // after "é\na"
+        b.insert_at_cursor("ü");
+        let e = b.take_edits();
+        assert_eq!(e.len(), 1);
+        assert_eq!(e[0].start_byte, 4);
+        assert_eq!(e[0].new_end_byte, 6);
+        assert_eq!(e[0].start, TextPoint { row: 1, column: 1 });
+        assert_eq!(e[0].new_end, TextPoint { row: 1, column: 3 });
+        b.backspace();
+        let e = b.take_edits();
+        assert_eq!(
+            (e[0].start_byte, e[0].old_end_byte, e[0].new_end_byte),
+            (4, 6, 4)
+        );
+        assert!(b.take_edits().is_empty());
     }
 
     #[test]

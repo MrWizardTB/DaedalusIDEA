@@ -17,6 +17,8 @@ pub struct DaedalusApp {
     /// `DAEDALUS_WINDOW_SIZE=WxH`: force a window size after startup (layout
     /// checks at 1440×900 / 1280 px when the window manager auto-maximises).
     forced_size: Option<(egui::Vec2, u32)>,
+    /// Set once the user confirmed exit, so the close request goes through.
+    allow_close: bool,
 }
 
 impl DaedalusApp {
@@ -31,14 +33,33 @@ impl DaedalusApp {
             cc.egui_ctx.set_zoom_factor(ppp / native);
         }
         Self {
-            // placeholder: the artboard's sample project until milestone 2 opens real ones
+            // placeholder: the artboard sample project is shown when no path is given, until the Welcome screen (milestone 6)
             state: AppState::placeholder(),
             bus: CommandBus::new(),
             keymap: daedalus_ui::actions::keymap(),
             shift_shift: ShiftShift::default(),
             last_poll: None,
             forced_size: forced_size_from_env().map(|s| (s, 0)),
+            allow_close: false,
         }
+        .with_startup_path()
+    }
+
+    /// `daedalus <dir>` opens a project; `daedalus <file>` opens its folder and the file.
+    fn with_startup_path(mut self) -> Self {
+        let Some(arg) = std::env::args_os().nth(1) else {
+            return self;
+        };
+        let path = std::path::PathBuf::from(arg);
+        let path = path.canonicalize().unwrap_or(path);
+        if path.is_file() {
+            let root = daedalus_core::project::find_root(&path);
+            self.bus.push(Command::OpenProject(root));
+            self.bus.push(Command::OpenFile(path));
+        } else {
+            self.bus.push(Command::OpenProject(path));
+        }
+        self
     }
 
     fn apply_forced_size(&mut self, ctx: &egui::Context) {
@@ -124,28 +145,34 @@ impl DaedalusApp {
     /// Commands that need the outside world.
     fn effect(&mut self, ctx: &egui::Context, cmd: Command) {
         match cmd {
-            Command::Quit => ctx.send_viewport_cmd(ViewportCommand::Close),
-            Command::PasteFromClipboard => ctx.send_viewport_cmd(ViewportCommand::RequestPaste),
-            Command::OpenProjectDialog
-            | Command::OpenProject(_)
-            | Command::OpenFile(_)
-            | Command::Save
-            | Command::SaveAll => {
-                // placeholder: file I/O wired in milestone 2
-                self.state.status.activity = "File I/O arrives in milestone 2".into();
+            Command::ForceQuit => {
+                self.allow_close = true;
+                ctx.send_viewport_cmd(ViewportCommand::Close);
             }
+            Command::PasteFromClipboard => ctx.send_viewport_cmd(ViewportCommand::RequestPaste),
             Command::Run | Command::Stop => {
                 // placeholder: cargo/Gradle runner wired in milestone 4
-                self.state.status.activity = "Runner arrives in milestone 4".into();
+                self.state.report("Runner arrives in milestone 4", false);
             }
             Command::Debug => {
                 // placeholder: DAP debugger wired in milestone 8
-                self.state.status.activity = "Debugger arrives in milestone 8".into();
+                self.state.report("Debugger arrives in milestone 8", false);
             }
             other => {
                 // Every remaining command is handled by AppState::apply.
                 debug_assert!(false, "unhandled command {other:?}");
             }
+        }
+    }
+
+    /// The window's close button goes through the same unsaved-changes prompt.
+    fn intercept_close(&mut self, ctx: &egui::Context) {
+        if ctx.input(|i| i.viewport().close_requested())
+            && !self.allow_close
+            && self.state.has_unsaved()
+        {
+            ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+            self.bus.push(Command::Quit);
         }
     }
 }
@@ -154,6 +181,7 @@ impl eframe::App for DaedalusApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.apply_forced_size(&ctx);
+        self.intercept_close(&ctx);
         self.poll_system();
         self.handle_input(&ctx);
         daedalus_ui::show(ui, &self.state, &mut self.bus);
