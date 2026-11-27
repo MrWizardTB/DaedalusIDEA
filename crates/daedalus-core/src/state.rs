@@ -5,6 +5,7 @@
 //! commands needing the outside world (file dialogs, processes, clipboard,
 //! quitting) are handed back to the app layer.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
@@ -13,6 +14,7 @@ use crate::command::{Command, EditorAction, Placement, WindowId};
 use crate::config::{Config, unix_now};
 use crate::index::{ProjectIndex, SymbolKind};
 use crate::language::Language;
+use crate::lsp::{Diagnostic, Severity};
 use crate::project::{NodeId, NodeKind, ProjectTree};
 use crate::run::{self, RunConfig};
 use crate::search::{Candidate, Category, Target};
@@ -144,6 +146,68 @@ pub enum RunStatus {
         secs: f32,
         success: bool,
     },
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ProblemsScope {
+    #[default]
+    CurrentFile,
+    Project,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct ProblemsState {
+    /// Diagnostics per file, as last published by the language server.
+    pub by_file: BTreeMap<PathBuf, Vec<Diagnostic>>,
+    pub scope: ProblemsScope,
+    /// Severities filtered out of the list.
+    pub hidden: BTreeSet<Severity>,
+}
+
+impl ProblemsState {
+    /// Files in scope (current file only, or all).
+    pub fn files<'a>(
+        &'a self,
+        current: Option<&'a Path>,
+    ) -> impl Iterator<Item = (&'a PathBuf, &'a Vec<Diagnostic>)> + 'a {
+        let scope = self.scope;
+        self.by_file
+            .iter()
+            .filter(move |(p, _)| scope == ProblemsScope::Project || Some(p.as_path()) == current)
+    }
+
+    /// (errors, warnings, info) in scope, ignoring the severity filter.
+    pub fn counts(&self, current: Option<&Path>) -> (usize, usize, usize) {
+        let mut c = (0, 0, 0);
+        for (_, items) in self.files(current) {
+            for d in items {
+                match d.severity {
+                    Severity::Error => c.0 += 1,
+                    Severity::Warning => c.1 += 1,
+                    Severity::Info => c.2 += 1,
+                }
+            }
+        }
+        c
+    }
+
+    /// Visible diagnostics, grouped by file, most severe first within a file.
+    pub fn visible<'a>(
+        &'a self,
+        current: Option<&'a Path>,
+    ) -> Vec<(&'a PathBuf, Vec<&'a Diagnostic>)> {
+        self.files(current)
+            .map(|(p, items)| {
+                let mut v: Vec<&Diagnostic> = items
+                    .iter()
+                    .filter(|d| !self.hidden.contains(&d.severity))
+                    .collect();
+                v.sort_by_key(|d| (d.severity, d.line, d.col));
+                (p, v)
+            })
+            .filter(|(_, v)| !v.is_empty())
+            .collect()
+    }
 }
 
 /// Lines kept in the Run console.
@@ -296,6 +360,9 @@ pub struct AppState {
     pub indexing: bool,
     /// Shell sessions in the Terminal tool window.
     pub terminals: TerminalsState,
+    pub problems: ProblemsState,
+    /// Language-server progress ("" when idle or no server).
+    pub lsp_status: String,
     /// Effects queued by the command being applied.
     effects: Vec<Command>,
 }
@@ -379,7 +446,17 @@ impl AppState {
             .and_then(read_git_branch)
             .unwrap_or_default();
         let name = self.project.name.clone();
+        self.problems.by_file.clear();
+        self.lsp_status.clear();
         if let Some(root) = self.project.root.clone() {
+            if root.join("Cargo.toml").is_file() {
+                self.effects.push(Command::StartLanguageServer {
+                    language: Language::Rust,
+                    root: root.clone(),
+                });
+            } else {
+                self.effects.push(Command::StopLanguageServer);
+            }
             self.config.touch_recent(&root, &name, unix_now());
             self.index = ProjectIndex::default();
             self.indexing = true;
@@ -762,6 +839,39 @@ impl AppState {
                     t.exited = Some(message);
                 }
             }
+            Command::Diagnostics { path, items } => {
+                if items.is_empty() {
+                    self.problems.by_file.remove(&path);
+                } else {
+                    self.problems.by_file.insert(path, items);
+                }
+            }
+            Command::LspStatus(s) => self.lsp_status = s,
+            Command::SetProblemsScope(scope) => self.problems.scope = scope,
+            Command::JumpToDiagnostic {
+                path,
+                line,
+                col,
+                unit,
+            } => {
+                self.open_file(&path);
+                if let Some(tab) = self.active_tab_mut()
+                    && tab.path.as_deref() == Some(path.as_path())
+                {
+                    let text = tab
+                        .buffer
+                        .line_content(line.min(tab.buffer.len_lines() - 1))
+                        .to_string();
+                    let col = crate::lsp::char_col(&text, col, unit);
+                    let idx = tab.buffer.char_idx(LineCol { line, col });
+                    tab.buffer.set_cursor(idx, false);
+                }
+            }
+            Command::ToggleProblemsSeverity(sev) => {
+                if !self.problems.hidden.remove(&sev) {
+                    self.problems.hidden.insert(sev);
+                }
+            }
             Command::ToggleMinimap => {
                 self.config.editor.show_minimap = !self.config.editor.show_minimap;
                 self.effects.push(Command::SaveConfig);
@@ -776,7 +886,9 @@ impl AppState {
             | Command::TerminalInput { .. }
             | Command::StartRun(_)
             | Command::StopRun
-            | Command::SpawnTerminal { .. } => return Some(cmd),
+            | Command::SpawnTerminal { .. }
+            | Command::StartLanguageServer { .. }
+            | Command::StopLanguageServer => return Some(cmd),
             other => return Some(other),
         }
         None
@@ -1252,5 +1364,67 @@ mod tests {
         assert_eq!(resolve_shell(None, "/opt/fish"), "/opt/fish");
         assert!(resolve_shell(Some("sh"), "/opt/fish").ends_with("sh"));
         assert!(!resolve_shell(None, "").is_empty());
+    }
+
+    #[test]
+    fn problems_scope_filter_and_counts() {
+        use crate::lsp::ColumnUnit;
+        let d = |path: &str, line, severity| Diagnostic {
+            path: path.into(),
+            line,
+            col: 0,
+            end_line: line,
+            end_col: 1,
+            unit: ColumnUnit::Utf8,
+            severity,
+            message: format!("{severity:?}"),
+            source: None,
+            code: None,
+        };
+        let mut s = AppState::default();
+        s.apply(Command::Diagnostics {
+            path: "/p/a.rs".into(),
+            items: vec![
+                d("/p/a.rs", 9, Severity::Warning),
+                d("/p/a.rs", 3, Severity::Error),
+            ],
+        });
+        s.apply(Command::Diagnostics {
+            path: "/p/b.rs".into(),
+            items: vec![d("/p/b.rs", 1, Severity::Info)],
+        });
+        let a = Path::new("/p/a.rs");
+        assert_eq!(s.problems.counts(Some(a)), (1, 1, 0));
+        let vis = s.problems.visible(Some(a));
+        assert_eq!(vis.len(), 1);
+        assert_eq!(vis[0].1[0].severity, Severity::Error, "errors first");
+        s.apply(Command::SetProblemsScope(ProblemsScope::Project));
+        assert_eq!(s.problems.counts(Some(a)), (1, 1, 1));
+        s.apply(Command::ToggleProblemsSeverity(Severity::Warning));
+        let n: usize = s.problems.visible(None).iter().map(|(_, v)| v.len()).sum();
+        assert_eq!(n, 2);
+        // An empty publish clears the file.
+        s.apply(Command::Diagnostics {
+            path: "/p/b.rs".into(),
+            items: vec![],
+        });
+        assert_eq!(s.problems.by_file.len(), 1);
+    }
+
+    #[test]
+    fn opening_a_cargo_project_starts_rust_analyzer() {
+        let dir = std::env::temp_dir().join(format!("daedalus-lsp-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("Cargo.toml"), "[package]\nname = \"x\"\n").unwrap();
+        let mut s = AppState::default();
+        let fx = s.apply(Command::OpenProject(dir.clone()));
+        assert!(fx.iter().any(|c| matches!(
+            c,
+            Command::StartLanguageServer {
+                language: Language::Rust,
+                ..
+            }
+        )));
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

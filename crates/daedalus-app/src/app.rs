@@ -11,6 +11,7 @@ use daedalus_core::index::{self, ProjectIndex};
 use daedalus_core::{AppState, Command, CommandBus};
 use egui::{KeyboardShortcut, ViewportCommand};
 
+use crate::language_server::LanguageServer;
 use crate::processes::Processes;
 use crate::shift_shift::ShiftShift;
 use crate::sysinfo;
@@ -33,6 +34,7 @@ pub struct DaedalusApp {
     applied_zoom_percent: u32,
     index_job: Option<IndexJob>,
     processes: Processes,
+    lsp: Option<LanguageServer>,
 }
 
 /// A background project-index build.
@@ -86,6 +88,7 @@ impl DaedalusApp {
             applied_zoom_percent: 0,
             index_job: None,
             processes: Processes::default(),
+            lsp: None,
         }
         .with_startup_path()
     }
@@ -199,6 +202,28 @@ impl DaedalusApp {
         }
     }
 
+    fn poll_lsp(&mut self) {
+        let Some(server) = &mut self.lsp else {
+            return;
+        };
+        let mut out = Vec::new();
+        let alive = server.poll(&mut out);
+        for c in out {
+            self.bus.push(c);
+        }
+        if !alive {
+            self.lsp = None;
+        }
+    }
+
+    fn sync_lsp(&mut self, ctx: &egui::Context) {
+        if let Some(server) = &mut self.lsp
+            && server.sync(&self.state)
+        {
+            ctx.request_repaint_after(Duration::from_millis(100));
+        }
+    }
+
     fn poll_index(&mut self) {
         let Some(job) = &self.index_job else {
             return;
@@ -277,6 +302,9 @@ impl DaedalusApp {
         match cmd {
             Command::ForceQuit => {
                 self.processes.shutdown();
+                if let Some(server) = self.lsp.take() {
+                    server.shutdown();
+                }
                 self.allow_close = true;
                 ctx.send_viewport_cmd(ViewportCommand::Close);
             }
@@ -310,6 +338,25 @@ impl DaedalusApp {
                 }
             }
             Command::StopRun => self.processes.stop_run(),
+            Command::StartLanguageServer { language, root } => {
+                if let Some(old) = self.lsp.take() {
+                    old.shutdown();
+                }
+                let repaint_ctx = ctx.clone();
+                match LanguageServer::start(language, root, move || repaint_ctx.request_repaint()) {
+                    Ok(server) => {
+                        let name = server.name().to_owned();
+                        self.lsp = Some(server);
+                        self.state.lsp_status = format!("{name}: starting");
+                    }
+                    Err(e) => self.state.lsp_status = e,
+                }
+            }
+            Command::StopLanguageServer => {
+                if let Some(old) = self.lsp.take() {
+                    old.shutdown();
+                }
+            }
             Command::SpawnTerminal {
                 id,
                 shell,
@@ -363,10 +410,12 @@ impl eframe::App for DaedalusApp {
         self.poll_system();
         self.poll_index();
         self.poll_processes(&ctx);
+        self.poll_lsp();
         self.apply_zoom(&ctx);
         self.handle_input(&ctx);
         daedalus_ui::show(ui, &self.state, &mut self.bus);
         self.process_commands(&ctx);
+        self.sync_lsp(&ctx);
         // Keep the memory readout fresh without spinning.
         ctx.request_repaint_after(Duration::from_secs(2));
     }

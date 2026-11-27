@@ -46,7 +46,7 @@ pub fn show(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
     Panel::bottom("status_bar")
         .exact_size(STATUS_H)
         .frame(bar_frame().inner_margin(Margin::symmetric(12, 0)))
-        .show(ui, |ui| status_bar(ui, state));
+        .show(ui, |ui| status_bar(ui, state, bus));
 
     let maximized = state.layout.bottom_maximized && state.layout.bottom.is_some();
     if let Some(w) = state.layout.bottom
@@ -428,6 +428,10 @@ fn bottom_tool(ui: &mut Ui, state: &AppState, bus: &mut CommandBus, active: Wind
         hui.spacing_mut().item_spacing.x = 2.0;
         windows::terminal::header(&mut hui, state, bus);
     }
+    if active == WindowId::Problems {
+        hui.spacing_mut().item_spacing.x = 10.0;
+        windows::problems::header(&mut hui, state, bus);
+    }
     hui.with_layout(Layout::right_to_left(Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         if widgets::icon_toggle(
@@ -460,6 +464,9 @@ fn bottom_tool(ui: &mut Ui, state: &AppState, bus: &mut CommandBus, active: Wind
             bus.push(Command::ToggleMaximizeBottom);
         }
         ui.add_space(8.0);
+        if active == WindowId::Problems {
+            windows::problems::scope_picker(ui, state, bus);
+        }
         if active == WindowId::Run {
             let running = state.run.status == RunStatus::Running;
             if running {
@@ -495,6 +502,7 @@ fn bottom_tool(ui: &mut Ui, state: &AppState, bus: &mut CommandBus, active: Wind
     match active {
         WindowId::Run => run_console(ui, state),
         WindowId::Terminal => windows::terminal::body(ui, state, bus),
+        WindowId::Problems => windows::problems::body(ui, state, bus),
         other => windows::stub::tool_body(ui, other),
     }
 }
@@ -553,7 +561,7 @@ fn run_console(ui: &mut Ui, state: &AppState) {
 
 // ---- status bar ---------------------------------------------------------------
 
-fn status_bar(ui: &mut Ui, state: &AppState) {
+fn status_bar(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
     ui.horizontal_centered(|ui| {
         ui.spacing_mut().item_spacing.x = 16.0;
         let small = theme::ui_font(12.0);
@@ -578,6 +586,9 @@ fn status_bar(ui: &mut Ui, state: &AppState) {
                 color,
             );
         }
+        if !state.lsp_status.is_empty() {
+            widgets::text(ui, &state.lsp_status, small.clone(), theme::TEXT_DIM);
+        }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let s = &state.status;
             let mem = if s.memory_used_mb == 0 {
@@ -588,6 +599,24 @@ fn status_bar(ui: &mut Ui, state: &AppState) {
                 format!("{} MB", s.memory_used_mb)
             };
             widgets::text(ui, mem, small.clone(), theme::TEXT_SECONDARY);
+            let current = state.active_tab().and_then(|t| t.path.as_deref());
+            let (e, w, _) = state.problems.counts(current);
+            if e + w > 0 {
+                let label = format!("● {e}  ▲ {w}");
+                let color = if e > 0 { theme::ERROR } else { theme::WARNING };
+                if ui
+                    .add(
+                        egui::Label::new(
+                            egui::RichText::new(label).font(small.clone()).color(color),
+                        )
+                        .sense(Sense::click()),
+                    )
+                    .on_hover_text("Problems in this file (Alt+6)")
+                    .clicked()
+                {
+                    bus.push(Command::ShowWindow(WindowId::Problems));
+                }
+            }
             if let Some(tab) = state.active_tab() {
                 let pos = tab.buffer.cursor_line_col();
                 widgets::text(

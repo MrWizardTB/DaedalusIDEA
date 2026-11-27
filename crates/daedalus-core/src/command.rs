@@ -9,9 +9,12 @@ use std::collections::VecDeque;
 use std::path::PathBuf;
 
 use crate::index::ProjectIndex;
+use crate::language::Language;
+use crate::lsp::{ColumnUnit, Diagnostic, Severity};
 use crate::project::NodeId;
 use crate::run::{OutputStream, RunConfig};
 use crate::settings::{SettingValue, SettingsPage};
+use crate::state::ProblemsScope;
 
 /// Every window in the IDE, apart from the main window itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -310,6 +313,30 @@ pub enum Command {
     /// Build the search index in the background (effect for the app layer).
     IndexProject(PathBuf),
     IndexReady(Box<ProjectIndex>),
+    // Language server / Problems
+    /// Start a language server for the project (effect for the app layer).
+    StartLanguageServer {
+        language: Language,
+        root: PathBuf,
+    },
+    /// Stop the running language server (effect for the app layer).
+    StopLanguageServer,
+    /// Replace the diagnostics published for one file.
+    Diagnostics {
+        path: PathBuf,
+        items: Vec<Diagnostic>,
+    },
+    /// Language-server progress for the status bar ("" when idle).
+    LspStatus(String),
+    SetProblemsScope(ProblemsScope),
+    /// Open a file at a diagnostic's position (column in server units).
+    JumpToDiagnostic {
+        path: PathBuf,
+        line: usize,
+        col: usize,
+        unit: ColumnUnit,
+    },
+    ToggleProblemsSeverity(Severity),
     // Misc
     ToggleMinimap,
 }

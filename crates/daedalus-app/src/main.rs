@@ -1,6 +1,7 @@
 //! daedalusIDEA desktop binary.
 
 mod app;
+mod language_server;
 mod processes;
 mod shift_shift;
 mod sysinfo;

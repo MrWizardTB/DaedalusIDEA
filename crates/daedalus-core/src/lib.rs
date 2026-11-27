@@ -6,6 +6,7 @@ pub mod command;
 pub mod config;
 pub mod index;
 pub mod language;
+pub mod lsp;
 pub mod placeholder;
 pub mod project;
 pub mod run;

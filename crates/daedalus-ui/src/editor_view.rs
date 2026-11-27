@@ -4,6 +4,7 @@
 //! Only the visible lines are laid out each frame, so the cost of a frame does
 //! not depend on file length.
 
+use daedalus_core::lsp::{self, Diagnostic, Severity};
 use daedalus_core::state::EditorTab;
 use daedalus_core::syntax::Highlight;
 use daedalus_core::{AppState, Command, CommandBus, EditorAction, LineCol, TextBuffer};
@@ -40,7 +41,12 @@ pub fn show(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
         current_line: state.config.editor.highlight_current_line,
         take_focus: !modal_open,
     };
-    code_area(ui, active, tab, opts, bus);
+    let diags: &[Diagnostic] = tab
+        .path
+        .as_ref()
+        .and_then(|p| state.problems.by_file.get(p))
+        .map_or(&[], Vec::as_slice);
+    code_area(ui, active, tab, diags, opts, bus);
 }
 
 fn tab_strip(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
@@ -154,6 +160,7 @@ fn code_area(
     ui: &mut Ui,
     tab_index: usize,
     tab: &EditorTab,
+    diags: &[Diagnostic],
     opts: ViewOptions,
     bus: &mut CommandBus,
 ) {
@@ -302,6 +309,59 @@ fn code_area(
             );
         }
 
+        // Diagnostics: wavy underline, tooltip on hover.
+        let hover = ui.ctx().pointer_hover_pos();
+        let mut hovered: Vec<&Diagnostic> = Vec::new();
+        for d in diags {
+            if d.line < first || d.line >= last {
+                continue;
+            }
+            let content = buf.line_content(d.line);
+            let text = content.to_string();
+            let c0 = lsp::char_col(&text, d.col, d.unit);
+            let c1 = if d.end_line == d.line {
+                lsp::char_col(&text, d.end_col, d.unit).max(c0 + 1)
+            } else {
+                content.len_chars().max(c0 + 1)
+            };
+            let x0 = origin.x + PAD_LEFT + visual_col(content, c0) as f32 * cw;
+            let x1 = origin.x + PAD_LEFT + visual_col(content, c1) as f32 * cw;
+            let x1 = x1.max(x0 + cw);
+            let y = line_top(d.line) + LH - 3.0;
+            squiggle(
+                painter,
+                x0,
+                x1,
+                y,
+                crate::windows::problems::severity_color(d.severity),
+            );
+            let band =
+                Rect::from_min_max(pos2(x0, line_top(d.line)), pos2(x1, line_top(d.line) + LH));
+            if hover.is_some_and(|p| band.contains(p)) {
+                hovered.push(d);
+            }
+        }
+        if !hovered.is_empty() {
+            egui::Tooltip::always_open(
+                ui.ctx().clone(),
+                ui.layer_id(),
+                text_id.with("diagnostic"),
+                egui::PopupAnchor::Pointer,
+            )
+            .show(|ui| {
+                for d in &hovered {
+                    let mut t = d.message.clone();
+                    if let Some(code) = &d.code {
+                        t.push_str(&format!("  [{code}]"));
+                    }
+                    ui.label(
+                        egui::RichText::new(t)
+                            .color(crate::windows::problems::severity_color(d.severity)),
+                    );
+                }
+            });
+        }
+
         // Caret.
         let caret_x =
             origin.x + PAD_LEFT + visual_col(buf.line_content(cursor.line), cursor.col) as f32 * cw;
@@ -351,10 +411,16 @@ fn code_area(
     let visible = (area.height() / LH).ceil() as usize + 2;
     for l in first..(first + visible).min(lines) {
         let y = gutter.top() + PAD_TOP + l as f32 * LH - offset_y + LH / 2.0;
-        let color = if l == cursor.line {
-            theme::TEXT_SECONDARY
-        } else {
-            theme::GUTTER_TEXT
+        let worst = diags
+            .iter()
+            .filter(|d| d.line == l)
+            .map(|d| d.severity)
+            .min();
+        let color = match worst {
+            Some(Severity::Error) => theme::ERROR,
+            Some(Severity::Warning) => theme::WARNING,
+            _ if l == cursor.line => theme::TEXT_SECONDARY,
+            _ => theme::GUTTER_TEXT,
         };
         gp.text(
             pos2(gutter.right() - 12.0, y),
@@ -367,7 +433,7 @@ fn code_area(
 
     if minimap {
         let viewport_h = text_rect.height();
-        if let Some(y) = minimap_ui(ui, minimap_rect, buf, offset_y, viewport_h) {
+        if let Some(y) = minimap_ui(ui, minimap_rect, buf, diags, offset_y, viewport_h) {
             ui.data_mut(|d| d.insert_temp(jump_id, y));
             ui.ctx().request_repaint();
         }
@@ -515,10 +581,26 @@ fn pos_to_char(buf: &TextBuffer, rel: egui::Vec2, cw: f32) -> usize {
 }
 
 /// Paints the minimap; returns a new scroll offset when clicked/dragged.
+/// Wavy underline from `x0` to `x1` at baseline `y`.
+fn squiggle(p: &egui::Painter, x0: f32, x1: f32, y: f32, color: egui::Color32) {
+    let mut pts = Vec::new();
+    let mut x = x0;
+    let mut up = false;
+    while x <= x1 {
+        pts.push(pos2(x, if up { y - 1.5 } else { y + 1.0 }));
+        up = !up;
+        x += 2.5;
+    }
+    if pts.len() >= 2 {
+        p.add(egui::Shape::line(pts, Stroke::new(1.0, color)));
+    }
+}
+
 fn minimap_ui(
     ui: &mut Ui,
     rect: Rect,
     buf: &TextBuffer,
+    diags: &[Diagnostic],
     offset_y: f32,
     viewport_h: f32,
 ) -> Option<f32> {
@@ -561,6 +643,17 @@ fn minimap_ui(
 
     // Viewport indicator: minimap px per document px.
     let scale = rh / LH;
+    // Problem markers on the right edge.
+    for d in diags {
+        let y = inner.top() + d.line as f32 * rh;
+        if y <= inner.bottom() {
+            p.rect_filled(
+                Rect::from_min_size(pos2(rect.right() - 5.0, y), vec2(4.0, 3.0)),
+                0.0,
+                crate::windows::problems::severity_color(d.severity),
+            );
+        }
+    }
     let doc_h = PAD_TOP + lines as f32 * LH;
     let top = inner.top() + offset_y * scale;
     let h = (viewport_h * scale).max(12.0);

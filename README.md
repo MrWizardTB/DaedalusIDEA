@@ -26,6 +26,12 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
+End-to-end LSP check against a real rust-analyzer (slow, so ignored by default):
+
+```sh
+cargo test -p daedalus-app -- --ignored
+```
+
 Frame-time check (10,000-line file, must stay under 16 ms per frame):
 
 ```sh
