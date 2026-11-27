@@ -8,10 +8,14 @@
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
-use crate::buffer::TextBuffer;
+use crate::buffer::{LineCol, TextBuffer};
 use crate::command::{Command, EditorAction, Placement, WindowId};
+use crate::config::{Config, unix_now};
+use crate::index::{ProjectIndex, SymbolKind};
 use crate::language::Language;
 use crate::project::{NodeId, NodeKind, ProjectTree};
+use crate::search::{Candidate, Category, Target};
+use crate::settings::{self as settings_reg, SettingsPage};
 use crate::syntax::Syntax;
 
 /// Files larger than this are refused (the editor is not a hex viewer).
@@ -159,7 +163,6 @@ pub struct LayoutState {
     pub bottom: Option<WindowId>,
     pub right: Option<WindowId>,
     pub bottom_maximized: bool,
-    pub minimap: bool,
 }
 
 impl Default for LayoutState {
@@ -169,7 +172,6 @@ impl Default for LayoutState {
             bottom: Some(WindowId::Run),
             right: None,
             bottom_maximized: false,
-            minimap: true,
         }
     }
 }
@@ -207,6 +209,21 @@ pub struct AppState {
     pub pending_close: Option<usize>,
     /// Exit waiting for a save / discard answer.
     pub pending_quit: bool,
+    /// Applied user settings.
+    pub config: Config,
+    /// Settings dialog: selected page and the draft being edited.
+    pub settings: SettingsUi,
+    /// Search index of the open project.
+    pub index: ProjectIndex,
+    pub indexing: bool,
+    /// Effects queued by the command being applied.
+    effects: Vec<Command>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct SettingsUi {
+    pub page: SettingsPage,
+    pub draft: Option<Config>,
 }
 
 impl AppState {
@@ -278,7 +295,14 @@ impl AppState {
             .and_then(read_git_branch)
             .unwrap_or_default();
         let name = self.project.name.clone();
-        self.report(format!("Opened {name}"), false);
+        if let Some(root) = self.project.root.clone() {
+            self.config.touch_recent(&root, &name, unix_now());
+            self.index = ProjectIndex::default();
+            self.indexing = true;
+            self.effects.push(Command::SaveConfig);
+            self.effects.push(Command::IndexProject(root));
+        }
+        self.report(format!("Opened {name} · Indexing…"), false);
         Ok(())
     }
 
@@ -332,14 +356,94 @@ impl AppState {
         ok
     }
 
-    /// Apply a command. Returns it back when it needs the app layer
-    /// (processes, clipboard, window management).
-    pub fn apply(&mut self, cmd: Command) -> Option<Command> {
-        let effect = self.apply_inner(cmd);
+    /// Apply a command. Returns the effects that need the app layer
+    /// (processes, clipboard, files outside the project, window management).
+    pub fn apply(&mut self, cmd: Command) -> Vec<Command> {
+        if let Some(effect) = self.apply_inner(cmd) {
+            self.effects.push(effect);
+        }
         if let Some(tab) = self.active_tab_mut() {
             tab.sync_syntax();
         }
-        effect
+        std::mem::take(&mut self.effects)
+    }
+
+    /// Search Everywhere candidates from the project index and settings
+    /// (the UI adds its menu actions).
+    pub fn search_candidates(&self) -> Vec<Candidate> {
+        let root = &self.index.root;
+        let mut out = Vec::new();
+        for file in &self.index.symbols {
+            let shown = file.path.display().to_string();
+            for sym in &file.symbols {
+                let (category, badge, label) = match sym.kind {
+                    SymbolKind::Class => (Category::Classes, 'C', sym.name.clone()),
+                    SymbolKind::Function => (Category::Symbols, 'f', sym.name.clone()),
+                };
+                let kind = if sym.kind == SymbolKind::Class {
+                    "Class"
+                } else {
+                    "Function"
+                };
+                let detail = match &sym.container {
+                    Some(c) => format!("{kind} · {c} · {shown}:{}", sym.line + 1),
+                    None => format!("{kind} · {shown}:{}", sym.line + 1),
+                };
+                out.push(Candidate {
+                    category,
+                    badge,
+                    label,
+                    detail,
+                    target: Target::Location {
+                        path: root.join(&file.path),
+                        line: sym.line,
+                    },
+                });
+            }
+        }
+        for rel in &self.index.files {
+            let name = rel
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let dir = rel
+                .parent()
+                .map(|p| p.display().to_string())
+                .filter(|d| !d.is_empty())
+                .unwrap_or_else(|| "project root".into());
+            out.push(Candidate {
+                category: Category::Files,
+                badge: 'F',
+                label: name,
+                detail: format!("File · {dir}"),
+                target: Target::File(root.join(rel)),
+            });
+        }
+        for d in settings_reg::DEFS {
+            let crumb = d.page.breadcrumb();
+            let trail = if crumb.is_empty() {
+                d.page.title().to_owned()
+            } else {
+                format!("{crumb} › {}", d.page.title())
+            };
+            out.push(Candidate {
+                category: Category::Settings,
+                badge: 'P',
+                label: d.label.to_owned(),
+                detail: format!("Settings · {trail}"),
+                target: Target::Settings(d.page),
+            });
+        }
+        for page in SettingsPage::ALL {
+            out.push(Candidate {
+                category: Category::Settings,
+                badge: 'P',
+                label: format!("Preferences › {}", page.title()),
+                detail: "Settings".into(),
+                target: Target::Settings(page),
+            });
+        }
+        out
     }
 
     fn apply_inner(&mut self, cmd: Command) -> Option<Command> {
@@ -352,6 +456,50 @@ impl AppState {
                 }
             }
             Command::OpenFile(path) => self.open_file(&path),
+            Command::OpenFileAt { path, line } => {
+                self.open_file(&path);
+                if let Some(tab) = self.active_tab_mut()
+                    && tab.path.as_deref() == Some(path.as_path())
+                {
+                    let idx = tab.buffer.char_idx(LineCol { line, col: 0 });
+                    tab.buffer.set_cursor(idx, false);
+                    tab.buffer.move_line_start(false);
+                }
+            }
+            Command::ShowSettingsPage(page) => {
+                self.show_window(WindowId::Settings);
+                self.settings.page = page;
+            }
+            Command::SelectSettingsPage(page) => self.settings.page = page,
+            Command::SetSetting { id, value } => {
+                if let Some(draft) = &mut self.settings.draft {
+                    draft.set(id, value);
+                }
+            }
+            Command::ApplySettings | Command::SettingsOk => {
+                if let Some(draft) = &self.settings.draft
+                    && *draft != self.config
+                {
+                    self.config = draft.clone();
+                    self.effects.push(Command::SaveConfig);
+                }
+                if cmd == Command::SettingsOk {
+                    self.close_window(WindowId::Settings);
+                }
+            }
+            Command::IndexReady(index) => {
+                if Some(&index.root) == self.project.root.as_ref() {
+                    let truncated = index.truncated;
+                    self.index = *index;
+                    self.indexing = false;
+                    let msg = if truncated {
+                        "Indexing finished (file limit reached)"
+                    } else {
+                        "Indexing finished"
+                    };
+                    self.report(msg, false);
+                }
+            }
             Command::Save => {
                 if let Some(i) = self.active_editor {
                     self.save_tab(i);
@@ -448,17 +596,30 @@ impl AppState {
                     self.layout.bottom_maximized = !self.layout.bottom_maximized;
                 }
             }
-            Command::ToggleMinimap => self.layout.minimap = !self.layout.minimap,
+            Command::ToggleMinimap => {
+                self.config.editor.show_minimap = !self.config.editor.show_minimap;
+                self.effects.push(Command::SaveConfig);
+            }
             Command::NewProject => self.dialog = Some(WindowId::NewProject),
             Command::CloseProject => self.welcome = true,
             // The app layer turns these into viewport commands.
-            Command::ForceQuit | Command::PasteFromClipboard => return Some(cmd),
+            Command::ForceQuit
+            | Command::PasteFromClipboard
+            | Command::SaveConfig
+            | Command::IndexProject(_) => return Some(cmd),
             other => return Some(other),
         }
         None
     }
 
     fn edit(&mut self, action: EditorAction) {
+        if action == EditorAction::Indent {
+            let unit = self.config.editor.indent_unit();
+            if let Some(tab) = self.active_tab_mut() {
+                tab.buffer.insert_at_cursor(&unit);
+            }
+            return;
+        }
         let Some(tab) = self.active_tab_mut() else {
             return;
         };
@@ -490,6 +651,7 @@ impl AppState {
             EditorAction::Home { extend } => b.move_line_start(extend),
             EditorAction::End { extend } => b.move_line_end(extend),
             EditorAction::SelectAll => b.select_all(),
+            EditorAction::Indent => unreachable!("handled above"),
             EditorAction::SetCursor { char_idx, extend } => b.set_cursor(char_idx, extend),
             EditorAction::SelectWord { char_idx } => b.select_word_at(char_idx),
             EditorAction::Undo => {
@@ -529,6 +691,9 @@ impl AppState {
     }
 
     fn show_window(&mut self, w: WindowId) {
+        if w == WindowId::Settings && self.dialog != Some(w) {
+            self.settings.draft = Some(self.config.clone());
+        }
         match w.placement() {
             Placement::Screen => self.welcome = true,
             Placement::Dialog => self.dialog = Some(w),
@@ -542,6 +707,9 @@ impl AppState {
     fn close_window(&mut self, w: WindowId) {
         if !self.is_window_open(w) {
             return;
+        }
+        if w == WindowId::Settings {
+            self.settings.draft = None;
         }
         match w.placement() {
             Placement::Screen => self.welcome = false,
@@ -650,9 +818,50 @@ mod tests {
     #[test]
     fn effects_are_returned_to_the_app() {
         let mut s = AppState::default();
-        assert_eq!(s.apply(Command::Quit), Some(Command::ForceQuit));
-        assert_eq!(s.apply(Command::Run), Some(Command::Run));
-        assert_eq!(s.apply(Command::ToggleMinimap), None);
+        assert_eq!(s.apply(Command::Quit), vec![Command::ForceQuit]);
+        assert_eq!(s.apply(Command::Run), vec![Command::Run]);
+        assert_eq!(s.apply(Command::ToggleMinimap), vec![Command::SaveConfig]);
+        assert!(s.apply(Command::NextTab).is_empty());
+    }
+
+    #[test]
+    fn settings_draft_apply_ok_cancel() {
+        use crate::settings::SettingValue;
+        let mut s = AppState::default();
+        s.apply(Command::ShowSettingsPage(SettingsPage::Editor));
+        assert_eq!(s.settings.page, SettingsPage::Editor);
+        s.apply(Command::SetSetting {
+            id: "editor.tab_size",
+            value: SettingValue::Int(2),
+        });
+        // Not applied until Apply / OK.
+        assert_eq!(s.config.editor.tab_size, 4);
+        assert_eq!(s.apply(Command::ApplySettings), vec![Command::SaveConfig]);
+        assert_eq!(s.config.editor.tab_size, 2);
+        assert_eq!(s.dialog, Some(WindowId::Settings));
+        // Nothing changed: no save.
+        assert!(s.apply(Command::ApplySettings).is_empty());
+        // Cancel discards the draft.
+        s.apply(Command::SetSetting {
+            id: "editor.insert_spaces",
+            value: SettingValue::Bool(false),
+        });
+        s.apply(Command::CloseWindow(WindowId::Settings));
+        assert!(s.config.editor.insert_spaces);
+        assert!(s.settings.draft.is_none());
+        // OK applies and closes.
+        s.apply(Command::ShowWindow(WindowId::Settings));
+        s.apply(Command::SetSetting {
+            id: "editor.insert_spaces",
+            value: SettingValue::Bool(false),
+        });
+        assert_eq!(s.apply(Command::SettingsOk), vec![Command::SaveConfig]);
+        assert!(!s.config.editor.insert_spaces);
+        assert_eq!(s.dialog, None);
+        // Tab now inserts the configured unit.
+        s.open_tab(EditorTab::new("a.rs", None, TextBuffer::default()));
+        s.apply(Command::Edit(EditorAction::Indent));
+        assert_eq!(s.active_tab().unwrap().buffer.rope().to_string(), "\t");
     }
 
     #[test]

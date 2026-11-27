@@ -1,7 +1,13 @@
 //! Wires the command bus, keymap and effects to eframe.
 
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::{Duration, Instant};
 
+use daedalus_core::config::{self, Config};
+use daedalus_core::index::{self, ProjectIndex};
 use daedalus_core::{AppState, Command, CommandBus};
 use egui::{KeyboardShortcut, ViewportCommand};
 
@@ -19,34 +25,78 @@ pub struct DaedalusApp {
     forced_size: Option<(egui::Vec2, u32)>,
     /// Set once the user confirmed exit, so the close request goes through.
     allow_close: bool,
+    /// Where settings are persisted (`None`: no config dir on this system).
+    config_path: Option<PathBuf>,
+    /// Zoom factor before the user's UI-zoom setting (`DAEDALUS_PPP`).
+    base_zoom: f32,
+    applied_zoom_percent: u32,
+    index_job: Option<IndexJob>,
+}
+
+/// A background project-index build.
+struct IndexJob {
+    cancel: Arc<AtomicBool>,
+    rx: Receiver<ProjectIndex>,
+}
+
+impl Drop for IndexJob {
+    fn drop(&mut self) {
+        self.cancel.store(true, Ordering::Relaxed);
+    }
 }
 
 impl DaedalusApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         daedalus_ui::theme::install(&cc.egui_ctx);
         // `DAEDALUS_PPP=1`: pin pixels-per-point (layout checks on scaled displays).
-        if let Some(ppp) = std::env::var("DAEDALUS_PPP")
+        let base_zoom = std::env::var("DAEDALUS_PPP")
             .ok()
             .and_then(|v| v.parse::<f32>().ok())
-        {
-            let native = cc.egui_ctx.native_pixels_per_point().unwrap_or(1.0);
-            cc.egui_ctx.set_zoom_factor(ppp / native);
+            .map(|ppp| ppp / cc.egui_ctx.native_pixels_per_point().unwrap_or(1.0))
+            .unwrap_or(1.0);
+        // placeholder: the artboard sample project is shown when no path is given, until the Welcome screen (milestone 6)
+        let mut state = AppState::placeholder();
+        let config_path = config::config_path();
+        match config_path.as_deref().map(Config::load) {
+            Some(Ok(c)) => state.config = c,
+            Some(Err(e)) => {
+                // Keep the unreadable file for the user; start from defaults.
+                if let Some(p) = &config_path {
+                    let _ = std::fs::rename(p, p.with_extension("toml.bak"));
+                }
+                state.report(
+                    format!("Settings file was unreadable ({e}); using defaults"),
+                    true,
+                );
+            }
+            None => {}
         }
         Self {
-            // placeholder: the artboard sample project is shown when no path is given, until the Welcome screen (milestone 6)
-            state: AppState::placeholder(),
+            state,
             bus: CommandBus::new(),
             keymap: daedalus_ui::actions::keymap(),
             shift_shift: ShiftShift::default(),
             last_poll: None,
             forced_size: forced_size_from_env().map(|s| (s, 0)),
             allow_close: false,
+            config_path,
+            base_zoom,
+            applied_zoom_percent: 0,
+            index_job: None,
         }
         .with_startup_path()
     }
 
     /// `daedalus <dir>` opens a project; `daedalus <file>` opens its folder and the file.
     fn with_startup_path(mut self) -> Self {
+        // `DAEDALUS_SHOW=<window title>`: open a window at start-up (layout checks).
+        if let Ok(title) = std::env::var("DAEDALUS_SHOW")
+            && let Some(w) = daedalus_core::WindowId::ALL
+                .into_iter()
+                .find(|w| w.title().eq_ignore_ascii_case(&title))
+        {
+            self.bus.push(Command::ShowWindow(w));
+        }
         let Some(arg) = std::env::args_os().nth(1) else {
             return self;
         };
@@ -90,6 +140,15 @@ impl DaedalusApp {
             ));
         }
 
+        // While a dialog or overlay is up, its own widgets own the keyboard.
+        let modal = self.state.search_open
+            || self.state.dialog.is_some()
+            || self.state.open_dialog
+            || self.state.pending_close.is_some()
+            || self.state.pending_quit;
+        if modal {
+            return;
+        }
         let keymap = &self.keymap;
         let bus = &mut self.bus;
         ctx.input_mut(|i| {
@@ -99,10 +158,50 @@ impl DaedalusApp {
                 }
             }
         });
-        if (self.state.search_open || self.state.dialog.is_some())
-            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
-        {
-            self.bus.push(Command::HideActiveToolWindows);
+    }
+
+    fn apply_zoom(&mut self, ctx: &egui::Context) {
+        let pct = self.state.config.appearance.zoom_percent.clamp(50, 250);
+        if pct != self.applied_zoom_percent {
+            self.applied_zoom_percent = pct;
+            ctx.set_zoom_factor(self.base_zoom * pct as f32 / 100.0);
+        }
+    }
+
+    fn poll_index(&mut self) {
+        let Some(job) = &self.index_job else {
+            return;
+        };
+        match job.rx.try_recv() {
+            Ok(index) => {
+                self.bus.push(Command::IndexReady(Box::new(index)));
+                self.index_job = None;
+            }
+            Err(TryRecvError::Disconnected) => self.index_job = None,
+            Err(TryRecvError::Empty) => {}
+        }
+    }
+
+    fn start_index(&mut self, ctx: &egui::Context, root: PathBuf) {
+        // Dropping the previous job cancels it.
+        let cancel = Arc::new(AtomicBool::new(false));
+        let (tx, rx) = std::sync::mpsc::channel();
+        let flag = cancel.clone();
+        let ctx = ctx.clone();
+        let spawned = std::thread::Builder::new()
+            .name("daedalus-index".into())
+            .spawn(move || {
+                let index = index::build(&root, &flag);
+                if !flag.load(Ordering::Relaxed) {
+                    let _ = tx.send(index);
+                    ctx.request_repaint();
+                }
+            });
+        match spawned {
+            Ok(_) => self.index_job = Some(IndexJob { cancel, rx }),
+            Err(e) => self
+                .state
+                .report(format!("Cannot start indexing: {e}"), true),
         }
     }
 
@@ -129,7 +228,7 @@ impl DaedalusApp {
             any = true;
             let cmds: Vec<Command> = self.bus.drain().collect();
             for cmd in cmds {
-                if let Some(effect) = self.state.apply(cmd) {
+                for effect in self.state.apply(cmd) {
                     self.effect(ctx, effect);
                 }
             }
@@ -150,6 +249,17 @@ impl DaedalusApp {
                 ctx.send_viewport_cmd(ViewportCommand::Close);
             }
             Command::PasteFromClipboard => ctx.send_viewport_cmd(ViewportCommand::RequestPaste),
+            Command::SaveConfig => {
+                if let Some(path) = &self.config_path
+                    && let Err(e) = self.state.config.save(path)
+                {
+                    self.state.report(
+                        format!("Cannot save settings to {}: {e}", path.display()),
+                        true,
+                    );
+                }
+            }
+            Command::IndexProject(root) => self.start_index(ctx, root),
             Command::Run | Command::Stop => {
                 // placeholder: cargo/Gradle runner wired in milestone 4
                 self.state.report("Runner arrives in milestone 4", false);
@@ -183,6 +293,8 @@ impl eframe::App for DaedalusApp {
         self.apply_forced_size(&ctx);
         self.intercept_close(&ctx);
         self.poll_system();
+        self.poll_index();
+        self.apply_zoom(&ctx);
         self.handle_input(&ctx);
         daedalus_ui::show(ui, &self.state, &mut self.bus);
         self.process_commands(&ctx);

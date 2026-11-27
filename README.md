@@ -37,6 +37,15 @@ Dev switches (for layout checks):
 * `DAEDALUS_WINDOW_SIZE=1440x900` — force the window size after start-up
   (useful when the window manager auto-maximises).
 * `DAEDALUS_PPP=1` — pin pixels-per-point, so 1 point = 1 pixel on scaled displays.
+* `DAEDALUS_SHOW="Search Everywhere"` — open a window (by title) at start-up.
+* `DAEDALUS_CONFIG_DIR=/some/dir` — use another settings directory.
+
+## Settings
+
+Saved as TOML in `$XDG_CONFIG_HOME/daedalusIDEA/config.toml` (Linux,
+default `~/.config`), `~/Library/Application Support/daedalusIDEA` (macOS) or
+`%APPDATA%\daedalusIDEA` (Windows). An unreadable file is moved to
+`config.toml.bak` and defaults are used.
 
 ## Placeholders
 

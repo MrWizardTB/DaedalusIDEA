@@ -136,6 +136,11 @@ pub fn button_sized(
     let w = width.unwrap_or(galley.size().x + 32.0);
     let (rect, resp) = ui.allocate_exact_size(vec2(w, height), Sense::click());
     if ui.is_rect_visible(rect) {
+        let (fill, fg) = if ui.is_enabled() {
+            (fill, fg)
+        } else {
+            (fill.gamma_multiply(0.45), fg.gamma_multiply(0.6))
+        };
         let fill = if resp.is_pointer_button_down_on() {
             fill.gamma_multiply(0.85)
         } else if resp.hovered() {
@@ -250,4 +255,76 @@ pub fn paint_text(
 
 pub fn corner(r: u8) -> CornerRadius {
     CornerRadius::same(r)
+}
+
+/// Square 14 px checkbox with label (accent fill when on), as in the dialogs.
+/// Returns the response; `clicked()` means "toggle".
+pub fn checkbox(ui: &mut Ui, on: bool, label: &str) -> Response {
+    let font = theme::ui_font(13.0);
+    let galley = ui
+        .painter()
+        .layout_no_wrap(label.into(), font, theme::TEXT_EMPHASIS);
+    let size = vec2(14.0 + 8.0 + galley.size().x, galley.size().y.max(20.0));
+    let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
+    if ui.is_rect_visible(rect) {
+        let p = ui.painter();
+        let bx = egui::Rect::from_min_size(
+            egui::pos2(rect.left(), rect.center().y - 7.0),
+            vec2(14.0, 14.0),
+        );
+        if on {
+            p.rect_filled(bx, 3.0, theme::ACCENT);
+            let pts = vec![
+                egui::pos2(bx.left() + 3.0, bx.center().y),
+                egui::pos2(bx.left() + 6.0, bx.bottom() - 3.5),
+                egui::pos2(bx.right() - 3.0, bx.top() + 3.5),
+            ];
+            p.add(egui::Shape::line(pts, Stroke::new(1.6, theme::BG_EDITOR)));
+        } else {
+            let stroke = if resp.hovered() {
+                theme::TEXT_SECONDARY
+            } else {
+                theme::TEXT_DIM
+            };
+            p.rect_stroke(bx, 3.0, Stroke::new(1.0, stroke), StrokeKind::Inside);
+        }
+        p.galley(
+            egui::pos2(bx.right() + 8.0, rect.center().y - galley.size().y / 2.0),
+            galley,
+            theme::TEXT_EMPHASIS,
+        );
+    }
+    resp
+}
+
+/// Small monospace key chip ("Esc", "Shift Shift").
+pub fn kbd(ui: &mut Ui, text: &str) -> Response {
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text.into(), theme::mono(11.0), theme::TEXT_DIM);
+    let (rect, resp) = ui.allocate_exact_size(galley.size() + vec2(12.0, 4.0), Sense::hover());
+    ui.painter().rect_filled(rect, 3.0, theme::BG_EDITOR);
+    ui.painter()
+        .galley(rect.center() - galley.size() / 2.0, galley, theme::TEXT_DIM);
+    resp
+}
+
+/// Rounded filter chip ("All", "Files"): accent fill when active.
+pub fn filter_chip(ui: &mut Ui, text: &str, active: bool) -> Response {
+    let (font, fg, bg) = if active {
+        (theme::semibold(12.0), theme::BG_EDITOR, theme::ACCENT)
+    } else {
+        (theme::ui_font(12.0), theme::TEXT, theme::BG_BUTTON)
+    };
+    let galley = ui.painter().layout_no_wrap(text.into(), font, fg);
+    let (rect, resp) = ui.allocate_exact_size(galley.size() + vec2(18.0, 6.0), Sense::click());
+    let bg = if resp.hovered() && !active {
+        theme::BORDER_BUTTON
+    } else {
+        bg
+    };
+    ui.painter().rect_filled(rect, rect.height() / 2.0, bg);
+    ui.painter()
+        .galley(rect.center() - galley.size() / 2.0, galley, fg);
+    resp
 }

@@ -8,7 +8,9 @@
 use std::collections::VecDeque;
 use std::path::PathBuf;
 
+use crate::index::ProjectIndex;
 use crate::project::NodeId;
+use crate::settings::{SettingValue, SettingsPage};
 
 /// Every window in the IDE, apart from the main window itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -174,6 +176,8 @@ pub enum EditorAction {
         extend: bool,
     },
     SelectAll,
+    /// Tab key: insert one indent unit (spaces or a tab, per settings).
+    Indent,
     /// Place the caret at a char index (mouse click / drag).
     SetCursor {
         char_idx: usize,
@@ -194,6 +198,11 @@ pub enum Command {
     OpenProjectDialog,
     OpenProject(PathBuf),
     OpenFile(PathBuf),
+    /// Open a file and put the caret on a zero-based line.
+    OpenFileAt {
+        path: PathBuf,
+        line: usize,
+    },
     Save,
     SaveAll,
     CloseProject,
@@ -240,6 +249,24 @@ pub enum Command {
     Run,
     Debug,
     Stop,
+    // Settings
+    ShowSettingsPage(SettingsPage),
+    SelectSettingsPage(SettingsPage),
+    /// Change a value in the Settings dialog's draft.
+    SetSetting {
+        id: &'static str,
+        value: SettingValue,
+    },
+    /// Commit the draft (dialog stays open).
+    ApplySettings,
+    /// Commit the draft and close the dialog.
+    SettingsOk,
+    /// Write the config file (effect for the app layer).
+    SaveConfig,
+    // Project index
+    /// Build the search index in the background (effect for the app layer).
+    IndexProject(PathBuf),
+    IndexReady(Box<ProjectIndex>),
     // Misc
     ToggleMinimap,
 }

@@ -564,8 +564,12 @@ fn status_bar(ui: &mut Ui, state: &AppState) {
                     small.clone(),
                     theme::ACCENT,
                 );
-                // placeholder: indent detection wired with Settings in milestone 3
-                widgets::text(ui, "4 spaces", small.clone(), theme::TEXT_SECONDARY);
+                widgets::text(
+                    ui,
+                    state.config.editor.indent_label(),
+                    small.clone(),
+                    theme::TEXT_SECONDARY,
+                );
                 widgets::text(ui, "UTF-8", small.clone(), theme::TEXT_SECONDARY);
                 widgets::text(
                     ui,

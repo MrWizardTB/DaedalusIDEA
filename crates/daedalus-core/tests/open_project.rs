@@ -47,8 +47,12 @@ fn temp_copy(name: &str) -> PathBuf {
 #[test]
 fn opens_sample_project_and_lists_its_tree() {
     let mut state = AppState::default();
-    state.apply(Command::OpenProject(fixture()));
+    let effects = state.apply(Command::OpenProject(fixture()));
     assert!(!state.status.error, "{}", state.status.activity);
+    // Opening records a recent project and asks for an index build.
+    assert!(effects.contains(&Command::SaveConfig));
+    assert!(matches!(effects.last(), Some(Command::IndexProject(_))));
+    assert_eq!(state.config.recent_projects[0].name, "sample-project");
     assert_eq!(state.project.name, "sample-project");
     assert_eq!(
         listing(&state),
@@ -124,11 +128,11 @@ fn edit_save_and_close_prompts() {
     assert_eq!(state.editors.len(), 1);
 
     // Quit asks too; saving through the prompt writes the file and exits.
-    assert_eq!(state.apply(Command::Quit), None);
+    assert!(state.apply(Command::Quit).is_empty());
     assert!(state.pending_quit);
     assert_eq!(
         state.apply(Command::ConfirmQuit { save: true }),
-        Some(Command::ForceQuit)
+        vec![Command::ForceQuit]
     );
     let on_disk = std::fs::read_to_string(&path).unwrap();
     assert!(on_disk.starts_with("> # sample-project"));

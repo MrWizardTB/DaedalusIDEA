@@ -3,9 +3,13 @@
 
 pub mod buffer;
 pub mod command;
+pub mod config;
+pub mod index;
 pub mod language;
 pub mod placeholder;
 pub mod project;
+pub mod search;
+pub mod settings;
 pub mod state;
 pub mod syntax;
 

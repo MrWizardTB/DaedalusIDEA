@@ -35,7 +35,12 @@ pub fn show(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
         || state.open_dialog
         || state.pending_close.is_some()
         || state.pending_quit;
-    code_area(ui, active, tab, state.layout.minimap, !modal_open, bus);
+    let opts = ViewOptions {
+        minimap: state.config.editor.show_minimap,
+        current_line: state.config.editor.highlight_current_line,
+        take_focus: !modal_open,
+    };
+    code_area(ui, active, tab, opts, bus);
 }
 
 fn tab_strip(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
@@ -130,6 +135,13 @@ fn empty_editor(ui: &mut Ui) {
     ui.allocate_rect(rect, Sense::hover());
 }
 
+#[derive(Clone, Copy)]
+struct ViewOptions {
+    minimap: bool,
+    current_line: bool,
+    take_focus: bool,
+}
+
 /// Per-buffer cached facts (recomputed only when the buffer version changes).
 #[derive(Clone, Copy, Default)]
 struct Cache {
@@ -142,10 +154,14 @@ fn code_area(
     ui: &mut Ui,
     tab_index: usize,
     tab: &EditorTab,
-    minimap: bool,
-    take_focus: bool,
+    opts: ViewOptions,
     bus: &mut CommandBus,
 ) {
+    let ViewOptions {
+        minimap,
+        current_line,
+        take_focus,
+    } = opts;
     let buf = &tab.buffer;
     let area = ui.available_rect_before_wrap();
     ui.allocate_rect(area, Sense::hover());
@@ -233,7 +249,7 @@ fn code_area(
         let full_w = content.x.max(viewport.width() + viewport.left());
 
         // Current line.
-        if (first..last).contains(&cursor.line) {
+        if current_line && (first..last).contains(&cursor.line) {
             painter.rect_filled(
                 Rect::from_min_size(pos2(origin.x, line_top(cursor.line)), vec2(full_w, LH)),
                 0.0,
@@ -450,8 +466,7 @@ fn keyboard(ui: &Ui, bus: &mut CommandBus) {
                     Key::Enter if !m.command && !m.alt => Some(EditorAction::Newline),
                     Key::Backspace => Some(EditorAction::Backspace),
                     Key::Delete => Some(EditorAction::Delete),
-                    // placeholder: indent style comes from Settings in milestone 3
-                    Key::Tab if !m.shift => Some(EditorAction::Insert("    ".into())),
+                    Key::Tab if !m.shift => Some(EditorAction::Indent),
                     _ => None,
                 }
             }

@@ -18,11 +18,13 @@ pub fn show(ui: &mut egui::Ui, state: &AppState, bus: &mut CommandBus) {
         windows::main_window::show(ui, state, bus);
     }
     let ctx = ui.ctx().clone();
-    if let Some(d) = state.dialog {
-        windows::stub::dialog(&ctx, d, bus);
+    match state.dialog {
+        Some(WindowId::Settings) => windows::settings::show(&ctx, state, bus),
+        Some(d) => windows::stub::dialog(&ctx, d, bus),
+        None => {}
     }
     if state.search_open {
-        windows::stub::dialog(&ctx, WindowId::SearchEverywhere, bus);
+        windows::search_everywhere::show(&ctx, state, bus);
     }
     if state.open_dialog {
         windows::open_project::show(&ctx, state, bus);

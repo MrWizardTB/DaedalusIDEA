@@ -735,6 +735,7 @@ version = "0.1.0"
 dependencies = [
  "ropey",
  "serde",
+ "toml",
  "tree-sitter",
  "tree-sitter-kotlin-ng",
  "tree-sitter-python",
