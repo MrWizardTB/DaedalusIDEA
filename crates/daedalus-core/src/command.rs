@@ -1,0 +1,300 @@
+//! The command bus.
+//!
+//! Every user action — menu item, toolbar button, keyboard shortcut, Search
+//! Everywhere entry — is a [`Command`] pushed onto the [`CommandBus`]. The app
+//! drains the bus once per frame and applies each command, so menus and
+//! shortcuts share exactly one code path.
+
+use std::collections::VecDeque;
+use std::path::PathBuf;
+
+use crate::project::NodeId;
+
+/// Every window in the IDE, apart from the main window itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum WindowId {
+    Welcome,
+    NewProject,
+    Settings,
+    RunConfigurations,
+    ProjectStructure,
+    SearchEverywhere,
+    Project,
+    Run,
+    Terminal,
+    Problems,
+    Debugger,
+    VersionControl,
+    Diff,
+    Gradle,
+    Profiler,
+    Structure,
+    Bookmarks,
+    Database,
+    Plugins,
+}
+
+/// Where a window is shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Placement {
+    /// Replaces the main window entirely.
+    Screen,
+    /// Modal dialog over the main window.
+    Dialog,
+    /// Floating overlay (Search Everywhere).
+    Overlay,
+    /// Tool window docked on the left.
+    Left,
+    /// Tool window docked at the bottom (tabbed).
+    Bottom,
+    /// Tool window docked on the right.
+    Right,
+}
+
+impl WindowId {
+    pub const ALL: [Self; 19] = [
+        Self::Welcome,
+        Self::NewProject,
+        Self::Settings,
+        Self::RunConfigurations,
+        Self::ProjectStructure,
+        Self::SearchEverywhere,
+        Self::Project,
+        Self::Run,
+        Self::Terminal,
+        Self::Problems,
+        Self::Debugger,
+        Self::VersionControl,
+        Self::Diff,
+        Self::Gradle,
+        Self::Profiler,
+        Self::Structure,
+        Self::Bookmarks,
+        Self::Database,
+        Self::Plugins,
+    ];
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Welcome => "Welcome",
+            Self::NewProject => "New Project",
+            Self::Settings => "Settings",
+            Self::RunConfigurations => "Run/Debug Configurations",
+            Self::ProjectStructure => "Project Structure",
+            Self::SearchEverywhere => "Search Everywhere",
+            Self::Project => "Project",
+            Self::Run => "Run",
+            Self::Terminal => "Terminal",
+            Self::Problems => "Problems",
+            Self::Debugger => "Debug",
+            Self::VersionControl => "Git",
+            Self::Diff => "Diff",
+            Self::Gradle => "Gradle",
+            Self::Profiler => "Profiler",
+            Self::Structure => "Structure",
+            Self::Bookmarks => "Bookmarks",
+            Self::Database => "Database",
+            Self::Plugins => "Plugins",
+        }
+    }
+
+    pub fn placement(self) -> Placement {
+        match self {
+            Self::Welcome => Placement::Screen,
+            Self::NewProject
+            | Self::Settings
+            | Self::RunConfigurations
+            | Self::ProjectStructure
+            | Self::Diff
+            | Self::Plugins => Placement::Dialog,
+            Self::SearchEverywhere => Placement::Overlay,
+            Self::Project | Self::Structure | Self::Bookmarks => Placement::Left,
+            Self::Run
+            | Self::Terminal
+            | Self::Problems
+            | Self::Debugger
+            | Self::VersionControl
+            | Self::Profiler => Placement::Bottom,
+            Self::Gradle | Self::Database => Placement::Right,
+        }
+    }
+
+    /// Milestone in which the window gets its real implementation.
+    pub fn milestone(self) -> u8 {
+        match self {
+            Self::Project => 1,
+            Self::SearchEverywhere | Self::Settings => 3,
+            Self::Run | Self::Terminal => 4,
+            Self::Problems => 5,
+            Self::Welcome | Self::NewProject | Self::RunConfigurations | Self::ProjectStructure => {
+                6
+            }
+            Self::VersionControl | Self::Diff | Self::Bookmarks => 7,
+            Self::Debugger
+            | Self::Gradle
+            | Self::Profiler
+            | Self::Structure
+            | Self::Database
+            | Self::Plugins => 8,
+        }
+    }
+}
+
+/// Text-editing actions applied to the active editor.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EditorAction {
+    Insert(String),
+    Newline,
+    Backspace,
+    Delete,
+    Left {
+        extend: bool,
+        word: bool,
+    },
+    Right {
+        extend: bool,
+        word: bool,
+    },
+    Up {
+        extend: bool,
+    },
+    Down {
+        extend: bool,
+    },
+    PageUp {
+        extend: bool,
+    },
+    PageDown {
+        extend: bool,
+    },
+    Home {
+        extend: bool,
+    },
+    End {
+        extend: bool,
+    },
+    SelectAll,
+    /// Place the caret at a char index (mouse click / drag).
+    SetCursor {
+        char_idx: usize,
+        extend: bool,
+    },
+    Undo,
+    Redo,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Command {
+    // File
+    NewProject,
+    OpenProjectDialog,
+    OpenProject(PathBuf),
+    OpenFile(PathBuf),
+    Save,
+    SaveAll,
+    CloseProject,
+    Quit,
+    // Editor tabs
+    ActivateTab(usize),
+    CloseTab(usize),
+    CloseActiveTab,
+    NextTab,
+    PrevTab,
+    Edit(EditorAction),
+    Copy,
+    Cut,
+    /// Paste text that arrived from the clipboard.
+    Paste(String),
+    /// Ask the platform for the clipboard; it arrives later as [`Command::Paste`].
+    PasteFromClipboard,
+    // Project tree
+    ToggleNode(NodeId),
+    SelectNode(NodeId),
+    /// Activate a tree node: open files, toggle directories.
+    OpenNode(NodeId),
+    // Windows
+    ShowWindow(WindowId),
+    ToggleWindow(WindowId),
+    CloseWindow(WindowId),
+    HideActiveToolWindows,
+    ToggleMaximizeBottom,
+    // Run
+    Run,
+    Debug,
+    Stop,
+    // Misc
+    ToggleMinimap,
+}
+
+/// FIFO queue of pending commands.
+#[derive(Debug, Default)]
+pub struct CommandBus {
+    queue: VecDeque<Command>,
+}
+
+impl CommandBus {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn push(&mut self, cmd: Command) {
+        self.queue.push_back(cmd);
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.queue.is_empty()
+    }
+
+    pub fn len(&self) -> usize {
+        self.queue.len()
+    }
+
+    /// Take every pending command, oldest first. Commands pushed while the
+    /// returned iterator is processed land in the next drain.
+    pub fn drain(&mut self) -> impl Iterator<Item = Command> + use<> {
+        std::mem::take(&mut self.queue).into_iter()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bus_is_fifo_and_drain_empties() {
+        let mut bus = CommandBus::new();
+        bus.push(Command::Save);
+        bus.push(Command::ShowWindow(WindowId::Settings));
+        bus.push(Command::Quit);
+        assert_eq!(bus.len(), 3);
+        let got: Vec<_> = bus.drain().collect();
+        assert_eq!(
+            got,
+            vec![
+                Command::Save,
+                Command::ShowWindow(WindowId::Settings),
+                Command::Quit
+            ]
+        );
+        assert!(bus.is_empty());
+    }
+
+    #[test]
+    fn commands_pushed_during_drain_wait_for_next_drain() {
+        let mut bus = CommandBus::new();
+        bus.push(Command::Run);
+        let drained: Vec<_> = bus.drain().collect();
+        for _ in drained {
+            bus.push(Command::Stop);
+        }
+        assert_eq!(bus.drain().collect::<Vec<_>>(), vec![Command::Stop]);
+    }
+
+    #[test]
+    fn every_window_has_a_title_and_milestone() {
+        for w in WindowId::ALL {
+            assert!(!w.title().is_empty());
+            assert!((1..=8).contains(&w.milestone()));
+        }
+    }
+}

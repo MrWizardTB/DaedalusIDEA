@@ -1,0 +1,456 @@
+//! Tabbed code editor: tab strip, line-number gutter, virtualised text area
+//! and minimap. Reads [`AppState`], emits [`Command`]s.
+//!
+//! Only the visible lines are laid out each frame, so the cost of a frame does
+//! not depend on file length.
+
+use daedalus_core::{AppState, Command, CommandBus, EditorAction, LineCol, TextBuffer};
+use egui::{
+    Align2, Color32, Id, Rect, ScrollArea, Sense, Stroke, Ui, UiBuilder, pos2, text::LayoutJob,
+    vec2,
+};
+use ropey::RopeSlice;
+
+use crate::icons::{self, Icon};
+use crate::theme::{self, EDITOR_FONT_SIZE as FONT_SIZE, EDITOR_LINE_HEIGHT as LH};
+
+const PAD_TOP: f32 = 12.0;
+const PAD_LEFT: f32 = 16.0;
+const TAB_WIDTH: usize = 4;
+const TAB_STRIP_H: f32 = 34.0;
+const MINIMAP_W: f32 = 72.0;
+const CURRENT_LINE: Color32 = Color32::from_rgb(0x26, 0x28, 0x2E);
+
+pub fn show(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
+    tab_strip(ui, state, bus);
+    let Some(active) = state.active_editor else {
+        empty_editor(ui);
+        return;
+    };
+    let tab = &state.editors[active];
+    code_area(ui, active, &tab.buffer, state.layout.minimap, bus);
+}
+
+fn tab_strip(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
+    let (strip, _) =
+        ui.allocate_exact_size(vec2(ui.available_width(), TAB_STRIP_H), Sense::hover());
+    let p = ui.painter_at(strip);
+    p.rect_filled(strip, 0.0, theme::BG_BAR);
+    p.hline(
+        strip.x_range(),
+        strip.bottom() - 0.5,
+        Stroke::new(1.0, theme::BORDER),
+    );
+
+    let mut x = strip.left();
+    for (i, tab) in state.editors.iter().enumerate() {
+        let active = state.active_editor == Some(i);
+        let font = theme::ui_font(13.0);
+        let color = if active {
+            theme::TEXT_EMPHASIS
+        } else {
+            theme::TEXT_SECONDARY
+        };
+        let title = if tab.buffer.is_dirty() {
+            format!("{} •", tab.title)
+        } else {
+            tab.title.clone()
+        };
+        let galley = p.layout_no_wrap(title, font, color);
+        let close_w = 16.0;
+        let w = 14.0 + galley.size().x + 8.0 + close_w + 10.0;
+        let rect = Rect::from_min_size(pos2(x, strip.top()), vec2(w, TAB_STRIP_H - 1.0));
+        let id = ui.scope_id().with(("editor_tab", i));
+        let resp = ui.interact(rect, id, Sense::click());
+        let close_rect = Rect::from_center_size(
+            pos2(rect.right() - 10.0 - close_w / 2.0, rect.center().y),
+            vec2(close_w, close_w),
+        );
+        let close = ui.interact(close_rect, id.with("close"), Sense::click());
+
+        if active {
+            p.rect_filled(rect, 0.0, theme::BG_EDITOR);
+            p.rect_filled(
+                Rect::from_min_size(rect.min, vec2(rect.width(), 2.0)),
+                0.0,
+                theme::ACCENT,
+            );
+        } else if resp.hovered() {
+            p.rect_filled(rect, 0.0, theme::HOVER);
+        }
+        p.galley(
+            pos2(rect.left() + 14.0, rect.center().y - galley.size().y / 2.0),
+            galley,
+            color,
+        );
+        if active || resp.hovered() || close.hovered() {
+            if close.hovered() {
+                p.rect_filled(close_rect, 3.0, theme::BG_BUTTON);
+            }
+            icons::paint(&p, close_rect.shrink(2.0), Icon::Close, theme::TEXT_DIM);
+        }
+        if close.clicked() || resp.middle_clicked() {
+            bus.push(Command::CloseTab(i));
+        } else if resp.clicked() {
+            bus.push(Command::ActivateTab(i));
+        }
+        resp.on_hover_text(
+            tab.path
+                .as_ref()
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|| tab.title.clone()),
+        );
+        x += w;
+    }
+}
+
+fn empty_editor(ui: &mut Ui) {
+    let rect = ui.available_rect_before_wrap();
+    ui.painter().text(
+        rect.center() - vec2(0.0, 12.0),
+        Align2::CENTER_CENTER,
+        "No files are open",
+        theme::ui_font(14.0),
+        theme::TEXT_SECONDARY,
+    );
+    ui.painter().text(
+        rect.center() + vec2(0.0, 12.0),
+        Align2::CENTER_CENTER,
+        "Search Everywhere: Shift Shift   ·   Project view: Alt+1",
+        theme::ui_font(12.0),
+        theme::TEXT_DIM,
+    );
+    ui.allocate_rect(rect, Sense::hover());
+}
+
+/// Per-buffer cached facts (recomputed only when the buffer version changes).
+#[derive(Clone, Copy, Default)]
+struct Cache {
+    version: u64,
+    max_visual_cols: usize,
+    last_cursor: usize,
+}
+
+fn code_area(ui: &mut Ui, tab_index: usize, buf: &TextBuffer, minimap: bool, bus: &mut CommandBus) {
+    let area = ui.available_rect_before_wrap();
+    ui.allocate_rect(area, Sense::hover());
+    let font = theme::mono(FONT_SIZE);
+    let cw = ui.fonts_mut(|f| f.glyph_width(&font, 'M'));
+    let lines = buf.len_lines();
+
+    let digits = lines.max(1).to_string().len() as f32;
+    let gutter_w = (digits * cw + 24.0).max(52.0);
+    let minimap_w = if minimap { MINIMAP_W } else { 0.0 };
+    let gutter = Rect::from_min_max(area.min, pos2(area.left() + gutter_w, area.bottom()));
+    let minimap_rect = Rect::from_min_max(pos2(area.right() - minimap_w, area.top()), area.max);
+    let text_rect = Rect::from_min_max(
+        pos2(gutter.right() + 1.0, area.top()),
+        pos2(minimap_rect.left(), area.bottom()),
+    );
+
+    let cache_id = Id::unique(("editor_cache", tab_index));
+    let mut cache: Cache = ui.data(|d| d.get_temp(cache_id)).unwrap_or_default();
+    if cache.version != buf.version() || cache.max_visual_cols == 0 {
+        cache.max_visual_cols = (0..lines)
+            .map(|l| visual_col(buf.line_content(l), usize::MAX))
+            .max()
+            .unwrap_or(0)
+            .max(1);
+        cache.version = buf.version();
+    }
+    let cursor = buf.cursor_line_col();
+    let cursor_moved = cache.last_cursor != buf.cursor();
+    cache.last_cursor = buf.cursor();
+    ui.data_mut(|d| d.insert_temp(cache_id, cache));
+
+    let scroll_id = Id::unique(("editor_scroll", tab_index));
+    let jump_id = scroll_id.with("jump");
+    let mut sa = ScrollArea::both()
+        .id_salt(scroll_id)
+        .auto_shrink(false)
+        .scroll_source(
+            egui::scroll_area::ScrollSource::MOUSE_WHEEL
+                | egui::scroll_area::ScrollSource::SCROLL_BAR,
+        );
+    if let Some(y) = ui.data_mut(|d| d.remove_temp::<f32>(jump_id)) {
+        sa = sa.vertical_scroll_offset(y);
+    }
+
+    let mut text_ui = ui.new_child(UiBuilder::new().max_rect(text_rect));
+    text_ui.set_clip_rect(text_rect);
+    let out = sa.show_viewport(&mut text_ui, |ui, viewport| {
+        let content = vec2(
+            PAD_LEFT + cache.max_visual_cols as f32 * cw + 64.0,
+            PAD_TOP + lines as f32 * LH + text_rect.height() * 0.5,
+        );
+        let origin = ui.min_rect().min;
+        let content_rect = Rect::from_min_size(origin, content);
+        let resp = ui.allocate_rect(content_rect, Sense::click_and_drag());
+        let painter = ui.painter();
+
+        let first = (((viewport.top() - PAD_TOP) / LH).floor().max(0.0)) as usize;
+        let last = ((((viewport.bottom() - PAD_TOP) / LH).ceil()) as usize + 1).min(lines);
+        let line_top = |l: usize| origin.y + PAD_TOP + l as f32 * LH;
+        let full_w = content.x.max(viewport.width() + viewport.left());
+
+        // Current line.
+        if (first..last).contains(&cursor.line) {
+            painter.rect_filled(
+                Rect::from_min_size(pos2(origin.x, line_top(cursor.line)), vec2(full_w, LH)),
+                0.0,
+                CURRENT_LINE,
+            );
+        }
+
+        // Selection.
+        if let Some(sel) = buf.selection() {
+            let s = buf.line_col(sel.start);
+            let e = buf.line_col(sel.end);
+            for l in first.max(s.line)..last.min(e.line + 1) {
+                let content = buf.line_content(l);
+                let c0 = if l == s.line { s.col } else { 0 };
+                let c1 = if l == e.line {
+                    e.col
+                } else {
+                    content.len_chars()
+                };
+                let x0 = visual_col(content, c0) as f32 * cw;
+                let mut x1 = visual_col(content, c1) as f32 * cw;
+                if l != e.line {
+                    x1 += cw * 0.6; // show the selected line break
+                }
+                painter.rect_filled(
+                    Rect::from_min_max(
+                        pos2(origin.x + PAD_LEFT + x0, line_top(l)),
+                        pos2(origin.x + PAD_LEFT + x1, line_top(l) + LH),
+                    ),
+                    0.0,
+                    theme::SELECTION,
+                );
+            }
+        }
+
+        // Text.
+        let baseline_off = (LH - FONT_SIZE * 1.25) / 2.0;
+        for l in first..last {
+            let job = line_job(buf.line_content(l), &font);
+            let galley = painter.layout_job(job);
+            painter.galley(
+                pos2(origin.x + PAD_LEFT, line_top(l) + baseline_off),
+                galley,
+                theme::syntax::PLAIN,
+            );
+        }
+
+        // Caret.
+        let caret_x =
+            origin.x + PAD_LEFT + visual_col(buf.line_content(cursor.line), cursor.col) as f32 * cw;
+        let caret = Rect::from_min_size(pos2(caret_x - 1.0, line_top(cursor.line)), vec2(2.0, LH));
+        painter.rect_filled(caret, 0.0, theme::TEXT_EMPHASIS);
+        if cursor_moved {
+            ui.scroll_to_rect(caret.expand2(vec2(cw * 4.0, LH)), None);
+        }
+
+        // Mouse → caret.
+        if let Some(pos) = resp.interact_pointer_pos()
+            && (resp.clicked() || resp.drag_started() || resp.dragged())
+        {
+            let extend = resp.dragged() && !resp.drag_started() || ui.input(|i| i.modifiers.shift);
+            let idx = pos_to_char(buf, pos - origin, cw);
+            bus.push(Command::Edit(EditorAction::SetCursor {
+                char_idx: idx,
+                extend,
+            }));
+            resp.request_focus();
+        }
+        resp.on_hover_cursor(egui::CursorIcon::Text);
+    });
+    let offset_y = out.state.clamped_offset().y;
+
+    // Gutter (outside the scroll area so it never scrolls horizontally).
+    let gp = ui.painter_at(gutter);
+    gp.rect_filled(gutter, 0.0, theme::BG_EDITOR);
+    gp.vline(
+        gutter.right() + 0.5,
+        gutter.y_range(),
+        Stroke::new(1.0, theme::BG_BAR),
+    );
+    let first = ((offset_y - PAD_TOP) / LH).floor().max(0.0) as usize;
+    let visible = (area.height() / LH).ceil() as usize + 2;
+    for l in first..(first + visible).min(lines) {
+        let y = gutter.top() + PAD_TOP + l as f32 * LH - offset_y + LH / 2.0;
+        let color = if l == cursor.line {
+            theme::TEXT_SECONDARY
+        } else {
+            theme::GUTTER_TEXT
+        };
+        gp.text(
+            pos2(gutter.right() - 12.0, y),
+            Align2::RIGHT_CENTER,
+            (l + 1).to_string(),
+            font.clone(),
+            color,
+        );
+    }
+
+    if minimap {
+        let viewport_h = text_rect.height();
+        if let Some(y) = minimap_ui(ui, minimap_rect, buf, offset_y, viewport_h) {
+            ui.data_mut(|d| d.insert_temp(jump_id, y));
+            ui.ctx().request_repaint();
+        }
+    }
+}
+
+/// Layout job for one line, with tabs expanded.
+// placeholder: plain colouring; tree-sitter highlighting lands in milestone 2
+fn line_job(line: RopeSlice<'_>, font: &egui::FontId) -> LayoutJob {
+    let mut text = String::with_capacity(line.len_bytes());
+    let mut col = 0;
+    for c in line.chars() {
+        if c == '\t' {
+            let n = TAB_WIDTH - col % TAB_WIDTH;
+            text.extend(std::iter::repeat_n(' ', n));
+            col += n;
+        } else {
+            text.push(c);
+            col += 1;
+        }
+    }
+    LayoutJob::simple_singleline(text, font.clone(), theme::syntax::PLAIN)
+}
+
+/// Visual column (tabs expanded) of char column `col` in `line`.
+fn visual_col(line: RopeSlice<'_>, col: usize) -> usize {
+    let mut v = 0;
+    for c in line.chars().take(col) {
+        v += if c == '\t' {
+            TAB_WIDTH - v % TAB_WIDTH
+        } else {
+            1
+        };
+    }
+    v
+}
+
+/// Char index for a point relative to the content origin.
+fn pos_to_char(buf: &TextBuffer, rel: egui::Vec2, cw: f32) -> usize {
+    let line = (((rel.y - PAD_TOP) / LH).floor().max(0.0) as usize).min(buf.len_lines() - 1);
+    let target = ((rel.x - PAD_LEFT) / cw).round().max(0.0) as usize;
+    let content = buf.line_content(line);
+    let mut v = 0;
+    let mut col = 0;
+    for c in content.chars() {
+        let w = if c == '\t' {
+            TAB_WIDTH - v % TAB_WIDTH
+        } else {
+            1
+        };
+        // Snap to whichever side of the glyph is nearer.
+        if target < v + w.div_ceil(2) {
+            break;
+        }
+        v += w;
+        col += 1;
+    }
+    buf.char_idx(LineCol { line, col })
+}
+
+/// Paints the minimap; returns a new scroll offset when clicked/dragged.
+fn minimap_ui(
+    ui: &mut Ui,
+    rect: Rect,
+    buf: &TextBuffer,
+    offset_y: f32,
+    viewport_h: f32,
+) -> Option<f32> {
+    let p = ui.painter_at(rect);
+    p.rect_filled(rect, 0.0, theme::BG_EDITOR);
+    p.vline(
+        rect.left() + 0.5,
+        rect.y_range(),
+        Stroke::new(1.0, theme::BG_BAR),
+    );
+    let inner = rect.shrink2(vec2(14.0, 8.0));
+    let lines = buf.len_lines().max(1);
+    // Minimap pixels per line: 3 px for short files, compressed for long ones.
+    let rh = (inner.height() / lines as f32).min(3.0);
+    let step_px = rh.max(1.5);
+    let max_cols = 80.0;
+    let mut y = inner.top();
+    while y < inner.bottom() {
+        let l = ((y - inner.top()) / rh) as usize;
+        if l >= lines {
+            break;
+        }
+        let content = buf.line_content(l);
+        let indent = content.chars().take_while(|c| c.is_whitespace()).count() as f32;
+        let len = content.len_chars() as f32;
+        if len > indent {
+            let x0 = inner.left() + (indent / max_cols).min(1.0) * inner.width();
+            let x1 = inner.left() + (len / max_cols).min(1.0) * inner.width();
+            p.rect_filled(
+                Rect::from_min_max(
+                    pos2(x0, y),
+                    pos2(x1.max(x0 + 1.0), y + (step_px - 1.0).max(1.0)),
+                ),
+                0.0,
+                theme::BG_BAR,
+            );
+        }
+        y += step_px;
+    }
+
+    // Viewport indicator: minimap px per document px.
+    let scale = rh / LH;
+    let doc_h = PAD_TOP + lines as f32 * LH;
+    let top = inner.top() + offset_y * scale;
+    let h = (viewport_h * scale).max(12.0);
+    let indicator = Rect::from_min_size(pos2(rect.right() - 16.0, top), vec2(10.0, h));
+    p.rect_filled(indicator, 2.0, theme::ACCENT.gamma_multiply(0.35));
+
+    let resp = ui.interact(rect, ui.scope_id().with("minimap"), Sense::click_and_drag());
+    if let Some(pos) = resp.interact_pointer_pos()
+        && (resp.clicked() || resp.dragged())
+    {
+        let target = (pos.y - inner.top()) / scale - viewport_h / 2.0;
+        return Some(target.clamp(0.0, (doc_h - viewport_h * 0.5).max(0.0)));
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn visual_columns_expand_tabs() {
+        let b = TextBuffer::from_text("\tab\tc");
+        let l = b.line_content(0);
+        assert_eq!(visual_col(l, 0), 0);
+        assert_eq!(visual_col(l, 1), 4);
+        assert_eq!(visual_col(l, 3), 6);
+        assert_eq!(visual_col(l, 4), 8);
+    }
+
+    #[test]
+    fn clicks_map_to_chars() {
+        let b = TextBuffer::from_text("hello\n\tworld");
+        let cw = 8.0;
+        let at = |line: f32, x_cols: f32| {
+            pos_to_char(
+                &b,
+                vec2(PAD_LEFT + x_cols * cw, PAD_TOP + line * LH + 2.0),
+                cw,
+            )
+        };
+        assert_eq!(at(0.0, 0.0), 0);
+        assert_eq!(at(0.0, 2.0), 2);
+        assert_eq!(at(0.0, 99.0), 5);
+        // Inside the tab (visual cols 0..4) snaps to either side.
+        assert_eq!(at(1.0, 1.0), 6);
+        assert_eq!(at(1.0, 3.0), 7);
+        assert_eq!(at(1.0, 5.0), 8);
+        assert_eq!(at(9.0, 0.0), 6);
+    }
+}

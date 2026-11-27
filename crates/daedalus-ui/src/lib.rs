@@ -1,0 +1,27 @@
+//! egui views for daedalusIDEA. Every window is a stateless function over
+//! [`AppState`] that pushes [`daedalus_core::Command`]s onto the bus.
+
+pub mod actions;
+pub mod editor_view;
+pub mod icons;
+pub mod theme;
+pub mod widgets;
+pub mod windows;
+
+use daedalus_core::{AppState, CommandBus, WindowId};
+
+/// Draw the whole UI for one frame.
+pub fn show(ui: &mut egui::Ui, state: &AppState, bus: &mut CommandBus) {
+    if state.welcome {
+        windows::stub::screen(ui, WindowId::Welcome, bus);
+    } else {
+        windows::main_window::show(ui, state, bus);
+    }
+    let ctx = ui.ctx().clone();
+    if let Some(d) = state.dialog {
+        windows::stub::dialog(&ctx, d, bus);
+    }
+    if state.search_open {
+        windows::stub::dialog(&ctx, WindowId::SearchEverywhere, bus);
+    }
+}

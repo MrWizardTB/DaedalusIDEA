@@ -1,0 +1,578 @@
+//! Main window: title/menu bar, run toolbar, tool strips, project tree,
+//! tabbed editor, bottom tool panel and status bar.
+//!
+//! Layout follows the "Main window" artboard at 1440×900: 38 px title bar,
+//! 36 px tool strips, 250 px project panel, 206 px run panel, 26 px status bar.
+
+use std::sync::LazyLock;
+
+use daedalus_core::{
+    AppState, Command, CommandBus, WindowId,
+    state::{ConsoleKind, RunStatus},
+};
+use egui::{
+    Align, Align2, Button, Frame, Layout, Margin, Panel, Rect, RichText, ScrollArea, Sense, Stroke,
+    Ui, pos2, vec2,
+};
+
+use crate::actions::{self, MenuEntry};
+use crate::icons::{self, Icon};
+use crate::widgets::{self, PillLead};
+use crate::{editor_view, theme, windows};
+
+const TITLE_H: f32 = 38.0;
+const STRIP_W: f32 = 36.0;
+const STATUS_H: f32 = 26.0;
+const HEADER_H: f32 = 30.0;
+const TREE_ROW_H: f32 = 22.0;
+
+static MENUS: LazyLock<Vec<(&'static str, Vec<MenuEntry>)>> = LazyLock::new(actions::menu_bar);
+
+fn bar_frame() -> Frame {
+    Frame::new().fill(theme::BG_BAR)
+}
+
+pub fn show(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
+    Panel::top("title_bar")
+        .exact_size(TITLE_H)
+        .frame(bar_frame().inner_margin(Margin {
+            left: 12,
+            right: 10,
+            top: 0,
+            bottom: 0,
+        }))
+        .show(ui, |ui| title_bar(ui, state, bus));
+
+    Panel::bottom("status_bar")
+        .exact_size(STATUS_H)
+        .frame(bar_frame().inner_margin(Margin::symmetric(12, 0)))
+        .show(ui, |ui| status_bar(ui, state));
+
+    let maximized = state.layout.bottom_maximized && state.layout.bottom.is_some();
+    if let Some(w) = state.layout.bottom
+        && !maximized
+    {
+        Panel::bottom("bottom_tool")
+            .default_size(206.0)
+            .size_range(90.0..=f32::INFINITY)
+            .resizable(true)
+            .frame(Frame::new().fill(theme::BG_EDITOR))
+            .show(ui, |ui| bottom_tool(ui, state, bus, w));
+    }
+
+    Panel::left("left_strip")
+        .exact_size(STRIP_W)
+        .resizable(false)
+        .frame(bar_frame().inner_margin(Margin {
+            left: 5,
+            right: 5,
+            top: 8,
+            bottom: 8,
+        }))
+        .show(ui, |ui| left_strip(ui, state, bus));
+
+    Panel::right("right_strip")
+        .exact_size(STRIP_W)
+        .resizable(false)
+        .frame(bar_frame().inner_margin(Margin {
+            left: 5,
+            right: 5,
+            top: 8,
+            bottom: 8,
+        }))
+        .show(ui, |ui| right_strip(ui, state, bus));
+
+    if maximized {
+        let w = state.layout.bottom.unwrap_or(WindowId::Run);
+        egui::CentralPanel::default()
+            .frame(Frame::new().fill(theme::BG_EDITOR))
+            .show(ui, |ui| bottom_tool(ui, state, bus, w));
+        return;
+    }
+
+    if let Some(w) = state.layout.left {
+        Panel::left("left_tool")
+            .default_size(250.0)
+            .size_range(160.0..=600.0)
+            .resizable(true)
+            .frame(Frame::new().fill(theme::BG_EDITOR))
+            .show(ui, |ui| match w {
+                WindowId::Project => project_panel(ui, state, bus),
+                other => windows::stub::tool_window(ui, other, bus),
+            });
+    }
+
+    if let Some(w) = state.layout.right {
+        Panel::right("right_tool")
+            .default_size(380.0)
+            .size_range(220.0..=900.0)
+            .resizable(true)
+            .frame(Frame::new().fill(theme::BG_EDITOR))
+            .show(ui, |ui| windows::stub::tool_window(ui, w, bus));
+    }
+
+    egui::CentralPanel::default()
+        .frame(Frame::new().fill(theme::BG_EDITOR))
+        .show(ui, |ui| editor_view::show(ui, state, bus));
+}
+
+// ---- title bar ----------------------------------------------------------------
+
+fn title_bar(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
+    ui.horizontal_centered(|ui| {
+        ui.spacing_mut().item_spacing.x = 14.0;
+        let (logo, _) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
+        icons::paint(ui.painter(), logo, Icon::Logo, theme::ACCENT);
+
+        // MenuBar claims the full row, so the rest of the bar lives inside it.
+        egui::MenuBar::new().ui(ui, |ui| {
+            ui.spacing_mut().item_spacing.x = 2.0;
+            ui.spacing_mut().button_padding = vec2(8.0, 5.0);
+            for (title, entries) in MENUS.iter() {
+                ui.menu_button(RichText::new(*title).color(theme::TEXT_EMPHASIS), |ui| {
+                    ui.set_min_width(220.0);
+                    menu_entries(ui, entries, bus);
+                });
+            }
+            ui.add_space(14.0);
+            title_bar_tail(ui, state, bus);
+        });
+    });
+}
+
+fn title_bar_tail(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
+    ui.spacing_mut().item_spacing.x = 8.0;
+    let name = if state.project.name.is_empty() {
+        "No project"
+    } else {
+        &state.project.name
+    };
+    if widgets::pill(ui, name, Some(PillLead::Dot(theme::ACCENT)), 0.0)
+        .on_hover_text("Switch project")
+        .clicked()
+    {
+        bus.push(Command::ShowWindow(WindowId::Welcome));
+    }
+
+    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        if widgets::icon_button(
+            ui,
+            Icon::Search,
+            theme::TEXT,
+            "Search Everywhere (Shift Shift)",
+        )
+        .clicked()
+        {
+            bus.push(Command::ShowWindow(WindowId::SearchEverywhere));
+        }
+        if widgets::icon_button(ui, Icon::Bug, theme::ACCENT, "Debug (Shift+F9)").clicked() {
+            bus.push(Command::Debug);
+        }
+        let running = state.run.status == RunStatus::Running;
+        let (icon, color, tip, cmd) = if running {
+            (Icon::Stop, theme::ERROR, "Stop (Ctrl+F2)", Command::Stop)
+        } else {
+            (Icon::Play, theme::SUCCESS, "Run (Shift+F10)", Command::Run)
+        };
+        if widgets::icon_button(ui, icon, color, tip).clicked() {
+            bus.push(cmd);
+        }
+        if widgets::pill(
+            ui,
+            &state.run.config_name,
+            Some(PillLead::Play(theme::SUCCESS)),
+            120.0,
+        )
+        .on_hover_text("Edit run configurations")
+        .clicked()
+        {
+            bus.push(Command::ShowWindow(WindowId::RunConfigurations));
+        }
+    });
+}
+
+fn menu_entries(ui: &mut Ui, entries: &[MenuEntry], bus: &mut CommandBus) {
+    for entry in entries {
+        match entry {
+            MenuEntry::Action(a) => {
+                let mut b = Button::new(a.label);
+                if let Some(s) = &a.shortcut {
+                    b = b.shortcut_text(ui.ctx().format_shortcut(s));
+                } else if let Some(hint) = a.shortcut_hint {
+                    b = b.shortcut_text(hint);
+                }
+                if ui.add(b).clicked() {
+                    bus.push(a.command.clone());
+                    ui.close();
+                }
+            }
+            MenuEntry::Separator => {
+                ui.separator();
+            }
+            MenuEntry::Submenu(title, inner) => {
+                ui.menu_button(*title, |ui| {
+                    ui.set_min_width(220.0);
+                    menu_entries(ui, inner, bus);
+                });
+            }
+        }
+    }
+}
+
+// ---- tool strips --------------------------------------------------------------
+
+fn left_strip(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
+    ui.vertical_centered(|ui| {
+        ui.spacing_mut().item_spacing.y = 6.0;
+        let items = [
+            (Icon::Folder, WindowId::Project, "Project (Alt+1)"),
+            (Icon::Branch, WindowId::VersionControl, "Git (Alt+9)"),
+            (Icon::Structure, WindowId::Structure, "Structure (Alt+7)"),
+            (Icon::Bookmark, WindowId::Bookmarks, "Bookmarks (Alt+2)"),
+        ];
+        for (icon, w, tip) in items {
+            let open = state.is_window_open(w);
+            let color = if open { theme::ACCENT } else { theme::ICON };
+            if widgets::icon_toggle(ui, icon, color, open, tip, vec2(26.0, 26.0)).clicked() {
+                bus.push(Command::ToggleWindow(w));
+            }
+        }
+        ui.with_layout(Layout::bottom_up(Align::Center), |ui| {
+            let items = [
+                (Icon::Problems, WindowId::Problems, "Problems (Alt+6)"),
+                (Icon::Terminal, WindowId::Terminal, "Terminal (Alt+F12)"),
+                (Icon::Play, WindowId::Run, "Run (Alt+4)"),
+            ];
+            for (icon, w, tip) in items {
+                let open = state.is_window_open(w);
+                let color = if open { theme::ACCENT } else { theme::ICON };
+                if widgets::icon_toggle(ui, icon, color, open, tip, vec2(26.0, 26.0)).clicked() {
+                    bus.push(Command::ToggleWindow(w));
+                }
+            }
+        });
+    });
+}
+
+fn right_strip(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
+    ui.vertical_centered(|ui| {
+        ui.spacing_mut().item_spacing.y = 6.0;
+        for w in [WindowId::Gradle, WindowId::Database] {
+            if widgets::vertical_label(ui, w.title(), state.is_window_open(w)).clicked() {
+                bus.push(Command::ToggleWindow(w));
+            }
+        }
+        // placeholder: Maven support is not on the milestone list; label kept to match the artboard
+        widgets::vertical_label(ui, "Maven", false)
+            .on_hover_text("Maven support is not available yet");
+    });
+}
+
+// ---- project panel ------------------------------------------------------------
+
+fn panel_header(ui: &mut Ui, title: &str) -> egui::Response {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::hover());
+    ui.painter().text(
+        pos2(rect.left() + 12.0, rect.center().y),
+        Align2::LEFT_CENTER,
+        title.to_uppercase(),
+        theme::semibold(12.0),
+        theme::TEXT_SECONDARY,
+    );
+    let more = Rect::from_center_size(pos2(rect.right() - 18.0, rect.center().y), vec2(20.0, 20.0));
+    let resp = ui.interact(
+        more,
+        ui.scope_id().with(("header_more", title)),
+        Sense::click(),
+    );
+    if resp.hovered() {
+        ui.painter().rect_filled(more, 3.0, theme::HOVER);
+    }
+    icons::paint(
+        ui.painter(),
+        more.shrink(3.0),
+        Icon::More,
+        theme::TEXT_SECONDARY,
+    );
+    resp
+}
+
+fn project_panel(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
+    if panel_header(ui, "Project")
+        .on_hover_text("Hide (Alt+1)")
+        .clicked()
+    {
+        bus.push(Command::CloseWindow(WindowId::Project));
+    }
+    let rows = state.tree.visible_rows();
+    ui.spacing_mut().item_spacing.y = 0.0;
+    ScrollArea::vertical()
+        .auto_shrink(false)
+        .show_rows(ui, TREE_ROW_H, rows.len(), |ui, range| {
+            for row in &rows[range] {
+                tree_row(ui, state, bus, row.id, row.depth);
+            }
+        });
+}
+
+fn tree_row(ui: &mut Ui, state: &AppState, bus: &mut CommandBus, id: usize, depth: usize) {
+    let node = state.tree.node(id);
+    let width = ui.available_width();
+    let (rect, resp) = ui.allocate_exact_size(vec2(width, TREE_ROW_H), Sense::click());
+    if !ui.is_rect_visible(rect) {
+        return;
+    }
+    let p = ui.painter();
+    let row = rect.shrink2(vec2(6.0, 0.0));
+    let selected = state.selected_node == Some(id);
+    if selected {
+        p.rect_filled(row, 3.0, theme::SELECTION);
+    } else if resp.hovered() {
+        p.rect_filled(row, 3.0, theme::HOVER);
+    }
+
+    let x = row.left() + 6.0 + depth as f32 * 16.0;
+    let cy = rect.center().y;
+    let expandable = state.tree.is_expandable(id);
+    let chevron = Rect::from_center_size(pos2(x + 6.0, cy), vec2(12.0, 12.0));
+    if expandable {
+        let icon = if node.expanded {
+            Icon::ChevronDown
+        } else {
+            Icon::ChevronRight
+        };
+        icons::paint(p, chevron, icon, theme::TEXT_SECONDARY);
+    }
+    let text_x = x + 16.0;
+    let color = if selected {
+        theme::TEXT_EMPHASIS
+    } else {
+        theme::TEXT
+    };
+    let name_rect = p.text(
+        pos2(text_x, cy),
+        Align2::LEFT_CENTER,
+        &node.name,
+        theme::ui_font(13.0),
+        color,
+    );
+    let mut after = name_rect.right() + 6.0;
+    if let Some(badge) = node.vcs {
+        let r = p.text(
+            pos2(after, cy),
+            Align2::LEFT_CENTER,
+            badge.letter(),
+            theme::ui_font(13.0),
+            theme::SUCCESS,
+        );
+        after = r.right() + 6.0;
+    }
+    if let Some(detail) = &node.detail {
+        p.text(
+            pos2(after, cy),
+            Align2::LEFT_CENTER,
+            detail,
+            theme::ui_font(13.0),
+            theme::TEXT_DIM,
+        );
+    }
+
+    let on_chevron = resp
+        .interact_pointer_pos()
+        .is_some_and(|pos| pos.x < text_x);
+    if resp.double_clicked() {
+        bus.push(Command::OpenNode(id));
+    } else if resp.clicked() {
+        if on_chevron && expandable {
+            bus.push(Command::ToggleNode(id));
+        } else {
+            bus.push(Command::SelectNode(id));
+        }
+    }
+}
+
+// ---- bottom tool window -------------------------------------------------------
+
+fn bottom_tool(ui: &mut Ui, state: &AppState, bus: &mut CommandBus, active: WindowId) {
+    let (header, _) = ui.allocate_exact_size(vec2(ui.available_width(), HEADER_H), Sense::hover());
+    ui.painter().rect_filled(header, 0.0, theme::BG_BAR);
+    ui.painter().hline(
+        header.x_range(),
+        header.bottom() - 0.5,
+        Stroke::new(1.0, theme::BORDER),
+    );
+    let mut hui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(header.shrink2(vec2(12.0, 0.0)))
+            .layout(Layout::left_to_right(Align::Center)),
+    );
+    hui.spacing_mut().item_spacing.x = 14.0;
+    let mut tabs = vec![
+        WindowId::Run,
+        WindowId::Problems,
+        WindowId::Terminal,
+        WindowId::Profiler,
+    ];
+    if !tabs.contains(&active) {
+        tabs.push(active);
+    }
+    for w in tabs {
+        if widgets::header_tab(&mut hui, w.title(), w == active).clicked() {
+            bus.push(Command::ShowWindow(w));
+        }
+        if w == WindowId::Run && active == WindowId::Run {
+            widgets::chip(&mut hui, &state.run.config_name);
+        }
+    }
+    hui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        if widgets::icon_toggle(
+            ui,
+            Icon::Minimize,
+            theme::TEXT_SECONDARY,
+            false,
+            "Hide",
+            vec2(22.0, 22.0),
+        )
+        .clicked()
+        {
+            bus.push(Command::CloseWindow(active));
+        }
+        let max_tip = if state.layout.bottom_maximized {
+            "Restore (Ctrl+Shift+')"
+        } else {
+            "Maximize (Ctrl+Shift+')"
+        };
+        if widgets::icon_toggle(
+            ui,
+            Icon::Maximize,
+            theme::TEXT_SECONDARY,
+            false,
+            max_tip,
+            vec2(22.0, 22.0),
+        )
+        .clicked()
+        {
+            bus.push(Command::ToggleMaximizeBottom);
+        }
+        ui.add_space(8.0);
+        if active == WindowId::Run {
+            run_status(ui, &state.run.status);
+        }
+    });
+
+    match active {
+        WindowId::Run => run_console(ui, state),
+        other => windows::stub::tool_body(ui, other),
+    }
+}
+
+fn run_status(ui: &mut Ui, status: &RunStatus) {
+    let (text, color) = match status {
+        RunStatus::Idle => return,
+        RunStatus::Running => ("● Running…".to_owned(), theme::INFO),
+        RunStatus::Finished { secs, success } => (
+            format!("● Finished in {secs:.1} s"),
+            if *success {
+                theme::SUCCESS
+            } else {
+                theme::ERROR
+            },
+        ),
+    };
+    widgets::text(ui, text, theme::ui_font(12.0), color);
+}
+
+fn run_console(ui: &mut Ui, state: &AppState) {
+    let font = theme::mono(theme::CONSOLE_FONT_SIZE);
+    let lines = &state.run.console;
+    Frame::new()
+        .inner_margin(Margin::symmetric(14, 8))
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            ScrollArea::both()
+                .auto_shrink(false)
+                .stick_to_bottom(true)
+                .show_rows(ui, theme::CONSOLE_LINE_HEIGHT, lines.len(), |ui, range| {
+                    for line in &lines[range] {
+                        let color = match line.kind {
+                            ConsoleKind::Normal => theme::TEXT,
+                            ConsoleKind::Dim => theme::syntax::COMMENT,
+                            ConsoleKind::Success => theme::SUCCESS,
+                            ConsoleKind::Warning => theme::WARNING,
+                            ConsoleKind::Error => theme::ERROR,
+                            ConsoleKind::Info => theme::INFO,
+                        };
+                        let (rect, _) = ui.allocate_exact_size(
+                            vec2(ui.available_width(), theme::CONSOLE_LINE_HEIGHT),
+                            Sense::hover(),
+                        );
+                        ui.painter().text(
+                            pos2(rect.left(), rect.center().y),
+                            Align2::LEFT_CENTER,
+                            &line.text,
+                            font.clone(),
+                            color,
+                        );
+                    }
+                });
+        });
+}
+
+// ---- status bar ---------------------------------------------------------------
+
+fn status_bar(ui: &mut Ui, state: &AppState) {
+    ui.horizontal_centered(|ui| {
+        ui.spacing_mut().item_spacing.x = 16.0;
+        let small = theme::ui_font(12.0);
+        if !state.status.branch.is_empty() {
+            widgets::text(
+                ui,
+                &state.status.branch,
+                small.clone(),
+                theme::TEXT_EMPHASIS,
+            );
+        }
+        if !state.status.activity.is_empty() {
+            widgets::text(
+                ui,
+                format!("✓ {}", state.status.activity),
+                small.clone(),
+                theme::TEXT_SECONDARY,
+            );
+        }
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let s = &state.status;
+            let mem = if s.memory_total_mb > 0 {
+                format!("{} MB of {} MB", s.memory_used_mb, s.memory_total_mb)
+            } else {
+                format!("{} MB", s.memory_used_mb)
+            };
+            widgets::text(ui, mem, small.clone(), theme::TEXT_SECONDARY);
+            if let Some(tab) = state.active_tab() {
+                let pos = tab.buffer.cursor_line_col();
+                widgets::text(
+                    ui,
+                    tab.language.display_name(),
+                    small.clone(),
+                    theme::ACCENT,
+                );
+                // placeholder: indent detection wired with Settings in milestone 3
+                widgets::text(ui, "4 spaces", small.clone(), theme::TEXT_SECONDARY);
+                widgets::text(ui, "UTF-8", small.clone(), theme::TEXT_SECONDARY);
+                widgets::text(
+                    ui,
+                    tab.buffer.line_ending().label(),
+                    small.clone(),
+                    theme::TEXT_SECONDARY,
+                );
+                widgets::text(
+                    ui,
+                    format!("{}:{}", pos.line + 1, pos.col + 1),
+                    small,
+                    theme::TEXT_SECONDARY,
+                );
+            }
+        });
+    });
+}

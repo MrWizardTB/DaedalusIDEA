@@ -1,0 +1,21 @@
+//! daedalusIDEA desktop binary.
+
+mod app;
+mod shift_shift;
+mod sysinfo;
+
+fn main() -> eframe::Result {
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title("daedalusIDEA")
+            .with_app_id("dev.daedalus.idea")
+            .with_inner_size([1440.0, 900.0])
+            .with_min_inner_size([800.0, 500.0]),
+        ..Default::default()
+    };
+    eframe::run_native(
+        "daedalusIDEA",
+        options,
+        Box::new(|cc| Ok(Box::new(app::DaedalusApp::new(cc)))),
+    )
+}

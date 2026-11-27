@@ -1,0 +1,294 @@
+//! The action table: one list that drives the menu bar, the keymap and
+//! (from milestone 3) the "Actions" category of Search Everywhere.
+
+use daedalus_core::{Command, EditorAction, WindowId};
+use egui::{Key, KeyboardShortcut, Modifiers};
+
+#[derive(Clone, Debug)]
+pub struct Action {
+    pub label: &'static str,
+    pub command: Command,
+    pub shortcut: Option<KeyboardShortcut>,
+    /// Free-form text shown instead of a key chord (e.g. "Shift Shift").
+    pub shortcut_hint: Option<&'static str>,
+}
+
+#[derive(Clone, Debug)]
+pub enum MenuEntry {
+    Action(Action),
+    Separator,
+    Submenu(&'static str, Vec<MenuEntry>),
+}
+
+const CTRL: Modifiers = Modifiers::COMMAND;
+const SHIFT: Modifiers = Modifiers::SHIFT;
+const ALT: Modifiers = Modifiers::ALT;
+
+const fn ks(modifiers: Modifiers, key: Key) -> Option<KeyboardShortcut> {
+    Some(KeyboardShortcut::new(modifiers, key))
+}
+
+const fn or(a: Modifiers, b: Modifiers) -> Modifiers {
+    Modifiers {
+        alt: a.alt | b.alt,
+        ctrl: a.ctrl | b.ctrl,
+        shift: a.shift | b.shift,
+        mac_cmd: a.mac_cmd | b.mac_cmd,
+        command: a.command | b.command,
+    }
+}
+
+fn act(label: &'static str, command: Command, shortcut: Option<KeyboardShortcut>) -> MenuEntry {
+    MenuEntry::Action(Action {
+        label,
+        command,
+        shortcut,
+        shortcut_hint: None,
+    })
+}
+
+fn window(label: &'static str, w: WindowId, shortcut: Option<KeyboardShortcut>) -> MenuEntry {
+    act(label, Command::ShowWindow(w), shortcut)
+}
+
+/// Default shortcut for opening a window.
+pub fn window_shortcut(w: WindowId) -> Option<KeyboardShortcut> {
+    use WindowId::*;
+    match w {
+        Project => ks(ALT, Key::Num1),
+        Bookmarks => ks(ALT, Key::Num2),
+        Run => ks(ALT, Key::Num4),
+        Debugger => ks(ALT, Key::Num5),
+        Problems => ks(ALT, Key::Num6),
+        Structure => ks(ALT, Key::Num7),
+        Profiler => ks(ALT, Key::Num8),
+        VersionControl => ks(ALT, Key::Num9),
+        Terminal => ks(ALT, Key::F12),
+        Gradle => ks(or(CTRL, ALT), Key::G),
+        Database => ks(or(CTRL, ALT), Key::D),
+        Settings => ks(or(CTRL, ALT), Key::S),
+        ProjectStructure => ks(or(or(CTRL, ALT), SHIFT), Key::S),
+        RunConfigurations => ks(or(ALT, SHIFT), Key::F10),
+        Plugins => ks(or(or(CTRL, ALT), SHIFT), Key::P),
+        Diff => ks(CTRL, Key::D),
+        NewProject => ks(or(CTRL, ALT), Key::N),
+        Welcome => None,
+        SearchEverywhere => ks(or(CTRL, SHIFT), Key::A),
+    }
+}
+
+/// The menu bar, top to bottom. Every window is reachable from here.
+pub fn menu_bar() -> Vec<(&'static str, Vec<MenuEntry>)> {
+    use WindowId::*;
+    let sc = window_shortcut;
+    let tool_windows = vec![
+        window("Project", Project, sc(Project)),
+        window("Structure", Structure, sc(Structure)),
+        window("Bookmarks", Bookmarks, sc(Bookmarks)),
+        MenuEntry::Separator,
+        window("Run", Run, sc(Run)),
+        window("Terminal", Terminal, sc(Terminal)),
+        window("Problems", Problems, sc(Problems)),
+        window("Debug", Debugger, sc(Debugger)),
+        window("Git", VersionControl, sc(VersionControl)),
+        window("Profiler", Profiler, sc(Profiler)),
+        MenuEntry::Separator,
+        window("Gradle", Gradle, sc(Gradle)),
+        window("Database", Database, sc(Database)),
+    ];
+    vec![
+        (
+            "File",
+            vec![
+                window("New Project…", NewProject, sc(NewProject)),
+                act("Open…", Command::OpenProjectDialog, ks(CTRL, Key::O)),
+                act("Close Project", Command::CloseProject, None),
+                MenuEntry::Separator,
+                act("Save", Command::Save, ks(CTRL, Key::S)),
+                act("Save All", Command::SaveAll, ks(or(CTRL, SHIFT), Key::S)),
+                act("Close Tab", Command::CloseActiveTab, ks(CTRL, Key::W)),
+                MenuEntry::Separator,
+                window("Settings…", Settings, sc(Settings)),
+                window("Project Structure…", ProjectStructure, sc(ProjectStructure)),
+                MenuEntry::Separator,
+                act("Exit", Command::Quit, ks(CTRL, Key::Q)),
+            ],
+        ),
+        (
+            "Edit",
+            vec![
+                act("Undo", Command::Edit(EditorAction::Undo), ks(CTRL, Key::Z)),
+                act(
+                    "Redo",
+                    Command::Edit(EditorAction::Redo),
+                    ks(or(CTRL, SHIFT), Key::Z),
+                ),
+                MenuEntry::Separator,
+                act("Cut", Command::Cut, None),
+                act("Copy", Command::Copy, None),
+                act("Paste", Command::PasteFromClipboard, None),
+                MenuEntry::Separator,
+                act(
+                    "Select All",
+                    Command::Edit(EditorAction::SelectAll),
+                    ks(CTRL, Key::A),
+                ),
+            ],
+        ),
+        (
+            "View",
+            vec![
+                MenuEntry::Submenu("Tool Windows", tool_windows),
+                MenuEntry::Separator,
+                act("Show Minimap", Command::ToggleMinimap, None),
+                act(
+                    "Maximize Tool Window",
+                    Command::ToggleMaximizeBottom,
+                    ks(or(CTRL, SHIFT), Key::Quote),
+                ),
+                act(
+                    "Hide All Tool Windows",
+                    Command::HideActiveToolWindows,
+                    ks(SHIFT, Key::Escape),
+                ),
+            ],
+        ),
+        (
+            "Navigate",
+            vec![
+                MenuEntry::Action(Action {
+                    label: "Search Everywhere",
+                    command: Command::ShowWindow(SearchEverywhere),
+                    shortcut: None,
+                    shortcut_hint: Some("Shift Shift"),
+                }),
+                window("Find Action…", SearchEverywhere, sc(SearchEverywhere)),
+                MenuEntry::Separator,
+                act("Next Tab", Command::NextTab, ks(ALT, Key::ArrowRight)),
+                act("Previous Tab", Command::PrevTab, ks(ALT, Key::ArrowLeft)),
+                MenuEntry::Separator,
+                window("Bookmarks", Bookmarks, None),
+            ],
+        ),
+        (
+            "Code",
+            vec![
+                window("File Structure", Structure, None),
+                window("Inspect Code (Problems)", Problems, None),
+            ],
+        ),
+        (
+            "Build",
+            vec![
+                act("Build and Run", Command::Run, ks(SHIFT, Key::F10)),
+                window("Gradle", Gradle, None),
+                window("Project Structure…", ProjectStructure, None),
+            ],
+        ),
+        (
+            "Run",
+            vec![
+                act("Run", Command::Run, ks(SHIFT, Key::F10)),
+                act("Debug", Command::Debug, ks(SHIFT, Key::F9)),
+                act("Stop", Command::Stop, ks(CTRL, Key::F2)),
+                MenuEntry::Separator,
+                window(
+                    "Edit Configurations…",
+                    RunConfigurations,
+                    sc(RunConfigurations),
+                ),
+                window("Profile", Profiler, None),
+            ],
+        ),
+        (
+            "Tools",
+            vec![
+                window("Terminal", Terminal, None),
+                window("Database", Database, None),
+                window("Compare with HEAD (Diff)", Diff, sc(Diff)),
+                MenuEntry::Separator,
+                window("Plugin Marketplace…", Plugins, sc(Plugins)),
+            ],
+        ),
+        (
+            "Window",
+            vec![
+                window("Welcome Screen", Welcome, None),
+                act("Next Tab", Command::NextTab, None),
+                act("Previous Tab", Command::PrevTab, None),
+            ],
+        ),
+        ("Help", vec![window("Find Action…", SearchEverywhere, None)]),
+    ]
+}
+
+/// Every action reachable from the menu, flattened (used by the keymap and
+/// Search Everywhere).
+pub fn all_actions() -> Vec<Action> {
+    fn walk(entries: Vec<MenuEntry>, out: &mut Vec<Action>) {
+        for e in entries {
+            match e {
+                MenuEntry::Action(a) => out.push(a),
+                MenuEntry::Submenu(_, inner) => walk(inner, out),
+                MenuEntry::Separator => {}
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for (_, entries) in menu_bar() {
+        walk(entries, &mut out);
+    }
+    out
+}
+
+/// Global shortcuts, deduplicated, most specific (most modifiers) first so
+/// e.g. Ctrl+Shift+S wins over Ctrl+S.
+pub fn keymap() -> Vec<(KeyboardShortcut, Command)> {
+    let mut out: Vec<(KeyboardShortcut, Command)> = Vec::new();
+    for a in all_actions() {
+        if let Some(s) = a.shortcut
+            && !out.iter().any(|(k, _)| *k == s)
+        {
+            out.push((s, a.command));
+        }
+    }
+    // Windows that only have a shortcut (no menu entry carrying it).
+    for w in WindowId::ALL {
+        if let Some(s) = window_shortcut(w)
+            && !out.iter().any(|(k, _)| *k == s)
+        {
+            out.push((s, Command::ShowWindow(w)));
+        }
+    }
+    let weight = |m: Modifiers| m.alt as u8 + m.shift as u8 + (m.command || m.ctrl) as u8;
+    out.sort_by_key(|(k, _)| std::cmp::Reverse(weight(k.modifiers)));
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_window_is_in_the_menu() {
+        let actions = all_actions();
+        for w in WindowId::ALL {
+            assert!(
+                actions.iter().any(|a| a.command == Command::ShowWindow(w)),
+                "{w:?} missing from the menu bar"
+            );
+        }
+    }
+
+    #[test]
+    fn keymap_has_no_duplicate_chords() {
+        let map = keymap();
+        for (i, (a, _)) in map.iter().enumerate() {
+            assert!(map[i + 1..].iter().all(|(b, _)| a != b));
+        }
+        assert!(
+            map.iter()
+                .any(|(_, c)| *c == Command::ShowWindow(WindowId::Settings))
+        );
+    }
+}
