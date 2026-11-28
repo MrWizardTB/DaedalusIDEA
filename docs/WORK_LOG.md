@@ -197,6 +197,12 @@ the problems found along the way, and what is still left to do.
 - **Not checked:** the starters whose toolchain is not installed here (C#, F#, Zig, Haskell, Elixir, Dart, Scala, Lua, Julia, R, OCaml, Clojure, Swift, Nim, Crystal, D, Gleam, Odin, V, Fortran, LaTeX).
   - Their files follow each tool's documented layout, but they have not been compiled.
 
+### Files did not open from the project tree
+- **Cause:** a double-click or Enter on a tree row sent `OpenNode`. That handed `OpenFile` to the app layer, which has no handler for it, so the request was dropped. It had been broken since milestone 2. Tests always sent `OpenFile` directly, so they never noticed.
+- **Fix:** `OpenNode` now opens the file in `AppState` itself.
+- **Regression test:** `opening_a_tree_node_opens_the_file`.
+- **Safety net:** a command that reaches the app with no handler is now shown as an error in the status bar instead of being dropped silently.
+
 ---
 
 ## 3. How the work was checked

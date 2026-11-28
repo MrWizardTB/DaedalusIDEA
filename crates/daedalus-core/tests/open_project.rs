@@ -99,6 +99,30 @@ fn opening_a_file_reveals_it_and_highlights_it() {
     assert_eq!(state.editors.len(), 1);
 }
 
+/// Double-click or Enter on a tree row (OpenNode) opens the file in
+/// AppState itself; nothing is left for the app layer to handle.
+#[test]
+fn opening_a_tree_node_opens_the_file() {
+    let mut state = AppState::default();
+    state.apply(Command::OpenProject(fixture()));
+    let readme = state
+        .tree
+        .visible_rows()
+        .iter()
+        .map(|r| r.id)
+        .find(|&id| state.tree.node(id).name == "README.md")
+        .unwrap();
+    let effects = state.apply(Command::OpenNode(readme));
+    assert!(
+        !effects.iter().any(|e| matches!(e, Command::OpenFile(_))),
+        "{effects:?}"
+    );
+    assert_eq!(
+        state.active_tab().map(|t| t.title.as_str()),
+        Some("README.md")
+    );
+}
+
 #[test]
 fn edit_save_and_close_prompts() {
     let root = temp_copy("save");

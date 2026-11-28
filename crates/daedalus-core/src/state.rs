@@ -1282,7 +1282,9 @@ impl AppState {
                 self.selected_node = Some(id);
                 let node = self.tree.node(id);
                 match (node.kind, node.path.clone()) {
-                    (NodeKind::File, Some(path)) => return Some(Command::OpenFile(path)),
+                    // Opened here: the app layer has no handler for
+                    // OpenFile, so returning it as an effect lost it.
+                    (NodeKind::File, Some(path)) => self.open_file(&path),
                     (NodeKind::File, None) => self.open_placeholder_file(id),
                     _ => self.tree.toggle(id),
                 }

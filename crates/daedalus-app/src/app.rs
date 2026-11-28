@@ -824,7 +824,13 @@ impl DaedalusApp {
             Command::CloseTerminal(id) => self.processes.close_terminal(id),
             other => {
                 // Every remaining command is handled by AppState::apply.
+                // Never drop one silently (a lost OpenFile once made files
+                // in the tree impossible to open).
                 debug_assert!(false, "unhandled command {other:?}");
+                let name = format!("{other:?}");
+                let name = name.split(['(', ' ', '{']).next().unwrap_or("").to_owned();
+                self.state
+                    .report(format!("Internal error: nothing handles {name}"), true);
             }
         }
     }
