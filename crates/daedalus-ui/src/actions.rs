@@ -285,6 +285,11 @@ pub fn menu_bar() -> Vec<(&'static str, Vec<MenuEntry>)> {
             vec![
                 act("Run", Command::Run, ks(SHIFT, Key::F10)),
                 act(
+                    "Run Current File",
+                    Command::RunCurrentFile,
+                    ks(or(CTRL, SHIFT), Key::F10),
+                ),
+                act(
                     "Debug",
                     Command::Debug(DebugAction::Start),
                     ks(SHIFT, Key::F9),

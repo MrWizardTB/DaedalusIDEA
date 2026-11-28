@@ -26,7 +26,7 @@ fn badge(kind: MemberKind) -> (&'static str, Color32) {
 }
 
 /// Members of the active tab, cached per buffer version.
-fn members_of(ui: &Ui, state: &AppState) -> Option<(String, Vec<Member>)> {
+pub(crate) fn members_of(ui: &Ui, state: &AppState) -> Option<(String, Vec<Member>)> {
     let i = state.active_editor?;
     let tab = state.editors.get(i)?;
     let syntax = tab.syntax.as_ref()?;

@@ -7,7 +7,7 @@ use daedalus_core::new_project::{
 use daedalus_core::{AppState, BrowsePurpose, Command, CommandBus, WindowId, WizardAction};
 use egui::{Align, Align2, Layout, Margin, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
-use super::modal;
+use crate::windows::modal;
 use crate::theme;
 use crate::widgets::{self, ButtonKind};
 
@@ -216,6 +216,14 @@ fn languages() -> Vec<&'static str> {
             v.push(l);
         }
     }
+    // Then every other language the IDE knows: Any Language covers them.
+    let mut rest: Vec<&'static str> = daedalus_core::language::Language::every()
+        .filter(|l| *l != daedalus_core::language::Language::PlainText)
+        .map(|l| l.display_name())
+        .filter(|l| !v.contains(l))
+        .collect();
+    rest.sort_unstable_by_key(|l| l.to_lowercase());
+    v.extend(rest);
     v
 }
 
@@ -228,7 +236,7 @@ fn templates(ui: &mut Ui, w: &WizardState, cmds: &mut Vec<Command>) {
             "np_search",
             &w.filter,
             search_w,
-            "Search templates",
+            "Search templates or languages",
             false,
         ) {
             act(cmds, WizardAction::SetFilter(f));

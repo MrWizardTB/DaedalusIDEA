@@ -2,7 +2,7 @@
 
 use daedalus_core::{AppState, Command, CommandBus};
 
-use super::modal;
+use crate::windows::modal;
 use crate::theme;
 use crate::widgets::{self, ButtonKind};
 

@@ -207,6 +207,57 @@ impl TextBuffer {
         self.cursor
     }
 
+    /// The bracket next to the caret and its partner, as char indices
+    /// (the char at the caret first, then the one before it). Plain
+    /// counting: brackets inside strings and comments are not skipped.
+    /// Scans at most 50 000 chars each way.
+    pub fn bracket_pair(&self) -> Option<(usize, usize)> {
+        const LIMIT: usize = 50_000;
+        let len = self.rope.len_chars();
+        let at = |i: usize| (i < len).then(|| self.rope.char(i));
+        let candidates = [Some(self.cursor), self.cursor.checked_sub(1)];
+        for i in candidates.into_iter().flatten() {
+            let Some(c) = at(i) else { continue };
+            let (open, close, forward) = match c {
+                '(' => ('(', ')', true),
+                '[' => ('[', ']', true),
+                '{' => ('{', '}', true),
+                ')' => ('(', ')', false),
+                ']' => ('[', ']', false),
+                '}' => ('{', '}', false),
+                _ => continue,
+            };
+            let mut depth = 0usize;
+            if forward {
+                for (j, ch) in self.rope.chars_at(i).enumerate().take(LIMIT) {
+                    if ch == open {
+                        depth += 1;
+                    } else if ch == close {
+                        depth -= 1;
+                        if depth == 0 {
+                            return Some((i, i + j));
+                        }
+                    }
+                }
+            } else {
+                let mut it = self.rope.chars_at(i + 1);
+                for j in 0..LIMIT.min(i + 1) {
+                    let Some(ch) = it.prev() else { break };
+                    if ch == close {
+                        depth += 1;
+                    } else if ch == open {
+                        depth -= 1;
+                        if depth == 0 {
+                            return Some((i - j, i));
+                        }
+                    }
+                }
+            }
+            return None;
+        }
+        None
+    }
+
     pub fn cursor_line_col(&self) -> LineCol {
         self.line_col(self.cursor)
     }
@@ -826,6 +877,23 @@ impl TextBuffer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bracket_pairs() {
+        let mut b = TextBuffer::from_text("f(a[1], {x})");
+        b.set_cursor(1, false); // on '('
+        assert_eq!(b.bracket_pair(), Some((1, 11)));
+        b.set_cursor(12, false); // after ')'
+        assert_eq!(b.bracket_pair(), Some((1, 11)));
+        b.set_cursor(3, false); // on '['
+        assert_eq!(b.bracket_pair(), Some((3, 5)));
+        b.set_cursor(10, false); // on '}'
+        assert_eq!(b.bracket_pair(), Some((8, 10)));
+        b.set_cursor(0, false); // on 'f', nothing before
+        assert_eq!(b.bracket_pair(), None);
+        let b = TextBuffer::from_text("((");
+        assert_eq!(b.bracket_pair(), None, "unmatched");
+    }
 
     #[test]
     fn counts_lines_and_reads_content() {

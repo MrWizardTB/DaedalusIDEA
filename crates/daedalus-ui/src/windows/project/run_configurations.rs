@@ -8,7 +8,7 @@ use daedalus_core::state::RunDialog;
 use daedalus_core::{AppState, Command, CommandBus, RunConfigAction, WindowId};
 use egui::{Align, Align2, Layout, Rect, ScrollArea, Sense, Stroke, Ui, pos2, vec2};
 
-use super::modal;
+use crate::windows::modal;
 use crate::theme;
 use crate::widgets::{self, ButtonKind};
 

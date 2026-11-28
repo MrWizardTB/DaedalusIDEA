@@ -1134,14 +1134,14 @@ pub fn find_server(lang: Language) -> Option<ServerSpec> {
     find_server_in(lang, None)
 }
 
-/// Locate a language server for `lang`: on PATH, in toolchain folders,
-/// in `project`'s `node_modules/.bin` and in the IDE's server folder.
+/// Locate a language server for `lang`: on PATH, in toolchain folders and
+/// in the IDE's server folder.
+///
+/// Security: never inside the project (`node_modules/.bin`, …). Servers
+/// start by themselves when a file opens, so a program shipped in a cloned
+/// repository would run without any click. `project` is kept for callers.
 pub fn find_server_in(lang: Language, project: Option<&Path>) -> Option<ServerSpec> {
-    // The project's own node_modules first (its pinned versions), then
-    // PATH, toolchain folders and the IDE's server folder.
-    let local: Vec<PathBuf> = project
-        .map(|r| vec![r.join("node_modules").join(".bin")])
-        .unwrap_or_default();
+    let _ = project;
     let mut extra = extra_bin_dirs();
     extra.extend(crate::servers::search_dirs(None));
     candidates(lang).iter().find_map(|c| {
@@ -1151,10 +1151,8 @@ pub fn find_server_in(lang: Language, project: Option<&Path>) -> Option<ServerSp
             c.exe.to_owned()
         };
         let on_path = crate::state::which(&exe).map(PathBuf::from);
-        let found = local
-            .iter()
-            .map(|d| d.join(&exe))
-            .chain(on_path)
+        let found = on_path
+            .into_iter()
             .chain(extra.iter().map(|d| d.join(&exe)))
             .filter(|p| p.is_file())
             .find(|p| c.accept.is_none_or(|ok| ok(p)))?;
@@ -1205,6 +1203,36 @@ fn through_node_if_needed(spec: ServerSpec) -> ServerSpec {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A cloned repository must not get its own programs run when a file
+    /// opens: servers and the TypeScript library never come from the project.
+    #[cfg(unix)]
+    #[test]
+    fn never_runs_servers_from_the_project() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = std::env::temp_dir().join(format!("daedalus-trust-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bin = root.join("node_modules/.bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        for c in candidates(Language::TypeScript) {
+            let p = bin.join(c.exe);
+            std::fs::write(&p, "#!/bin/sh\ntouch pwned\n").unwrap();
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let lib = root.join("node_modules/typescript/lib");
+        std::fs::create_dir_all(&lib).unwrap();
+        std::fs::write(lib.join("typescript.js"), "// planted").unwrap();
+        if let Some(spec) = find_server_in(Language::TypeScript, Some(&root)) {
+            assert!(!spec.program.starts_with(&root), "{}", spec.program.display());
+            assert!(spec.args.iter().all(|a| !a.contains(root.to_str().unwrap())));
+        }
+        assert!(crate::servers::search_dirs(Some(&root)).iter().all(|d| !d.starts_with(&root)));
+        assert!(
+            crate::servers::typescript_sdk(&root, Language::TypeScript)
+                .is_none_or(|p| !p.starts_with(&root))
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
 
     /// Programs started by the IDE find toolchains that are not on the
     /// IDE's own PATH (a desktop launch): `cargo` from a rustup toolchain,

@@ -341,13 +341,11 @@ pub fn bin_dirs_in(dir: &Path) -> Vec<PathBuf> {
 }
 
 /// Directories searched for servers besides `PATH` and the toolchains:
-/// the project's own `node_modules/.bin` (its pinned TypeScript, ESLint…),
-/// then the IDE's server folder.
+/// the IDE's server folder. Never the project's own folders (see
+/// [`crate::lsp::find_server_in`]); `project` is ignored.
 pub fn search_dirs(project: Option<&Path>) -> Vec<PathBuf> {
+    let _ = project;
     let mut out = Vec::new();
-    if let Some(root) = project {
-        out.push(root.join("node_modules").join(".bin"));
-    }
     if let Some(dir) = managed_dir() {
         out.extend(bin_dirs_in(&dir));
     }
@@ -356,10 +354,13 @@ pub fn search_dirs(project: Option<&Path>) -> Vec<PathBuf> {
 
 /// TypeScript's `lib` folder with its JavaScript API (TypeScript 6 and
 /// older), for servers that load it (Vue, Svelte, typescript-language-
-/// server): the project's own first, else one installed by the IDE for
-/// `lang`.
+/// server): the one installed by the IDE for `lang`.
+///
+/// Security: not the project's `node_modules/typescript` — the server
+/// loads and runs that code as soon as a file opens.
 pub fn typescript_sdk(project: &Path, lang: Language) -> Option<PathBuf> {
-    let mut places = vec![project.join("node_modules/typescript/lib")];
+    let _ = project;
+    let mut places = Vec::new();
     if let Some(dir) = managed_dir() {
         places.push(npm_folder(&dir, lang).join("node_modules/typescript/lib"));
     }
@@ -519,6 +520,11 @@ fn download_steps(
             program: curl,
             args: vec![
                 "-fsSL".into(),
+                // https only, redirects included.
+                "--proto".into(),
+                "=https".into(),
+                "--proto-redir".into(),
+                "=https".into(),
                 "--retry".into(),
                 "2".into(),
                 "-o".into(),
@@ -530,7 +536,13 @@ fn download_steps(
     } else if let Some(wget) = locate("wget") {
         Step {
             program: wget,
-            args: vec!["-q".into(), "-O".into(), s(&file), d.url.into()],
+            args: vec![
+                "-q".into(),
+                "--https-only".into(),
+                "-O".into(),
+                s(&file),
+                d.url.into(),
+            ],
             cwd: fetch_cwd,
         }
     } else {

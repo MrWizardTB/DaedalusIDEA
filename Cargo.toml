@@ -50,6 +50,12 @@ all = { level = "warn", priority = -1 }
 [profile.release]
 lto = "thin"
 
+# Distribution builds (scripts/package-*): smaller, symbol-free binary.
+[profile.dist]
+inherits = "release"
+codegen-units = 1
+strip = true
+
 # Keep debug builds light on RAM: the machine has ~7.5 GB and linking
 # several test binaries with full debuginfo at once exhausted it.
 [profile.dev]

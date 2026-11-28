@@ -8,7 +8,7 @@ use daedalus_core::settings::{self, SettingDef, SettingKind, SettingValue, Setti
 use daedalus_core::{AppState, Command, CommandBus, WindowId, config::Config};
 use egui::{Align, Align2, Id, Layout, Rect, ScrollArea, Sense, Stroke, Ui, pos2, vec2};
 
-use super::modal;
+use crate::windows::modal;
 use crate::actions;
 use crate::theme;
 use crate::widgets::{self, ButtonKind};

@@ -82,31 +82,55 @@ fn left_column(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
     ui.add_space(44.0);
     let w = ui.available_width();
     ui.spacing_mut().item_spacing.y = 10.0;
-    let buttons: [(&str, ButtonKind, Option<Command>); 4] = [
-        ("New Project", ButtonKind::Accent, Some(Command::NewProject)),
+    let open_key = egui::KeyboardShortcut::new(egui::Modifiers::CTRL, egui::Key::O);
+    let buttons: [(&str, ButtonKind, Option<Command>, Option<egui::KeyboardShortcut>); 4] = [
+        (
+            "New Project",
+            ButtonKind::Accent,
+            Some(Command::NewProject),
+            crate::actions::window_shortcut(WindowId::NewProject),
+        ),
         (
             "Open",
             ButtonKind::Secondary,
             Some(Command::OpenProjectDialog),
+            Some(open_key),
         ),
         (
             "Clone from VCS",
             ButtonKind::Secondary,
             Some(Command::Vcs(daedalus_core::VcsAction::CloneOpen)),
+            None,
         ),
         (
             "Import Gradle project",
             ButtonKind::Secondary,
             Some(Command::BrowseFolder(BrowsePurpose::OpenProject)),
+            None,
         ),
     ];
-    for (label, kind, cmd) in buttons {
+    for (label, kind, cmd, key) in buttons {
         let enabled = cmd.is_some();
         let resp = ui
             .add_enabled_ui(enabled, |ui| {
                 widgets::button_sized(ui, kind, label, Some(w), 36.0)
             })
             .inner;
+        // Shortcut hint, right-aligned inside the button.
+        if let Some(key) = key {
+            let hint = ui.ctx().format_shortcut(&key);
+            let color = match kind {
+                ButtonKind::Accent => theme::BG_EDITOR.gamma_multiply(0.7),
+                _ => theme::TEXT_SECONDARY,
+            };
+            ui.painter().text(
+                pos2(resp.rect.right() - 14.0, resp.rect.center().y),
+                Align2::RIGHT_CENTER,
+                hint,
+                theme::ui_font(12.0),
+                color,
+            );
+        }
         if resp.clicked()
             && let Some(cmd) = cmd
         {
@@ -200,13 +224,16 @@ fn right_column(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
         list.set_clip_rect(outer.shrink(1.0));
         list.spacing_mut().item_spacing.y = 0.0;
         let now = unix_now();
+        let names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
+        let marks = welcome::distinct_initials(&names);
         ScrollArea::vertical().auto_shrink(false).show_rows(
             &mut list,
             ROW_H,
             entries.len(),
             |ui, range| {
                 for i in range {
-                    project_row(ui, entries[i], i == 0, i + 1 == entries.len(), now, bus);
+                    let last = i + 1 == entries.len();
+                    project_row(ui, entries[i], &marks[i], i == 0, last, now, bus);
                 }
             },
         );
@@ -303,6 +330,7 @@ fn tip_card(ui: &mut Ui, rect: Rect, title: &str, body: impl FnOnce(&mut Ui)) {
 fn project_row(
     ui: &mut Ui,
     e: &RecentEntry,
+    mark: &str,
     first: bool,
     last: bool,
     now: u64,
@@ -331,7 +359,7 @@ fn project_row(
     p.text(
         avatar.center(),
         Align2::CENTER_CENTER,
-        welcome::initials(&e.name),
+        mark,
         theme::semibold(13.0),
         theme::TEXT_EMPHASIS,
     );

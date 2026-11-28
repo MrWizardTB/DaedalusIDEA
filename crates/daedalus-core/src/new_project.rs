@@ -65,7 +65,7 @@ impl Template {
             Self::GoService => "Go Service",
             Self::RustCli => "Rust CLI",
             Self::CppCmake => "C++ CMake",
-            Self::Empty => "Empty Project",
+            Self::Empty => "Any Language",
         }
     }
 
@@ -80,7 +80,7 @@ impl Template {
             Self::GoService => "Go 1.23 · modules",
             Self::RustCli => "Rust · Cargo",
             Self::CppCmake => "C++20 · CMake",
-            Self::Empty => "No template, pick a language later",
+            Self::Empty => "src/, tests/, docs/ for any language",
         }
     }
 
@@ -199,6 +199,8 @@ pub struct ProjectSpec {
     pub maze_starter: bool,
     pub sample_tests: bool,
     pub git_init: bool,
+    /// Language of an Any Language project (from the wizard's Language filter).
+    pub language: Option<crate::language::Language>,
 }
 
 impl ProjectSpec {
@@ -215,6 +217,7 @@ impl ProjectSpec {
             maze_starter: template == Template::MazeSolver,
             sample_tests: false,
             git_init: true,
+            language: None,
         }
     }
 
@@ -423,6 +426,7 @@ impl WizardState {
                 f.is_empty()
                     || t.title().to_lowercase().contains(&f)
                     || t.subtitle().to_lowercase().contains(&f)
+                    || t.language().to_lowercase().contains(&f)
             })
             .collect()
     }
@@ -439,7 +443,14 @@ impl WizardState {
         }
         spec.git_init = self.spec.git_init;
         spec.sample_tests = self.spec.sample_tests;
+        spec.language = self.language.and_then(language_named);
         self.spec = spec;
+    }
+
+    /// The Language filter; it also sets an Any Language project's language.
+    pub fn set_language(&mut self, l: Option<&'static str>) {
+        self.language = l;
+        self.spec.language = l.and_then(language_named);
     }
 
     pub fn can_advance(&self) -> bool {
@@ -476,6 +487,13 @@ pub fn review_rows(spec: &ProjectSpec) -> Vec<(&'static str, String)> {
                 label
             },
             spec.group.clone(),
+        ));
+    }
+    if spec.template == Template::Empty {
+        rows.push((
+            "Language",
+            spec.language
+                .map_or("None chosen".to_owned(), |l| l.display_name().to_owned()),
         ));
     }
     rows.push(("Build system", spec.build_label().to_owned()));
@@ -687,16 +705,90 @@ pub fn generate(spec: &ProjectSpec) -> Vec<(PathBuf, String)> {
                 starter_project(st, spec, &mut f);
             }
         }
-        Template::Empty => {}
+        Template::Empty => any_language_project(spec, &mut f),
     }
     f("README.md", readme);
     if spec.git_init {
         f(".gitignore", gitignore(spec));
     }
+    // Base files every project gets unless its template wrote its own.
+    for (path, text) in [
+        (".editorconfig", EDITORCONFIG.to_owned()),
+        ("docs/README.md", format!("# {name} docs\n\nNotes and design documents go here.\n")),
+    ] {
+        if !files.iter().any(|(p, _)| p == path) {
+            files.push((path.to_owned(), text));
+        }
+    }
     files
         .into_iter()
         .map(|(p, t)| (PathBuf::from(p), t))
         .collect()
+}
+
+const EDITORCONFIG: &str = "root = true\n\n[*]\ncharset = utf-8\nend_of_line = lf\ninsert_final_newline = true\ntrim_trailing_whitespace = true\nindent_style = space\nindent_size = 4\n\n[*.{md,yml,yaml,json,html,css,scss,js,jsx,ts,tsx,vue,svelte}]\nindent_size = 2\n\n[{Makefile,*.mk,*.go,go.mod}]\nindent_style = tab\n\n[*.md]\ntrim_trailing_whitespace = false\n";
+
+/// Any language the IDE knows, by its display name.
+pub fn language_named(name: &str) -> Option<crate::language::Language> {
+    crate::language::Language::every().find(|l| l.display_name() == name)
+}
+
+/// Any Language layout:
+/// `src/main.<ext>` source, `tests/`, `scripts/` (helper scripts),
+/// `assets/` (data, images), `build/` output (ignored) and a run
+/// configuration when the language has a known one-line run command.
+/// README, `docs/` and `.editorconfig` come from [`generate`].
+fn any_language_project(spec: &ProjectSpec, f: &mut impl FnMut(&str, String)) {
+    use crate::language::Language as L;
+    let name = spec.name.trim();
+    match spec.language {
+        Some(l) if l != L::PlainText => {
+            let hello = match l {
+                L::Rust => format!("fn main() {{\n    println!(\"Hello from {name}!\");\n}}\n"),
+                L::Go => format!("package main\n\nimport \"fmt\"\n\nfunc main() {{\n\tfmt.Println(\"Hello from {name}!\")\n}}\n"),
+                L::Python => format!("def main() -> None:\n    print(\"Hello from {name}!\")\n\n\nif __name__ == \"__main__\":\n    main()\n"),
+                L::JavaScript | L::TypeScript => format!("console.log(\"Hello from {name}!\");\n"),
+                L::Shell => format!("#!/usr/bin/env bash\nset -euo pipefail\n\necho \"Hello from {name}!\"\n"),
+                L::C => format!("#include <stdio.h>\n\nint main(void) {{\n    printf(\"Hello from {name}!\\n\");\n    return 0;\n}}\n"),
+                L::Cpp => format!("#include <iostream>\n\nint main() {{\n    std::cout << \"Hello from {name}!\\n\";\n}}\n"),
+                L::Kotlin => format!("fun main() {{\n    println(\"Hello from {name}!\")\n}}\n"),
+                _ => match (l.line_comment(), l.block_comment()) {
+                    (Some(c), _) => format!("{c} {name}: start here.\n"),
+                    (None, Some((a, b))) => format!("{a} {name}: start here. {b}\n"),
+                    _ => String::new(),
+                },
+            };
+            f(&format!("src/main.{}", l.primary_extension()), hello);
+        }
+        _ => f("src/.gitkeep", String::new()),
+    }
+    f("tests/.gitkeep", String::new());
+    f("scripts/.gitkeep", String::new());
+    f("assets/.gitkeep", String::new());
+    let run = match spec.language {
+        Some(L::Python) => Some("python3 src/main.py"),
+        Some(L::JavaScript) => Some("node src/main.js"),
+        Some(L::Shell) => Some("bash src/main.sh"),
+        Some(L::Go) => Some("go run ./src"),
+        Some(L::Rust) => Some("sh -c \"mkdir -p build && rustc src/main.rs -o build/main && ./build/main\""),
+        Some(L::C) => Some("sh -c \"mkdir -p build && cc src/main.c -o build/main && ./build/main\""),
+        Some(L::Cpp) => Some(
+            "sh -c \"mkdir -p build && c++ -std=c++20 src/main.cpp -o build/main && ./build/main\"",
+        ),
+        _ => None,
+    };
+    if let Some(cmd) = run {
+        use crate::run::{RunConfig, RunFile, RunKind};
+        let mut c = RunConfig::new(name, RunKind::Shell);
+        c.command = cmd.into();
+        let file = RunFile {
+            selected: c.name.clone(),
+            configs: vec![c],
+        };
+        if let Ok(text) = toml::to_string_pretty(&file) {
+            f(".daedalus/run.toml", text);
+        }
+    }
 }
 
 fn gitignore(spec: &ProjectSpec) -> String {
@@ -722,7 +814,7 @@ fn gitignore(spec: &ProjectSpec) -> String {
                 .unwrap_or_default();
             return format!("{body}.daedalus/workspace/\n.DS_Store\n");
         }
-        Template::Empty => "",
+        Template::Empty => "/build/\n",
     };
     format!("{body}.daedalus/workspace/\n.DS_Store\n")
 }
@@ -1098,6 +1190,8 @@ mod tests {
                 "src/test/kotlin/dev/daedalus/maze/MazeSolverTest.kt",
                 "README.md",
                 ".gitignore",
+                ".editorconfig",
+                "docs/README.md",
             ]
         );
         let files = generate(&s);
@@ -1339,6 +1433,68 @@ mod tests {
             assert!(dir.join(".git").is_dir());
         }
         assert!(create(&s, |_| {}).is_err(), "refuses a non-empty folder");
+        let _ = std::fs::remove_dir_all(parent);
+    }
+
+    #[test]
+    fn any_language_and_base_files() {
+        let parent = tmp("anylang");
+        let mut w = WizardState::new(parent.clone());
+        w.select_template(Template::Empty);
+        // Every known language gets a project: src/main.<ext>, tests/, docs/.
+        for l in crate::language::Language::every() {
+            if l == crate::language::Language::PlainText {
+                continue;
+            }
+            w.set_language(Some(l.display_name()));
+            assert_eq!(w.spec.language, Some(l), "{}", l.display_name());
+            let paths: Vec<String> = generate(&w.spec)
+                .into_iter()
+                .map(|(p, _)| p.display().to_string())
+                .collect();
+            let main = format!("src/main.{}", l.primary_extension());
+            for want in [
+                main.as_str(),
+                "tests/.gitkeep",
+                "scripts/.gitkeep",
+                "assets/.gitkeep",
+                "docs/README.md",
+                ".editorconfig",
+                "README.md",
+            ] {
+                assert!(paths.iter().any(|p| p == want), "{}: {want}", l.display_name());
+            }
+        }
+        w.set_language(Some("Python"));
+        let dir = create(&w.spec, |_| {}).unwrap();
+        assert!(std::fs::read_to_string(dir.join("src/main.py")).unwrap().contains("print("));
+        let run = crate::run::load(&dir).unwrap().expect("run.toml");
+        assert_eq!(run.configs[0].command, "python3 src/main.py");
+        // Commands with && must go through a shell: run configs are split
+        // into words and started directly.
+        for lang in ["Rust", "C", "C++"] {
+            w.set_language(Some(lang));
+            let file = generate(&w.spec)
+                .into_iter()
+                .find(|(p, _)| p == Path::new(".daedalus/run.toml"))
+                .unwrap_or_else(|| panic!("{lang}: run.toml"));
+            let f: crate::run::RunFile = toml::from_str(&file.1).unwrap();
+            let cmd = &f.configs[0].command;
+            assert!(cmd.starts_with("sh -c \""), "{lang}: {cmd}");
+        }
+        // Templates keep their own files and also get the base files, once.
+        for t in Template::all() {
+            let spec = ProjectSpec::new(t, &parent);
+            let paths: Vec<PathBuf> = generate(&spec).into_iter().map(|(p, _)| p).collect();
+            for want in [".editorconfig", "docs/README.md"] {
+                let n = paths.iter().filter(|p| *p == Path::new(want)).count();
+                assert_eq!(n, 1, "{t:?}: {want}");
+            }
+        }
+        // The search box finds templates by language name.
+        w.set_language(None);
+        w.filter = "zig".into();
+        assert!(w.visible_templates().iter().any(|t| t.title() == "Zig Program"));
         let _ = std::fs::remove_dir_all(parent);
     }
 }

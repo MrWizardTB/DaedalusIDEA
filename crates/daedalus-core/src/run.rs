@@ -561,9 +561,203 @@ pub fn classify(stream: OutputStream, line: &str) -> ConsoleKind {
     }
 }
 
+// ---- Run Current File ---------------------------------------------------------------
+
+/// How a file is run on its own.
+enum Runner {
+    /// `program args… <file>`; the first program found wins.
+    Interp(&'static [(&'static str, &'static [&'static str])]),
+    /// Compile, then run: a `sh` script with the file as `$1` and an
+    /// output path (in the temp folder, not the project) as `$2`.
+    Build(&'static str, &'static str),
+}
+
+/// Runners by lower-case extension.
+fn runner_for(ext: &str) -> Option<Runner> {
+    use Runner::*;
+    Some(match ext {
+        "py" | "pyw" => Interp(&[("python3", &["-u"]), ("python", &["-u"])]),
+        "js" | "mjs" | "cjs" => Interp(&[("node", &[]), ("bun", &["run"]), ("deno", &["run"])]),
+        "ts" | "mts" | "cts" => Interp(&[
+            ("deno", &["run"]),
+            ("bun", &["run"]),
+            ("tsx", &[]),
+            ("node", &["--experimental-strip-types"]),
+        ]),
+        "rb" => Interp(&[("ruby", &[])]),
+        "pl" | "pm" => Interp(&[("perl", &[])]),
+        "php" => Interp(&[("php", &[])]),
+        "lua" => Interp(&[("lua", &[]), ("luajit", &[])]),
+        "sh" | "bash" => Interp(&[("bash", &[]), ("sh", &[])]),
+        "zsh" => Interp(&[("zsh", &[])]),
+        "fish" => Interp(&[("fish", &[])]),
+        "ps1" => Interp(&[("pwsh", &["-File"])]),
+        "r" => Interp(&[("Rscript", &[])]),
+        "jl" => Interp(&[("julia", &[])]),
+        "ex" | "exs" => Interp(&[("elixir", &[])]),
+        "erl" | "escript" => Interp(&[("escript", &[])]),
+        "dart" => Interp(&[("dart", &["run"])]),
+        "go" => Interp(&[("go", &["run"])]),
+        "java" => Interp(&[("java", &[])]),
+        "kts" => Interp(&[("kotlin", &[]), ("kotlinc", &["-script"])]),
+        "groovy" => Interp(&[("groovy", &[])]),
+        "scala" | "sc" => Interp(&[("scala-cli", &["run"]), ("scala", &[])]),
+        "clj" | "cljc" => Interp(&[("clojure", &["-M"]), ("bb", &[])]),
+        "rkt" => Interp(&[("racket", &[])]),
+        "scm" | "ss" => Interp(&[("guile", &[]), ("chez", &["--script"])]),
+        "lisp" | "cl" => Interp(&[("sbcl", &["--script"])]),
+        "hs" => Interp(&[("runghc", &[]), ("stack", &["runghc"])]),
+        "ml" => Interp(&[("ocaml", &[])]),
+        "fsx" => Interp(&[("dotnet", &["fsi"])]),
+        "swift" => Interp(&[("swift", &[])]),
+        "nim" => Interp(&[("nim", &["r", "--hints:off"])]),
+        "cr" => Interp(&[("crystal", &["run"])]),
+        "zig" => Interp(&[("zig", &["run"])]),
+        "v" => Interp(&[("v", &["run"])]),
+        "d" => Interp(&[("rdmd", &[])]),
+        "tcl" => Interp(&[("tclsh", &[])]),
+        "awk" => Interp(&[("awk", &["-f"])]),
+        "coffee" => Interp(&[("coffee", &[])]),
+        "raku" | "p6" => Interp(&[("raku", &[])]),
+        "rs" => Build("rustc", r#"rustc "$1" -o "$2" && "$2""#),
+        "c" => Build("cc", r#"cc "$1" -o "$2" -lm && "$2""#),
+        "cpp" | "cc" | "cxx" | "c++" => Build("c++", r#"c++ -std=c++20 "$1" -o "$2" && "$2""#),
+        "f" | "f90" | "f95" | "f03" | "f08" => Build("gfortran", r#"gfortran "$1" -o "$2" && "$2""#),
+        "kt" => Build(
+            "kotlinc",
+            r#"kotlinc "$1" -include-runtime -d "$2.jar" && java -jar "$2.jar""#,
+        ),
+        "pas" | "pp" => Build("fpc", r#"fpc -v0 -o"$2" "$1" >/dev/null && "$2""#),
+        "odin" => Build("odin", r#"odin run "$1" -file -out:"$2""#),
+        _ => return None,
+    })
+}
+
+/// Run Current File: a [`Launch`] for one file in any known language —
+/// its `#!` line first, else its extension. `has(tool)` says whether a
+/// program is installed. Compiled output goes to the temp folder.
+pub fn file_launch_with(
+    path: &Path,
+    first_line: &str,
+    has: impl Fn(&str) -> bool,
+) -> Result<Launch, String> {
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let cwd = path.parent().map(Path::to_path_buf).unwrap_or_default();
+    let file = path.to_string_lossy().into_owned();
+    let launch = |program: String, mut args: Vec<String>| {
+        args.push(file.clone());
+        Launch {
+            name: name.clone(),
+            program,
+            args,
+            cwd: cwd.clone(),
+            env: Vec::new(),
+        }
+    };
+    // #!/usr/bin/env python3 -u  →  /usr/bin/env python3 -u <file>
+    if let Some(rest) = first_line.strip_prefix("#!") {
+        let mut words = rest.split_whitespace().map(str::to_owned);
+        if let Some(program) = words.next() {
+            return Ok(launch(program, words.collect()));
+        }
+    }
+    let ext = path
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    let no_runner = || {
+        if ext.is_empty() {
+            format!("No runner for {name}: add a #! line or a run configuration.")
+        } else {
+            format!("No runner for .{ext} files: add a run configuration (Run › Edit Configurations…).")
+        }
+    };
+    match runner_for(&ext).ok_or_else(no_runner)? {
+        Runner::Interp(list) => {
+            let (program, args) = list
+                .iter()
+                .find(|(p, _)| has(p))
+                .ok_or_else(|| {
+                    let names: Vec<&str> = list.iter().map(|(p, _)| *p).collect();
+                    format!(
+                        "Running .{ext} files needs {}, which was not found on PATH or in the toolchain folders.",
+                        names.join(" or ")
+                    )
+                })?;
+            Ok(launch(
+                (*program).to_owned(),
+                args.iter().map(|a| (*a).to_owned()).collect(),
+            ))
+        }
+        Runner::Build(tool, script) => {
+            if !has(tool) {
+                return Err(format!(
+                    "Running .{ext} files needs {tool}, which was not found on PATH or in the toolchain folders."
+                ));
+            }
+            let stem = path
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "main".into());
+            let out_dir = std::env::temp_dir().join("daedalus-run");
+            let _ = std::fs::create_dir_all(&out_dir);
+            let out = out_dir.join(stem).to_string_lossy().into_owned();
+            // The paths are positional parameters, never spliced into the
+            // script, so spaces or quotes in a file name cannot break out.
+            Ok(Launch {
+                name,
+                program: "sh".into(),
+                args: vec!["-c".into(), script.into(), "sh".into(), file, out],
+                cwd,
+                env: Vec::new(),
+            })
+        }
+    }
+}
+
+/// [`file_launch_with`] using the real PATH and toolchain folders.
+pub fn file_launch(path: &Path, first_line: &str) -> Result<Launch, String> {
+    file_launch_with(path, first_line, |t| crate::lsp::locate_exe(t).is_some())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn run_current_file_picks_a_runner() {
+        let all = |_: &str| true;
+        let none = |_: &str| false;
+        let l = file_launch_with(Path::new("/p/a b/hello.py"), "print(1)", all).unwrap();
+        assert_eq!(l.program, "python3");
+        assert_eq!(l.args, ["-u", "/p/a b/hello.py"]);
+        assert_eq!(l.cwd, Path::new("/p/a b"));
+        // Fallback to the next interpreter that exists.
+        let l = file_launch_with(Path::new("x.py"), "", |t| t == "python").unwrap();
+        assert_eq!(l.program, "python");
+        // #! wins over the extension.
+        let l = file_launch_with(Path::new("/p/tool"), "#!/usr/bin/env ruby -w", none).unwrap();
+        assert_eq!((l.program.as_str(), l.args.clone()), ("/usr/bin/env", vec!["ruby".into(), "-w".into(), "/p/tool".into()]));
+        // Compiled: paths are sh positional args, not part of the script.
+        let l = file_launch_with(Path::new("/p/$(rm -rf ~)/m.rs"), "", all).unwrap();
+        assert_eq!(l.program, "sh");
+        assert_eq!(l.args[0], "-c");
+        assert!(!l.args[1].contains("rm -rf"), "{}", l.args[1]);
+        assert_eq!(l.args[3], "/p/$(rm -rf ~)/m.rs");
+        assert!(l.args[4].ends_with("m"));
+        // Missing tool and unknown extension: clear messages.
+        let e = file_launch_with(Path::new("x.rb"), "", none).unwrap_err();
+        assert!(e.contains("needs ruby"), "{e}");
+        let e = file_launch_with(Path::new("x.unknownext"), "", all).unwrap_err();
+        assert!(e.contains("No runner for .unknownext"), "{e}");
+        // Every runner's program list is non-empty.
+        for ext in ["py", "js", "ts", "rb", "go", "java", "rs", "c", "cpp", "kt", "hs", "zig", "lua", "sh"] {
+            assert!(file_launch_with(Path::new(&format!("f.{ext}")), "", all).is_ok(), "{ext}");
+        }
+    }
 
     fn tmp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("daedalus-run-{}-{name}", std::process::id()));

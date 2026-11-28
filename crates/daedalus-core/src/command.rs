@@ -702,6 +702,9 @@ pub enum Command {
     ToggleMaximizeBottom,
     // Run
     Run,
+    /// Run › Run Current File: run the open file on its own, picked by its
+    /// `#!` line or extension (see [`crate::run::file_launch`]).
+    RunCurrentFile,
     /// Debugger: start, step, breakpoints, watches (Debug tool window).
     Debug(DebugAction),
     Stop,

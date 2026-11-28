@@ -194,7 +194,7 @@ the problems found along the way, and what is still left to do.
   - C Make: `make run` and `make test`.
   - Bash, Ruby (with its Minitest test), PHP and Perl.
 - **Bug found and fixed:** a stored `run.toml` that held only a test configuration hid the detected `npm start`.
-- **Not checked:** the starters whose toolchain is not installed here (C#, F#, Zig, Haskell, Elixir, Dart, Scala, Lua, Julia, R, OCaml, Clojure, Swift, Nim, Crystal, D, Gleam, Odin, V, Fortran, LaTeX).
+- **Not checked:** the starters whose toolchain is not installed here (C#, F#, Zig, Haskell, Elixir, Dart, Scala, Lua, Julia, R, OCaml, Clojure, Swift, Nim, Crystal, D, Gleam, Odin, V, Fortran). LaTeX: template compiles with pdflatex (2026-11-28); its run command needs latexmk, which is not installed.
   - Their files follow each tool's documented layout, but they have not been compiled.
 
 ### Files did not open from the project tree
@@ -266,3 +266,32 @@ Always build through `scripts/cargo-safe`, and never run two builds at once.
 These are marked `// placeholder:` in the code. `grep -rn "placeholder:" crates` lists them.
 
 - Debugging Java/Kotlin (needs a JDWP debug adapter) and Node (needs js-debug). Neither adapter is installed on this machine. This is the only placeholder left.
+
+## Any Language projects (2026-11-28)
+- "Empty Project" is now **Any Language**. The Language filter lists every language the IDE knows; picking one sets the project's language.
+- Layout: `src/main.<ext>` (hello world for Rust, Go, Python, JS/TS, Shell, C, C++, Kotlin; a comment line for the rest), `tests/`, `scripts/`, `assets/`, `docs/README.md`, `README.md`, `.editorconfig`, `.gitignore` (ignores `build/`).
+- Run configuration written for Python, JavaScript, Shell, Go, Rust, C, C++. Other languages: none (pick a starter for a full build setup).
+- Every template now also gets `.editorconfig` and `docs/README.md`.
+- The search box also matches language names.
+
+## Review, cleanup, structure (2026-11-28)
+- **Bug:** the Run wait thread (`app/processes.rs`) treated a failed `try_wait` or a poisoned lock as "still running" and polled every 40 ms forever; the run never finished in the UI. It now ends the run with no exit code.
+- **Checked, no bug:** idle CPU 0% (no repaint loop); other loops all have exits; non-test `expect`s are guarded.
+- **UI windows** grouped into `shell/ editor/ project/ tools/ build/ vcs/`; `windows/mod.rs` re-exports every module, so paths did not change. See [[UI structure]].
+- **Docs:** the Obsidian vault is `docs/` (linked into `~/Documents/Obsidian Vault/daedalusIDEA`). New notes: [[Architecture]], [[Dependencies]], [[UI structure]]. The 3,049 per-symbol notes are no longer exported (backup in `~/backups/graphify-obsidian-*.tar.gz`); `graphify query` still uses `graph.json`.
+- **Disk:** `cargo clean --profile dev` freed 14.9 GB; release build kept.
+
+## UI improvements (2026-11-28)
+- **Breadcrumbs** under the editor tabs: project › folders › file › enclosing symbols. Symbols are clickable (jump to their first line); leading folders collapse to "…" when narrow. Uses the Structure window's cached outline; `Member` now has `end_line`, and `outline::enclosing` finds the chain.
+- **Indent guides**: faint line per indent step; step size taken from the visible lines (2–8); blank lines use the smaller neighbour indent.
+- **Bracket matching**: `TextBuffer::bracket_pair` (caret on or after a bracket, 50k-char scan). Limitation: brackets inside strings/comments are counted.
+- **Run console empty state**: "Nothing has run yet" + how to run.
+- **Welcome**: project badges unique (`welcome::distinct_initials`: labyrinth LA, lua-app LU); shortcut hints on New Project and Open.
+- Checked: 212 tests pass (incl. 10k-line scroll < 16 ms), clippy `-D warnings` clean. Not checked by screenshot: the new editor drawing (window was behind another app).
+
+## Security review and Run Current File (2026-11-28)
+- **High (fixed):** language servers were looked up in the project's `node_modules/.bin` before PATH, and start automatically when a file opens. A cloned repo could ship a fake `typescript-language-server` and run code without a click. Same for the project's `node_modules/typescript/lib` (tsdk). Both now come only from PATH, toolchain folders and the IDE's server folder. Test: `never_runs_servers_from_the_project`. Cost: a project's pinned TypeScript version is no longer used.
+- **Low (fixed):** server downloads are https-only, redirects included (`curl --proto =https --proto-redir =https`, `wget --https-only`). Still no checksums (URLs point at "latest" releases).
+- **Logic (fixed):** Any Language run commands for Rust/C/C++ used `&&` without a shell; now `sh -c "…"`.
+- **Checked, safe:** project names (restricted charset), no LSP workspace edits, Gradle/Maven never auto-run, PATH has no project folders, tar/unzip strip `../`.
+- **Run Current File** (Run menu, Ctrl+Shift+F10): runs the open file with no project needed. `#!` line first, else extension: ~45 extensions (Python, JS/TS via node/deno/bun/tsx, Ruby, Perl, PHP, Lua, shells, R, Julia, Elixir, Dart, Go, Java, Kotlin script, Groovy, Scala, Clojure, Racket, Scheme, Lisp, Haskell, OCaml, F#, Swift, Nim, Crystal, Zig, V, D, Tcl…). Compiled languages (Rust, C, C++, Fortran, Kotlin, Pascal, Odin) build into the temp folder and run; file paths are passed as `sh` positional arguments, never spliced into the script. Missing tool → the message names it.

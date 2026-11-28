@@ -179,7 +179,7 @@ pub fn show(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
         p.hline(c.x_range(), c.top() + 0.5, Stroke::new(1.0, theme::BORDER));
         let mut cui = ui.new_child(egui::UiBuilder::new().max_rect(c.shrink2(vec2(0.0, 1.0))));
         cui.set_clip_rect(c);
-        super::main_window::run_console(&mut cui, state);
+        crate::windows::main_window::run_console(&mut cui, state);
     }
     ui.allocate_rect(full, Sense::hover());
 }

@@ -74,6 +74,31 @@ pub fn initials(name: &str) -> String {
     s.to_uppercase()
 }
 
+/// Initials for a list of names, unique where possible: a clash keeps the
+/// first letter and takes the next letter that is still free
+/// ("labyrinth" → LA, then "lua-app" → LU instead of a second LA).
+pub fn distinct_initials(names: &[&str]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::with_capacity(names.len());
+    for name in names {
+        let base = initials(name);
+        let pick = if out.contains(&base) {
+            let letters: Vec<char> = name.chars().filter(|c| c.is_alphanumeric()).collect();
+            letters
+                .split_first()
+                .and_then(|(f, rest)| {
+                    rest.iter()
+                        .map(|c| format!("{f}{c}").to_uppercase())
+                        .find(|s| !out.contains(s))
+                })
+                .unwrap_or(base)
+        } else {
+            base
+        };
+        out.push(pick);
+    }
+    out
+}
+
 /// "just now", "2 min ago", "yesterday", "3 days ago", "5 weeks ago"…
 pub fn relative_time(now: u64, then: u64) -> String {
     let secs = now.saturating_sub(then);
@@ -112,6 +137,10 @@ mod tests {
         assert_eq!(initials("ariadne-thread-api"), "AA");
         assert_eq!(initials("maze"), "MA");
         assert_eq!(initials("--"), "?");
+        assert_eq!(
+            distinct_initials(&["labyrinth", "lua-app", "maze", "maze"]),
+            ["LA", "LU", "MA", "MZ"]
+        );
         let now = 1_000_000;
         assert_eq!(relative_time(now, now - 5), "just now");
         assert_eq!(relative_time(now, now - 120), "2 min ago");

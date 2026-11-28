@@ -775,6 +775,27 @@ fn run_status(ui: &mut Ui, status: &RunStatus) {
 pub(crate) fn run_console(ui: &mut Ui, state: &AppState) {
     let font = theme::mono(theme::CONSOLE_FONT_SIZE);
     let lines = &state.run.console;
+    if lines.is_empty() {
+        // Empty state: say what goes here and how to fill it.
+        let rect = ui.available_rect_before_wrap();
+        ui.allocate_rect(rect, Sense::hover());
+        let p = ui.painter();
+        p.text(
+            rect.center() - vec2(0.0, 10.0),
+            Align2::CENTER_CENTER,
+            "Nothing has run yet",
+            theme::semibold(13.0),
+            theme::TEXT_SECONDARY,
+        );
+        p.text(
+            rect.center() + vec2(0.0, 10.0),
+            Align2::CENTER_CENTER,
+            "Press Shift+F10 or the Run button in the toolbar. Output appears here.",
+            theme::ui_font(12.0),
+            theme::syntax::COMMENT,
+        );
+        return;
+    }
     Frame::new()
         .inner_margin(Margin::symmetric(14, 8))
         .show(ui, |ui| {

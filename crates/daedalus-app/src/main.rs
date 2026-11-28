@@ -1,5 +1,8 @@
 //! daedalusIDEA desktop binary.
 
+// Release builds on Windows: no console window behind the IDE.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod app;
 mod debug_adapter;
 mod git_jobs;

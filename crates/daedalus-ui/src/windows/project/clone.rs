@@ -4,7 +4,7 @@
 use daedalus_core::{AppState, BrowsePurpose, Command, CommandBus, VcsAction};
 use egui::vec2;
 
-use super::modal;
+use crate::windows::modal;
 use crate::theme;
 use crate::widgets::{self, ButtonKind};
 

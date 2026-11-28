@@ -1323,6 +1323,7 @@ impl AppState {
                 }
             }
             Command::Run => self.start_run(),
+            Command::RunCurrentFile => self.run_current_file(),
             Command::Stop => {
                 if self.run.status == RunStatus::Running {
                     return Some(Command::StopRun);
@@ -1705,6 +1706,30 @@ impl AppState {
         self.launch_adhoc(&cfg.name, launch, cfg.activate_tool_window);
     }
 
+    /// Run › Run Current File: save, then run the active file by its `#!`
+    /// line or extension. Works without a project.
+    fn run_current_file(&mut self) {
+        let Some(tab) = self.active_tab() else {
+            self.report("Open a file to run it", true);
+            return;
+        };
+        let Some(path) = tab.path.clone() else {
+            self.report("Save the file first, then run it", true);
+            return;
+        };
+        let first_line = tab.buffer.line_content(0).to_string();
+        if !self.save_all() {
+            return;
+        }
+        match run::file_launch(&path, &first_line) {
+            Ok(launch) => {
+                let name = launch.name.clone();
+                self.launch_adhoc(&name, launch, true);
+            }
+            Err(e) => self.report(e, true),
+        }
+    }
+
     /// Start a process through the Run pipeline (console, Stop, exit code).
     pub(crate) fn launch_adhoc(&mut self, name: &str, launch: run::Launch, show_run: bool) {
         if self.run.status == RunStatus::Running {
@@ -1860,7 +1885,7 @@ impl AppState {
             }
             WizardAction::SelectTemplate(t) => w.select_template(t),
             WizardAction::SetFilter(f) => w.filter = f,
-            WizardAction::SetLanguage(l) => w.language = l,
+            WizardAction::SetLanguage(l) => w.set_language(l),
             WizardAction::SetName(n) => spec.set_name(n),
             WizardAction::SetGroup(g) => spec.group = g,
             WizardAction::SetLocation(l) => spec.location = crate::project::expand_tilde(&l),

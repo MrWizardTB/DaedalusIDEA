@@ -1,9 +1,9 @@
 # daedalusIDEA — Project Index
 
 Read this first. It is the short map; open source files only for the task at hand.
-Refresh: `scripts/refresh-index` (rebuilds the code graph and Obsidian vault, no LLM).
+Refresh: `scripts/refresh-index` (rebuilds the code graph, no LLM). Obsidian vault: `docs/` ([[Architecture]], [[Dependencies]], [[UI structure]]).
 Deeper lookups: `graphify query "<question>"`, `graphify explain "<Symbol>"`,
-`graphify path "<A>" "<B>"`. Full graph: `graphify-out/GRAPH_REPORT.md`, vault: `graphify-out/obsidian/`.
+`graphify path "<A>" "<B>"`. Full graph: `graphify-out/GRAPH_REPORT.md`.
 
 ## Crates (dependency direction)
 
@@ -18,6 +18,7 @@ daedalus-app  ──►  daedalus-ui  ──►  daedalus-core
 ## Hub types (most connected — changes here ripple everywhere)
 | Symbol | Where | Role |
 |---|---|---|
+| (uncommitted) | `scripts/editions`: 10 isolated editions (java, web, python, rust, go, cpp, kotlin, data, ultimate, lite) via env-var profiles, no code change. See [[Editions]] | scripts, docs |
 | `Command` | core/command.rs | every user action; UI → bus → `AppState::apply` |
 | `AppState` | core/state.rs | single source of truth; `apply` returns effects for app |
 | `CommandBus` | core/command.rs | queue between UI and state |
@@ -38,6 +39,8 @@ kotlin-ng md python rust toml-ng typescript), lsp-types, git2, portable-pty, rus
 serde, serde_json, toml, resvg (*approval still pending*).
 
 ## Invariants / gotchas
+- Security: never execute or load code from the opened project without an explicit user action (Run, Debug, terminal). Servers start on file open, so they must come from PATH, toolchains or the IDE folder only (test `never_runs_servers_from_the_project`).
+- Run configs are split into words, not run by a shell: use `sh -c "…"` for `&&`/pipes.
 - An effect returned from `AppState::apply` must have a handler in `app.rs::effect()`;
   unhandled ones now report "Internal error: nothing handles …" (bug fixed in 6f0a8bf).
 - Build only via `scripts/cargo-safe …`; never two builds at once.
@@ -50,6 +53,11 @@ serde, serde_json, toml, resvg (*approval still pending*).
 ## Critical changes (newest first)
 | Commit | Change | Impact |
 |---|---|---|
+| (uncommitted) | Packaging: `dist` profile, scripts/package-{linux,macos,windows.ps1}, packaging/ (icons, .desktop, Info.plist, Inno Setup), GitHub Actions release workflow; Windows release builds hide the console. See [[Packaging]] | Cargo.toml, app/main.rs, scripts, packaging, .github |
+| (uncommitted) | SECURITY: servers + TypeScript lib never loaded from the project; downloads https-only. New `Command::RunCurrentFile` (Ctrl+Shift+F10, `run::file_launch`, ~45 extensions + #!) | core/lsp, core/servers, core/run, core/command, core/state, ui/actions |
+| (uncommitted) | Editor breadcrumbs, indent guides, bracket matching; `Member.end_line` + `outline::enclosing`; `TextBuffer::bracket_pair`; Run console empty state; Welcome distinct initials + shortcut hints | core/outline, core/buffer, core/welcome, ui/editor_view, ui/main_window, ui/welcome |
+| (uncommitted) | ui/windows grouped into shell/editor/project/tools/build/vcs (re-exported, paths unchanged); run-wait thread no longer loops forever on wait errors; vault = docs/ | ui/windows, app/processes, scripts/refresh-index |
+| (uncommitted) | Any Language template (src/tests/docs/scripts/assets, run.toml for 7 langs); .editorconfig + docs/ for every project; Language filter lists every known language | core/new_project, state, ui/new_project |
 | 6f0a8bf | Tree OpenNode opens file directly; unhandled effects reported | core/state, app/app |
 | 24260ff | 31 project starters + New File for every language | core/starters, new_project, file_ops |
 | 8b3e1c1 | ~66 server-only languages (langserver.org) | core/more_languages, lsp, servers, plugins |
@@ -62,7 +70,7 @@ serde, serde_json, toml, resvg (*approval still pending*).
 | 67daab0 | Workspace skeleton | all |
 
 ## Open items
-- Acceptance re-check in progress (perf test, layout at 1280 px) — not yet re-run.
+- Acceptance re-check done 2026-11-28: editor_perf (10k lines <16 ms) and milestone6 (1440/1280 px layout) pass in release.
 - Approval pending: tree-sitter grammars for the server-only languages; `resvg`.
 - Placeholder: Java/Kotlin/Node debug adapters.
-- 22 starters untested (toolchains missing; Zig download blocked).
+- 21 starters untested (toolchains missing; Zig download blocked). LaTeX template checked with pdflatex; latexmk missing.

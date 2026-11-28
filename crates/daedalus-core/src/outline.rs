@@ -25,8 +25,23 @@ pub struct Member {
     pub flavour: String,
     /// Zero-based start line.
     pub line: usize,
+    /// Zero-based last line (inclusive).
+    pub end_line: usize,
     /// Nesting below the file (0 = top level).
     pub depth: usize,
+}
+
+/// The members whose span contains `line`, outermost first (breadcrumbs).
+/// `members` is in document order, as [`members`] returns it.
+pub fn enclosing(members: &[Member], line: usize) -> Vec<&Member> {
+    let mut chain: Vec<&Member> = Vec::new();
+    for m in members {
+        if m.line <= line && line <= m.end_line {
+            chain.retain(|c| c.depth < m.depth);
+            chain.push(m);
+        }
+    }
+    chain
 }
 
 fn kind_of(lang: Language, kind: &str) -> Option<MemberKind> {
@@ -321,6 +336,7 @@ pub fn members(lang: Language, syntax: &Syntax, rope: &Rope) -> Vec<Member> {
                     detail,
                     flavour,
                     line: node.start_position().row,
+                    end_line: node.end_position().row,
                     depth,
                 });
                 child_depth = depth + 1;
@@ -343,6 +359,20 @@ pub fn members(lang: Language, syntax: &Syntax, rope: &Rope) -> Vec<Member> {
 mod tests {
     use super::*;
     use crate::buffer::TextBuffer;
+
+    #[test]
+    fn enclosing_chain_for_breadcrumbs() {
+        let src = "struct A {}\nimpl A {\n    fn one() {\n        let x = 1;\n    }\n\n    fn two() {}\n}\nfn main() {}\n";
+        let mut buf = TextBuffer::from_text(src);
+        let syn = Syntax::new(Language::Rust, &mut buf).unwrap();
+        let m = members(Language::Rust, &syn, buf.rope());
+        let names = |line| -> Vec<String> {
+            enclosing(&m, line).iter().map(|m| m.name.clone()).collect()
+        };
+        assert_eq!(names(3), ["A", "one"], "inside fn one");
+        assert_eq!(names(5), ["A"], "blank line after one: only the impl");
+        assert_eq!(names(8), ["main"]);
+    }
 
     fn outline(lang: Language, src: &str) -> Vec<(usize, MemberKind, String, String)> {
         let mut buf = TextBuffer::from_text(src);

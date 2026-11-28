@@ -5,7 +5,7 @@ use daedalus_core::state::FilePromptKind;
 use daedalus_core::{AppState, Command, CommandBus};
 use egui::vec2;
 
-use super::modal;
+use crate::windows::modal;
 use crate::theme;
 use crate::widgets::{self, ButtonKind};
 

@@ -12,8 +12,8 @@ use daedalus_core::{
     AppState, Command, CommandBus, EditorAction, InsightAction, LineCol, TextBuffer,
 };
 use egui::{
-    Align2, Color32, Id, Rect, ScrollArea, Sense, Stroke, Ui, UiBuilder, pos2, text::LayoutJob,
-    vec2,
+    Align2, Color32, Id, Rect, ScrollArea, Sense, Stroke, StrokeKind, Ui, UiBuilder, pos2,
+    text::LayoutJob, vec2,
 };
 use ropey::RopeSlice;
 
@@ -28,6 +28,10 @@ const TAB_STRIP_H: f32 = 34.0;
 const MINIMAP_W: f32 = 72.0;
 const CURRENT_LINE: Color32 = Color32::from_rgb(0x26, 0x28, 0x2E);
 /// Background of the line the debugger is paused on.
+const CRUMB_H: f32 = 24.0;
+const INDENT_GUIDE: Color32 = Color32::from_rgba_premultiplied(18, 18, 20, 18);
+const BRACKET_BG: Color32 = Color32::from_rgb(0x2F, 0x3A, 0x45);
+const BRACKET_BORDER: Color32 = Color32::from_rgb(0x5A, 0x6E, 0x82);
 const PAUSED_LINE: Color32 = Color32::from_rgb(0x2D, 0x43, 0x5E);
 
 pub fn show(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
@@ -37,6 +41,7 @@ pub fn show(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
         return;
     };
     let tab = &state.editors[active];
+    breadcrumbs(ui, state, tab, bus);
     install_banner(ui, state, bus);
     let modal_open = state.dialog.is_some()
         || state.search_open
@@ -54,6 +59,100 @@ pub fn show(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
         .and_then(|p| state.problems.by_file.get(p))
         .map_or(&[], Vec::as_slice);
     code_area(ui, active, tab, diags, opts, state, bus);
+}
+
+/// Path and enclosing symbols of the caret: `crates › core › src › lib.rs › impl A › fn one`.
+/// Symbols are clickable and jump to their first line; when the bar is too
+/// narrow the leading folders are dropped first.
+fn breadcrumbs(ui: &mut Ui, state: &AppState, tab: &EditorTab, bus: &mut CommandBus) {
+    let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), CRUMB_H), Sense::hover());
+    let p = ui.painter_at(bar);
+    p.rect_filled(bar, 0.0, theme::BG_EDITOR);
+    p.hline(
+        bar.x_range(),
+        bar.bottom() - 0.5,
+        Stroke::new(1.0, theme::BORDER),
+    );
+    // (label, jump line for symbols)
+    let mut parts: Vec<(String, Option<usize>)> = Vec::new();
+    match &tab.path {
+        Some(path) => {
+            let root = state.project.root.as_deref();
+            let rel = root.and_then(|r| path.strip_prefix(r).ok());
+            if let (Some(r), Some(_)) = (root, rel) {
+                let name = r.file_name().unwrap_or_default().to_string_lossy();
+                parts.push((name.into_owned(), None));
+            }
+            for c in rel.unwrap_or(path).components() {
+                let s = c.as_os_str().to_string_lossy();
+                if s != "/" {
+                    parts.push((s.into_owned(), None));
+                }
+            }
+        }
+        None => parts.push((tab.title.clone(), None)),
+    }
+    if let Some((_, members)) = crate::windows::structure::members_of(ui, state) {
+        let line = tab.buffer.cursor_line_col().line;
+        for m in daedalus_core::outline::enclosing(&members, line) {
+            parts.push((m.name.clone(), Some(m.line)));
+        }
+    }
+    let font = theme::ui_font(12.0);
+    let sep_w = 18.0;
+    let widths: Vec<f32> = parts
+        .iter()
+        .map(|(s, _)| {
+            ui.fonts_mut(|f| f.layout_no_wrap(s.clone(), font.clone(), theme::TEXT).size().x)
+        })
+        .collect();
+    let avail = bar.width() - 24.0;
+    let mut start = 0;
+    let total = |from: usize| widths[from..].iter().sum::<f32>() + sep_w * (widths.len() - from) as f32;
+    while start + 1 < parts.len() && total(start) > avail {
+        start += 1;
+    }
+    let mut x = bar.left() + 12.0;
+    let cy = bar.center().y;
+    if start > 0 {
+        let r = p.text(pos2(x, cy), Align2::LEFT_CENTER, "…", font.clone(), theme::TEXT_SECONDARY);
+        x = r.right() + 4.0;
+    }
+    let last = parts.len() - 1;
+    for (i, (label, jump)) in parts.iter().enumerate().skip(start) {
+        let color = if i == last {
+            theme::TEXT_EMPHASIS
+        } else if jump.is_some() {
+            theme::TEXT
+        } else {
+            theme::TEXT_SECONDARY
+        };
+        let r = p.text(pos2(x, cy), Align2::LEFT_CENTER, label, font.clone(), color);
+        if let Some(line) = *jump {
+            let resp = ui
+                .interact(r.expand(2.0), Id::unique(("crumb", i)), Sense::click())
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
+            if resp.hovered() {
+                p.hline(r.x_range(), r.bottom(), Stroke::new(1.0, color));
+            }
+            if resp.clicked() {
+                bus.push(Command::StructureView(
+                    daedalus_core::StructureViewAction::Jump(line),
+                ));
+            }
+        }
+        x = r.right();
+        if i != last {
+            p.text(
+                pos2(x + sep_w / 2.0, cy),
+                Align2::CENTER_CENTER,
+                "›",
+                font.clone(),
+                theme::syntax::COMMENT,
+            );
+            x += sep_w;
+        }
+    }
 }
 
 /// Bar above the code when the file's language server is missing: one
@@ -409,6 +508,77 @@ fn code_area(
                     0.0,
                     theme::SELECTION,
                 );
+            }
+        }
+
+        // Indent guides: a faint line at each indent step the line is
+        // indented past. Blank lines take the smaller indent of their
+        // neighbours, so guides run through gaps but stop at closing braces.
+        let indent_of = |l: usize| -> Option<usize> {
+            let mut col = 0;
+            for ch in buf.line_content(l).chars() {
+                match ch {
+                    ' ' => col += 1,
+                    '\t' => col += TAB_WIDTH - col % TAB_WIDTH,
+                    '\r' | '\n' => return None,
+                    _ => return Some(col),
+                }
+            }
+            None
+        };
+        let near = |l: usize, up: bool| -> usize {
+            let mut i = l;
+            for _ in 0..200 {
+                if up {
+                    if i == 0 {
+                        return 0;
+                    }
+                    i -= 1;
+                } else {
+                    i += 1;
+                    if i >= lines {
+                        return 0;
+                    }
+                }
+                if let Some(c) = indent_of(i) {
+                    return c;
+                }
+            }
+            0
+        };
+        let indents: Vec<usize> = (first..last)
+            .map(|l| indent_of(l).unwrap_or_else(|| near(l, true).min(near(l, false))))
+            .collect();
+        let unit = indents
+            .iter()
+            .copied()
+            .filter(|&c| c > 0)
+            .min()
+            .unwrap_or(TAB_WIDTH)
+            .clamp(2, 8);
+        for (l, &ind) in (first..last).zip(&indents) {
+            for col in (0..ind).step_by(unit) {
+                let x = (origin.x + PAD_LEFT + col as f32 * cw).round() + 0.5;
+                painter.vline(
+                    x,
+                    line_top(l)..=line_top(l) + LH,
+                    Stroke::new(1.0, INDENT_GUIDE),
+                );
+            }
+        }
+
+        // Matching brackets around the caret.
+        if let Some((a, b)) = buf.bracket_pair() {
+            for idx in [a, b] {
+                let lc = buf.line_col(idx);
+                if !(first..last).contains(&lc.line) {
+                    continue;
+                }
+                let content = buf.line_content(lc.line);
+                let x = origin.x + PAD_LEFT + visual_col(content, lc.col) as f32 * cw;
+                let r = Rect::from_min_size(pos2(x, line_top(lc.line) + 1.0), vec2(cw, LH - 2.0));
+                painter.rect_filled(r, 2.0, BRACKET_BG);
+                painter.rect_stroke(r, 2.0, Stroke::new(1.0, BRACKET_BORDER), StrokeKind::Inside);
             }
         }
 
