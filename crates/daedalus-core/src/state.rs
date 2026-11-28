@@ -560,6 +560,8 @@ pub struct AppState {
     pub structure_view: StructureView,
     /// Debugger: breakpoints, watches and the session.
     pub debug: crate::debug_state::DebugState,
+    /// Plugins window: scan results and filters.
+    pub plugins: crate::plugins::PluginsView,
     /// Profiler recording of the running program.
     pub profile: crate::profiler::ProfileState,
     /// Gradle tool window.
@@ -839,6 +841,10 @@ impl AppState {
             return;
         };
         if crate::lsp::candidates(family).is_empty() || self.servers.contains_key(&family) {
+            return;
+        }
+        if crate::plugins::lsp_plugin(family).is_some_and(|p| !self.config.plugins.is_enabled(p.id))
+        {
             return;
         }
         self.servers.insert(
@@ -1128,6 +1134,8 @@ impl AppState {
             Command::Db(a) => self.db_action(a),
             Command::Gradle(a) => self.gradle_action(a),
             Command::Profiler(a) => self.profiler_action(a),
+            Command::Plugin(a) => self.plugin_action(a),
+            Command::PluginsScanned(found) => self.plugins_scanned(found),
             Command::Debug(a) => self.debug_action(a),
             Command::DebugPrepared(r) => self.debug_prepared(r),
             Command::Dap(ev) => self.dap_event(ev),
@@ -1176,6 +1184,9 @@ impl AppState {
                 self.show_window(w);
                 if w == WindowId::Terminal && self.terminals.sessions.is_empty() {
                     self.new_terminal(None, None);
+                }
+                if w == WindowId::Plugins && self.plugins.detected.is_none() {
+                    self.scan_plugins();
                 }
             }
             Command::ToggleWindow(w) => {
@@ -1390,6 +1401,7 @@ impl AppState {
             | Command::DbLoad(_)
             | Command::GradleLoadTasks(_)
             | Command::ProfilerAttach
+            | Command::ScanPlugins
             | Command::DebugStart { .. }
             | Command::DapRequest(_)
             | Command::ProfilerDetach
@@ -1849,6 +1861,23 @@ impl AppState {
             .map(Path::to_path_buf)
             .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
             .unwrap_or_else(|| PathBuf::from("."))
+    }
+
+    pub(crate) fn new_terminal_pub(&mut self, cwd: Option<PathBuf>) {
+        self.new_terminal(None, cwd);
+    }
+
+    /// Stop every language server and start the enabled ones again.
+    pub(crate) fn restart_servers(&mut self) {
+        self.effects.push(Command::StopLanguageServer);
+        self.servers.clear();
+        if let Some(root) = self.project.root.clone() {
+            for lang in project_languages(&root) {
+                self.request_server(lang);
+            }
+        }
+        self.request_servers_for_tabs();
+        self.refresh_lsp_status();
     }
 
     fn new_terminal(&mut self, shell: Option<&str>, cwd: Option<PathBuf>) {

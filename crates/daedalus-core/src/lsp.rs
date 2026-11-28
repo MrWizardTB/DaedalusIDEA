@@ -910,6 +910,11 @@ fn locate(exe: &str, extra: &[PathBuf]) -> Option<PathBuf> {
     extra.iter().map(|d| d.join(&exe)).find(|p| p.is_file())
 }
 
+/// Find `exe` on PATH or in a toolchain bin directory (~/.cargo/bin, …).
+pub fn locate_exe(exe: &str) -> Option<PathBuf> {
+    locate(exe, &extra_bin_dirs())
+}
+
 /// Locate a language server for `lang`.
 pub fn find_server(lang: Language) -> Option<ServerSpec> {
     let extra = extra_bin_dirs();

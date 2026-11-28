@@ -21,6 +21,7 @@ pub mod lsp;
 pub mod new_project;
 pub mod outline;
 pub mod placeholder;
+pub mod plugins;
 pub mod profiler;
 pub mod project;
 pub mod run;
@@ -36,9 +37,9 @@ pub mod welcome;
 pub use buffer::{LineCol, LineEnding, TextBuffer};
 pub use command::{
     BookmarkAction, BrowsePurpose, Command, CommandBus, DapRequest, DbAction, DebugAction,
-    DiffAction, EditorAction, FileAction, GradleAction, InsightAction, Placement, ProfilerAction,
-    RunConfigAction, StructureAction, StructurePage, StructureViewAction, VcsAction, WindowId,
-    WizardAction,
+    DiffAction, EditorAction, FileAction, GradleAction, InsightAction, Placement, PluginAction,
+    ProfilerAction, RunConfigAction, StructureAction, StructurePage, StructureViewAction,
+    VcsAction, WindowId, WizardAction,
 };
 pub use language::Language;
 pub use project::{NodeId, NodeKind, ProjectTree};

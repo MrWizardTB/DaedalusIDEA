@@ -205,6 +205,21 @@ pub enum DapRequest {
     },
 }
 
+/// Plugins window actions. Plugin ids are [`crate::plugins::PluginDef::id`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PluginAction {
+    Rescan,
+    Tab(crate::plugins::PluginTab),
+    Category(Option<crate::plugins::PluginCategory>),
+    Query(String),
+    Select(String),
+    /// Enable or disable a language server / debug adapter.
+    Toggle(String),
+    /// Type the install command into a new Terminal tab (not run).
+    Install(String),
+    CopyInstall(String),
+}
+
 /// Profiler tool window actions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProfilerAction {
@@ -559,6 +574,10 @@ pub enum Command {
     Db(DbAction),
     Gradle(GradleAction),
     Profiler(ProfilerAction),
+    Plugin(PluginAction),
+    /// Detect every plugin in the background (effect for the app layer).
+    ScanPlugins,
+    PluginsScanned(Vec<(String, crate::plugins::Detected)>),
     /// Build (if needed) and start the debug adapter (effect for the app).
     DebugStart {
         prep: Option<Launch>,

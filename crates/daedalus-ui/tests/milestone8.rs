@@ -134,6 +134,25 @@ fn run_effect(state: &mut AppState, fx: Command) {
             let result = Box::new(daedalus_core::database::run(&path, &sql));
             state.apply(Command::DbRan { path, result })
         }
+        // A fixed machine: gdb installed, everything else missing.
+        Command::ScanPlugins => {
+            use daedalus_core::plugins::{Detected, Probe, catalog};
+            let found = catalog()
+                .iter()
+                .map(|p| {
+                    let d = match (p.id, p.probe) {
+                        (_, Probe::Bundled) => Detected::Bundled,
+                        ("dap-gdb", _) => Detected::Found {
+                            path: "/usr/bin/gdb".into(),
+                            version: "GNU gdb (Ubuntu 15.1) 15.1".into(),
+                        },
+                        _ => Detected::Missing,
+                    };
+                    (p.id.to_owned(), d)
+                })
+                .collect();
+            state.apply(Command::PluginsScanned(found))
+        }
         _ => Vec::new(),
     };
     for c in next {
@@ -381,4 +400,147 @@ fn profiler_shows_cpu_methods_hot_spot_and_heap() {
         assert!(h.has(s), "{s:?} missing: {:?}", h.texts);
     }
     assert!(h.has("spends most time in"));
+}
+
+#[test]
+fn plugins_lists_detects_installs_and_disables() {
+    let mut state = AppState::default();
+    state.welcome = false;
+    let total = daedalus_core::plugins::catalog().len();
+    let mut h = Harness::new(state);
+    // Tools › Plugins… is bound to Ctrl+Alt+Shift+P (dispatched by the app).
+    let cmd = daedalus_ui::actions::keymap()
+        .into_iter()
+        .find(|(k, _)| {
+            k.logical_key == Key::P && k.modifiers.alt && k.modifiers.shift && k.modifiers.command
+        })
+        .map(|(_, c)| c)
+        .expect("Plugins shortcut");
+    for fx in h.state.apply(cmd) {
+        run_effect(&mut h.state, fx);
+    }
+    h.settle();
+    assert_eq!(h.state.dialog, Some(WindowId::Plugins));
+    for s in [
+        "Plugins",
+        &format!("All ({total})"),
+        "Missing (",
+        "Languages",
+        "Debugging",
+        "Maze & Daedalus",
+        "Rust (rust-analyzer)",
+        "Not found · $ rustup component add rust-analyzer",
+    ] {
+        assert!(h.has(s), "{s:?} missing: {:?}", h.texts);
+    }
+    assert!(h.has("installed · Install types the command"));
+
+    h.click("Debugging");
+    assert!(!h.has("Rust (rust-analyzer)"));
+    assert!(h.exact("GDB Debugger"));
+    assert!(h.has("GNU gdb (Ubuntu 15.1) 15.1 · /usr/bin/gdb"));
+    assert!(h.exact("Installed"));
+
+    // Disable gdb: persisted, and Debug refuses to use it.
+    h.click("Disable");
+    assert!(!h.state.config.plugins.is_enabled("dap-gdb"));
+    assert!(h.exact("Enable") && h.exact("Disabled"));
+    h.click("Enable");
+    assert!(h.state.config.plugins.is_enabled("dap-gdb"));
+
+    // Missing tab + search.
+    h.click(&format!(
+        "Missing ({})",
+        h.state
+            .plugins
+            .count(daedalus_core::plugins::PluginTab::Missing)
+    ));
+    assert!(!h.exact("GDB Debugger"));
+    assert!(h.exact("LLDB Debugger"));
+
+    // Install types the command into a new Terminal tab and closes the dialog.
+    let before = h.state.terminals.sessions.len();
+    let p = h.find("LLDB Debugger");
+    let install = h
+        .texts
+        .iter()
+        .filter(|(r, t)| t == "Install" && (r.center().y - p.y).abs() < 40.0)
+        .map(|(r, _)| r.center())
+        .next()
+        .expect("Install button on the LLDB row");
+    h.frame(vec![Event::PointerMoved(install)]);
+    let click = |pressed| Event::PointerButton {
+        pos: install,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    h.frame(vec![click(true)]);
+    h.frame(vec![click(false)]);
+    h.settle();
+    assert_eq!(h.state.dialog, None);
+    assert_eq!(h.state.terminals.sessions.len(), before + 1);
+    assert_eq!(h.state.layout.bottom, Some(WindowId::Terminal));
+    assert!(h.state.status.activity.contains("sudo apt install lldb"));
+}
+
+#[test]
+fn plugin_install_types_without_enter_and_disabled_server_is_skipped() {
+    use daedalus_core::PluginAction;
+    let mut state = AppState::default();
+    state.welcome = false;
+    let fx = state.apply(Command::Plugin(PluginAction::Install("lsp-go".into())));
+    let typed = fx.iter().find_map(|c| match c {
+        Command::TerminalInput { bytes, .. } => Some(String::from_utf8_lossy(bytes).into_owned()),
+        _ => None,
+    });
+    assert_eq!(
+        typed.as_deref(),
+        Some("go install golang.org/x/tools/gopls@latest")
+    );
+    assert!(
+        fx.iter()
+            .any(|c| matches!(c, Command::SpawnTerminal { .. }))
+    );
+
+    // Copy steps for a plugin without a one-line installer.
+    state.apply(Command::Plugin(PluginAction::CopyInstall(
+        "lsp-java".into(),
+    )));
+    assert!(
+        state
+            .clipboard_out
+            .as_deref()
+            .unwrap_or("")
+            .contains("jdtls")
+    );
+
+    // A disabled language server is not started when a project opens.
+    let root = tmp("plugins-proj");
+    std::fs::write(root.join("main.go"), "package main\nfunc main() {}\n").unwrap();
+    std::fs::write(root.join("go.mod"), "module x\n").unwrap();
+    state.apply(Command::Plugin(PluginAction::Toggle("lsp-go".into())));
+    assert!(!state.config.plugins.is_enabled("lsp-go"));
+    let fx = state.apply(Command::OpenProject(root.clone()));
+    assert!(
+        !fx.iter().any(|c| matches!(
+            c,
+            Command::StartLanguageServer {
+                language: daedalus_core::Language::Go,
+                ..
+            }
+        )),
+        "{fx:?}"
+    );
+    let fx = state.apply(Command::Plugin(PluginAction::Toggle("lsp-go".into())));
+    assert!(
+        fx.iter().any(|c| matches!(
+            c,
+            Command::StartLanguageServer {
+                language: daedalus_core::Language::Go,
+                ..
+            }
+        )),
+        "re-enabling starts it: {fx:?}"
+    );
 }

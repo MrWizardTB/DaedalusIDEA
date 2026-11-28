@@ -24,7 +24,9 @@ pub fn show(ui: &mut egui::Ui, state: &AppState, bus: &mut CommandBus) {
         Some(WindowId::RunConfigurations) => windows::run_configurations::show(&ctx, state, bus),
         Some(WindowId::ProjectStructure) => windows::project_structure::show(&ctx, state, bus),
         Some(WindowId::Diff) => windows::diff::show(&ctx, state, bus),
-        Some(d) => windows::stub::dialog(&ctx, d, bus),
+        Some(WindowId::Plugins) => windows::plugins::show(&ctx, state, bus),
+        // Every other window is docked or a screen, never a dialog.
+        Some(_) => {}
         None => {}
     }
     if state.search_open {

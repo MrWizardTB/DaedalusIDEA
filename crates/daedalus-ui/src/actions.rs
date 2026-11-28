@@ -342,7 +342,7 @@ pub fn menu_bar() -> Vec<(&'static str, Vec<MenuEntry>)> {
                 window("Terminal", Terminal, None),
                 window("Database", Database, None),
                 MenuEntry::Separator,
-                window("Plugin Marketplace…", Plugins, sc(Plugins)),
+                window("Plugins…", Plugins, sc(Plugins)),
             ],
         ),
         (

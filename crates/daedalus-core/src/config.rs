@@ -18,6 +18,7 @@ pub struct Config {
     pub labyrinth: LabyrinthConfig,
     pub vcs: VcsConfig,
     pub tools: ToolsConfig,
+    pub plugins: crate::plugins::PluginsConfig,
     pub recent_projects: Vec<RecentProject>,
 }
 

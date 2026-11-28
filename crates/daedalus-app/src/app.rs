@@ -508,6 +508,14 @@ impl DaedalusApp {
                     self.bus.push(Command::CreateFinished(Err(e)));
                 }
             }
+            Command::ScanPlugins => {
+                let started = self.spawn_job(ctx, "plugins", |send| {
+                    send(Command::PluginsScanned(daedalus_core::plugins::scan()))
+                });
+                if started.is_err() {
+                    self.bus.push(Command::PluginsScanned(Vec::new()));
+                }
+            }
             Command::ProbeSdks => {
                 let started = self.spawn_job(ctx, "sdks", |send| {
                     send(Command::SdksProbed(sysinfo::probe_sdks()))

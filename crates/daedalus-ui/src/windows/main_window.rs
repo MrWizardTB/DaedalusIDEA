@@ -100,7 +100,7 @@ pub fn show(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
                 WindowId::Project => project_panel(ui, state, bus),
                 WindowId::Bookmarks => windows::bookmarks::show(ui, state, bus),
                 WindowId::Structure => windows::structure::show(ui, state, bus),
-                other => windows::stub::tool_window(ui, other, bus),
+                _ => {}
             });
     }
 
@@ -119,7 +119,7 @@ pub fn show(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
             .show(ui, |ui| match w {
                 WindowId::Database => windows::database::show(ui, state, bus),
                 WindowId::Gradle => windows::gradle::show(ui, state, bus),
-                other => windows::stub::tool_window(ui, other, bus),
+                _ => {}
             });
     }
 
@@ -731,7 +731,7 @@ fn bottom_tool(ui: &mut Ui, state: &AppState, bus: &mut CommandBus, active: Wind
         WindowId::VersionControl => windows::version_control::body(ui, state, bus),
         WindowId::Profiler => windows::profiler::body(ui, state, bus),
         WindowId::Debugger => windows::debugger::body(ui, state, bus),
-        other => windows::stub::tool_body(ui, other),
+        _ => {}
     }
 }
 

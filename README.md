@@ -99,6 +99,24 @@ prompts for a password). Ctrl+D compares the current file with HEAD.
 F11 toggles a bookmark, Ctrl+Shift+0-9 sets a numbered one and Ctrl+0-9
 jumps to it. Saved in `<project>/.daedalus/bookmarks.toml`.
 
+## Tool windows
+
+| Window | Opens with | What it does |
+|---|---|---|
+| Structure | Alt+7 | Outline of the current file (tree-sitter); click to jump |
+| Database | Ctrl+Alt+D | SQLite files in the project: tables, columns, run SQL (bundled rusqlite) |
+| Gradle | Ctrl+Alt+G | `gradle tasks` of the project, dependencies and plugins; double-click runs a task |
+| Profiler | Alt+8, Run › Profile | Samples the running program from `/proc` (CPU, memory, threads); JVM programs also get `jcmd` thread dumps and heap usage |
+| Debugger | Alt+5, Shift+F9 | Debug Adapter Protocol: `gdb -i=dap` (gdb 14+) or `lldb-dap` for Rust/C/C++/Go, `debugpy` for Python. F9 resume, F8/F7/Shift+F8 step, Ctrl+F8 or a gutter click toggles a breakpoint |
+| Plugins | Ctrl+Alt+Shift+P, Tools › Plugins… | Every integration above with what was found on this machine (path and version). Missing ones show their install command: **Install** types it into a new Terminal tab (press Enter to run it), **Copy** copies it. Language servers and debug adapters can be disabled; the choice is saved in `config.toml` (`[plugins] disabled = [...]`). |
+
+## Icons
+
+`crates/daedalus-ui/assets/icons` holds the daedalusIDEA icon pack: `ui/`
+stroke icons (rasterized with resvg and tinted to the theme) and
+`languages/` file-type badges used in the project tree, editor tabs and the
+Plugins window.
+
 ## Placeholders
 
 Fake data is marked in code with `// placeholder: wired in milestone N`.

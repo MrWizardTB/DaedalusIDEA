@@ -143,7 +143,21 @@ fn cargo_binary(root: &Path, cfg: &RunConfig) -> Option<String> {
         .map(str::to_owned)
 }
 
-fn adapter(kind: AdapterKind) -> Result<(PathBuf, Vec<String>), String> {
+fn adapter_id(kind: AdapterKind) -> &'static str {
+    match kind {
+        AdapterKind::Gdb => "dap-gdb",
+        AdapterKind::LldbDap => "dap-lldb",
+        AdapterKind::Debugpy => "dap-debugpy",
+    }
+}
+
+fn adapter(kind: AdapterKind, config: &Config) -> Result<(PathBuf, Vec<String>), String> {
+    if !config.plugins.is_enabled(adapter_id(kind)) {
+        return Err(format!(
+            "The {} debug adapter is disabled (Tools › Plugins)",
+            kind.name()
+        ));
+    }
     crate::dap::find_adapter(kind).ok_or_else(|| match kind {
         AdapterKind::Gdb => {
             "Debugging native programs needs gdb 14 or newer (apt install gdb), or lldb-dap"
@@ -154,11 +168,11 @@ fn adapter(kind: AdapterKind) -> Result<(PathBuf, Vec<String>), String> {
     })
 }
 
-fn native_adapter() -> Result<(AdapterKind, PathBuf, Vec<String>), String> {
-    adapter(AdapterKind::Gdb)
+fn native_adapter(config: &Config) -> Result<(AdapterKind, PathBuf, Vec<String>), String> {
+    adapter(AdapterKind::Gdb, config)
         .map(|(p, a)| (AdapterKind::Gdb, p, a))
         .or_else(|e| {
-            adapter(AdapterKind::LldbDap)
+            adapter(AdapterKind::LldbDap, config)
                 .map(|(p, a)| (AdapterKind::LldbDap, p, a))
                 .map_err(|_| e)
         })
@@ -179,7 +193,7 @@ pub fn debug_plan(
             let mut build = RunConfig::new("cargo build", RunKind::Cargo);
             build.command = "build".into();
             let prep = build.launch(root, config)?;
-            let (kind, adapter, adapter_args) = native_adapter()?;
+            let (kind, adapter, adapter_args) = native_adapter(config)?;
             Ok((
                 Some(prep),
                 DebugLaunch {
@@ -203,7 +217,7 @@ pub fn debug_plan(
                 cwd: root.to_path_buf(),
                 env: Vec::new(),
             };
-            let (kind, adapter, adapter_args) = native_adapter()?;
+            let (kind, adapter, adapter_args) = native_adapter(config)?;
             Ok((Some(prep), DebugLaunch { kind, adapter, adapter_args, program: out, args: program_args, cwd, env, name: cfg.name.clone() }))
         }
         RunKind::Uv | RunKind::Shell if cfg.command.trim_end().ends_with(".py") || cfg.kind == RunKind::Uv => {
@@ -213,7 +227,7 @@ pub fn debug_plan(
                 .find(|w| w.ends_with(".py"))
                 .cloned()
                 .ok_or("Name the Python script to debug in the configuration (…/main.py)")?;
-            let (adapter, adapter_args) = adapter(AdapterKind::Debugpy)?;
+            let (adapter, adapter_args) = adapter(AdapterKind::Debugpy, config)?;
             Ok((None, DebugLaunch { kind: AdapterKind::Debugpy, adapter, adapter_args, program: root.join(script), args: program_args, cwd, env, name: cfg.name.clone() }))
         }
         RunKind::Shell => {
@@ -223,7 +237,7 @@ pub fn debug_plan(
             if p.is_relative() {
                 p = cwd.join(p);
             }
-            let (kind, adapter, adapter_args) = native_adapter()?;
+            let (kind, adapter, adapter_args) = native_adapter(config)?;
             let mut args: Vec<String> = words[1..].to_vec();
             args.extend(program_args);
             Ok((None, DebugLaunch { kind, adapter, adapter_args, program: p, args, cwd, env, name: cfg.name.clone() }))
