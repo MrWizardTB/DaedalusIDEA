@@ -14,7 +14,7 @@ Builds use the `dist` profile (release + `codegen-units = 1` + stripped symbols)
 `--no-build` / `-NoBuild` repackages the last build.
 
 ## All three at once: GitHub Actions
-`.github/workflows/release.yml` builds, tests and packages on real Linux (Ubuntu 22.04), macOS 14 and Windows machines.
+`.github/workflows/release.yml` builds, tests and packages on real Linux (Ubuntu 22.04), macOS 15 and Windows machines.
 - **Run it by hand:** Actions › release › Run workflow → packages appear as artifacts.
 - **Publish:** `git tag v0.2.0 && git push --tags` → a GitHub release with all packages and `SHA256SUMS.txt`.
 - Needs a GitHub repository (none is set up yet).
