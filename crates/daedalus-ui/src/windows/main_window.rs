@@ -118,6 +118,7 @@ pub fn show(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
             .frame(Frame::new().fill(theme::BG_EDITOR))
             .show(ui, |ui| match w {
                 WindowId::Database => windows::database::show(ui, state, bus),
+                WindowId::Gradle => windows::gradle::show(ui, state, bus),
                 other => windows::stub::tool_window(ui, other, bus),
             });
     }
@@ -742,7 +743,7 @@ fn run_status(ui: &mut Ui, status: &RunStatus) {
     widgets::text(ui, text, theme::ui_font(12.0), color);
 }
 
-fn run_console(ui: &mut Ui, state: &AppState) {
+pub(crate) fn run_console(ui: &mut Ui, state: &AppState) {
     let font = theme::mono(theme::CONSOLE_FONT_SIZE);
     let lines = &state.run.console;
     Frame::new()

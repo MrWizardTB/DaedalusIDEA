@@ -235,3 +235,90 @@ fn database_shows_tables_and_runs_sql() {
     assert!(!h.exact("99"));
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[cfg(unix)]
+#[test]
+fn gradle_lists_tasks_and_runs_one() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tmp("gradle");
+    std::fs::create_dir_all(dir.join("gradle/wrapper")).unwrap();
+    std::fs::write(
+        dir.join("settings.gradle.kts"),
+        "rootProject.name = \"labyrinth-core\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("build.gradle.kts"),
+        "plugins {\n    kotlin(\"jvm\") version \"2.0.21\"\n    application\n}\nkotlin { jvmToolchain(21) }\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("gradle/wrapper/gradle-wrapper.properties"),
+        "distributionUrl=https\\://services.gradle.org/distributions/gradle-8.10-bin.zip\n",
+    )
+    .unwrap();
+    // A stand-in wrapper: prints a task list for `tasks`.
+    let gradlew = dir.join("gradlew");
+    std::fs::write(
+        &gradlew,
+        "#!/bin/sh\nif [ \"$1\" = tasks ]; then printf 'Build tasks\\n-----------\\nbuild - Assembles and tests this project.\\nclean - Deletes the build directory.\\n\\nVerification tasks\\n------------------\\ntest - Runs the test suite.\\n'; fi\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&gradlew, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let mut state = AppState::default();
+    state.apply(Command::OpenProject(dir.clone()));
+    let mut h = Harness::new(state);
+    for fx in h.state.apply(Command::ShowWindow(WindowId::Gradle)) {
+        if let Command::GradleLoadTasks(l) = fx {
+            let out = std::process::Command::new(&l.program)
+                .args(&l.args)
+                .current_dir(&l.cwd)
+                .output()
+                .unwrap();
+            h.state
+                .apply(Command::GradleTasksLoaded(Ok(String::from_utf8_lossy(
+                    &out.stdout,
+                )
+                .into_owned())));
+        }
+    }
+    h.settle();
+    for s in [
+        "Gradle",
+        "labyrinth-core",
+        "Build",
+        "Verification",
+        "Dependencies",
+        "Plugins",
+        "Not run yet",
+        "Gradle 8.10 · JDK 21",
+    ] {
+        assert!(h.has(s), "{s:?} missing: {:?}", h.texts);
+    }
+    h.click("Build");
+    assert!(h.has("build") && h.has("Assembles and tests this project."));
+
+    // Run `build`: it goes through the Run pipeline with the wrapper.
+    let fx = h
+        .state
+        .apply(Command::Gradle(daedalus_core::GradleAction::Run(
+            "build".into(),
+        )));
+    let Some(Command::StartRun(l)) = fx.iter().find(|c| matches!(c, Command::StartRun(_))) else {
+        panic!("{fx:?}");
+    };
+    assert!(l.program.ends_with("gradlew"), "{}", l.program);
+    assert!(l.args.iter().any(|a| a == "build"));
+    h.state.apply(Command::RunOutput(vec![(
+        daedalus_core::run::OutputStream::Stdout,
+        "BUILD SUCCESSFUL in 1s".into(),
+    )]));
+    h.settle();
+    assert!(
+        h.has("BUILD SUCCESSFUL in 1s") && h.has("Daemon: busy"),
+        "{:?}",
+        h.texts
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}

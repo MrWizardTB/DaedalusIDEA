@@ -148,6 +148,18 @@ impl WindowId {
     }
 }
 
+/// Gradle tool window actions.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum GradleAction {
+    /// Re-read the build files and ask Gradle for its tasks.
+    Refresh,
+    /// Expand or collapse a group.
+    Toggle(String),
+    Select(String),
+    /// Run a task (`build`, `:app:test`) through the Run pipeline.
+    Run(String),
+}
+
 /// Database tool window actions.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DbAction {
@@ -476,6 +488,10 @@ pub enum Command {
     Bookmark(BookmarkAction),
     StructureView(StructureViewAction),
     Db(DbAction),
+    Gradle(GradleAction),
+    /// Run `gradle tasks` in the background (effect for the app layer).
+    GradleLoadTasks(Launch),
+    GradleTasksLoaded(Result<String, String>),
     /// Read a database's schema (effect for the app layer).
     DbLoad(PathBuf),
     DbLoaded {

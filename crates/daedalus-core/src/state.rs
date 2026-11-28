@@ -558,6 +558,8 @@ pub struct AppState {
     /// The Diff window's content while it is open.
     pub diff: Option<crate::git_ui::DiffView>,
     pub structure_view: StructureView,
+    /// Gradle tool window.
+    pub gradle: crate::gradle::GradleState,
     /// Database tool window.
     pub db: crate::db_ui::DatabaseState,
     /// Bookmarks of the open project (`.daedalus/bookmarks.toml`).
@@ -701,6 +703,7 @@ impl AppState {
         self.diff = None;
         self.load_bookmarks();
         self.db = Default::default();
+        self.gradle = Default::default();
         self.refresh_vcs();
         if let Some(root) = self.project.root.clone() {
             self.effects.push(Command::StopLanguageServer);
@@ -748,6 +751,7 @@ impl AppState {
         self.diff = None;
         self.bookmarks.clear();
         self.db = Default::default();
+        self.gradle = Default::default();
         self.index = ProjectIndex::default();
         self.indexing = false;
         self.status.branch.clear();
@@ -1115,6 +1119,8 @@ impl AppState {
             Command::Insight(a) => self.insight_action(a),
             Command::Bookmark(a) => self.bookmark_action(a),
             Command::Db(a) => self.db_action(a),
+            Command::Gradle(a) => self.gradle_action(a),
+            Command::GradleTasksLoaded(r) => self.gradle_tasks_loaded(r),
             Command::DbLoaded { path, schema } => self.db_loaded(path, *schema),
             Command::DbRan { path, result } => self.db_ran(path, *result),
             Command::StructureView(a) => match a {
@@ -1366,6 +1372,7 @@ impl AppState {
             | Command::OpenExternally(_)
             | Command::VcsRefresh(_)
             | Command::DbLoad(_)
+            | Command::GradleLoadTasks(_)
             | Command::DbRun { .. }
             | Command::LspInsight { .. }
             | Command::VcsCommit { .. }
@@ -1480,14 +1487,26 @@ impl AppState {
         if cfg.save_before_launch && !self.save_all() {
             return;
         }
-        self.run.config_name = cfg.name.clone();
+        self.launch_adhoc(&cfg.name, launch, cfg.activate_tool_window);
+    }
+
+    /// Start a process through the Run pipeline (console, Stop, exit code).
+    pub(crate) fn launch_adhoc(&mut self, name: &str, launch: run::Launch, show_run: bool) {
+        if self.run.status == RunStatus::Running {
+            self.report(
+                "A process is already running; stop it first (Ctrl+F2)",
+                true,
+            );
+            return;
+        }
+        self.run.config_name = name.to_owned();
         self.run.console.clear();
         self.run.push_line(ConsoleLine::new(
             ConsoleKind::Dim,
             format!("$ {}", launch.command_line()),
         ));
         self.run.status = RunStatus::Running;
-        if cfg.activate_tool_window {
+        if show_run {
             self.layout.bottom = Some(WindowId::Run);
         }
         self.effects.push(Command::StartRun(launch));
@@ -1900,6 +1919,10 @@ impl AppState {
             }
             WindowId::VersionControl => self.refresh_vcs(),
             WindowId::Database => self.refresh_databases(),
+            WindowId::Gradle => {
+                let first = self.gradle.groups.is_none();
+                self.refresh_gradle(first);
+            }
             _ => {}
         }
         match w.placement() {

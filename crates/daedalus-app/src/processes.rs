@@ -298,6 +298,60 @@ impl Processes {
     }
 }
 
+/// Run `launch` to completion and return its combined output; Err when it
+/// cannot start, fails, or outlives `timeout` (then it is killed).
+pub fn capture(launch: &Launch, timeout: Duration) -> Result<String, String> {
+    let mut child = Process::new(&launch.program)
+        .args(&launch.args)
+        .current_dir(&launch.cwd)
+        .envs(launch.env.iter().map(|(k, v)| (k, v)))
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("Cannot start {}: {e}", launch.program))?;
+    let mut out = child.stdout.take().ok_or("no stdout")?;
+    let mut err = child.stderr.take().ok_or("no stderr")?;
+    let reader = std::thread::spawn(move || {
+        let mut s = String::new();
+        let _ = out.read_to_string(&mut s);
+        s
+    });
+    let err_reader = std::thread::spawn(move || {
+        let mut s = String::new();
+        let _ = err.read_to_string(&mut s);
+        s
+    });
+    let deadline = Instant::now() + timeout;
+    let status = loop {
+        if let Ok(Some(st)) = child.try_wait() {
+            break Some(st);
+        }
+        if Instant::now() > deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            break None;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    let mut text = reader.join().unwrap_or_default();
+    text.push_str(&err_reader.join().unwrap_or_default());
+    match status {
+        Some(st) if st.success() => Ok(text),
+        Some(_) => Err(text
+            .lines()
+            .rev()
+            .find(|l| !l.trim().is_empty())
+            .unwrap_or("failed")
+            .to_owned()),
+        None => Err(format!(
+            "{} timed out after {} s",
+            launch.program,
+            timeout.as_secs()
+        )),
+    }
+}
+
 /// Process group of `pid` (field 5 of `/proc/<pid>/stat`), if readable.
 #[cfg(unix)]
 fn process_group_of(pid: &str) -> Option<u32> {
@@ -452,6 +506,23 @@ mod tests {
             cmds.last(),
             Some(Command::RunFinished { stopped: true, .. })
         ));
+    }
+
+    #[test]
+    fn capture_collects_output_and_times_out() {
+        let ok = capture(
+            &cfg("sh", &["-c", "echo build; echo warn >&2"]),
+            Duration::from_secs(10),
+        )
+        .unwrap();
+        assert!(ok.contains("build") && ok.contains("warn"));
+        let failed = capture(
+            &cfg("sh", &["-c", "echo nope; exit 3"]),
+            Duration::from_secs(10),
+        );
+        assert_eq!(failed, Err("nope".into()));
+        let slow = capture(&cfg("sleep", &["5"]), Duration::from_millis(200));
+        assert!(slow.unwrap_err().contains("timed out"));
     }
 
     #[test]

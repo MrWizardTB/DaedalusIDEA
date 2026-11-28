@@ -539,6 +539,17 @@ impl DaedalusApp {
                     self.bus.push(Command::VcsLoaded(Box::new(Err(e))));
                 }
             }
+            Command::GradleLoadTasks(launch) => {
+                let started = self.spawn_job(ctx, "gradle-tasks", move |send| {
+                    send(Command::GradleTasksLoaded(crate::processes::capture(
+                        &launch,
+                        Duration::from_secs(180),
+                    )));
+                });
+                if let Err(e) = started {
+                    self.bus.push(Command::GradleTasksLoaded(Err(e)));
+                }
+            }
             Command::DbLoad(path) => {
                 let p = path.clone();
                 let started = self.spawn_job(ctx, "db-schema", move |send| {

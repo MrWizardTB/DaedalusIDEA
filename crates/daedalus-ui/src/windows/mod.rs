@@ -6,6 +6,7 @@ pub mod confirm;
 pub mod database;
 pub mod diff;
 pub mod file_prompt;
+pub mod gradle;
 pub mod main_window;
 pub mod modal;
 pub mod new_project;

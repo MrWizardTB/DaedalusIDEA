@@ -10,6 +10,7 @@ pub mod db_ui;
 pub mod diff;
 pub mod file_ops;
 pub mod git_ui;
+pub mod gradle;
 pub mod index;
 pub mod insight_state;
 pub mod intellisense;
@@ -32,8 +33,8 @@ pub mod welcome;
 pub use buffer::{LineCol, LineEnding, TextBuffer};
 pub use command::{
     BookmarkAction, BrowsePurpose, Command, CommandBus, DbAction, DiffAction, EditorAction,
-    FileAction, InsightAction, Placement, RunConfigAction, StructureAction, StructurePage,
-    StructureViewAction, VcsAction, WindowId, WizardAction,
+    FileAction, GradleAction, InsightAction, Placement, RunConfigAction, StructureAction,
+    StructurePage, StructureViewAction, VcsAction, WindowId, WizardAction,
 };
 pub use language::Language;
 pub use project::{NodeId, NodeKind, ProjectTree};
