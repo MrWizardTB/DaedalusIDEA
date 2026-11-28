@@ -1,0 +1,164 @@
+# daedalusIDEA — Work Log
+
+Everything built so far: what each milestone added, how it was checked,
+the problems found along the way, and what is still left to do.
+
+- **Project:** a desktop IDE in Rust (eframe/egui 0.37), styled after the dark *daedalusIDEA* design artboards.
+- **State:** all 8 milestones are done. 20 commits, about 37,000 lines of Rust and 184 tests.
+- **Last commit:** `97eb921`. The release build has no warnings, `cargo clippy --all-targets -- -D warnings` is clean and every test passes.
+
+---
+
+## 1. How the code is organised
+
+| Crate | Role |
+|---|---|
+| `crates/daedalus-core` | No UI code. Holds the project model, the editor text buffer, the command bus and `AppState`, plus the code for LSP, git, the debugger, the profiler, the database and Gradle. |
+| `crates/daedalus-ui` | The egui windows (one file per window in `src/windows/`), the theme, the icons and the menu/shortcut table. |
+| `crates/daedalus-app` | The `daedalus` program itself. It connects everything to eframe, handles shortcuts and runs the slow work: processes, terminals, language servers, git jobs, the debugger and the profiler sampler. |
+
+**How a frame works:**
+- Windows only draw. They never change `AppState` directly.
+- Every user action (a menu item, a shortcut, a button, Search Everywhere) becomes a `Command` on the `CommandBus`.
+- `AppState::apply(cmd)` updates the state. It returns the slow jobs ("effects") for the app to run.
+- The app runs those jobs on background threads. Their results come back as more `Command`s.
+
+---
+
+## 2. Milestones
+
+### Milestone 1: skeleton, theme, main window (`67daab0`)
+- The three-crate workspace, the dark theme (colours and fonts taken from the artboards) and the bundled Inter and JetBrains Mono fonts.
+- The main window: menu bar, toolbar, left/bottom/right tool-window strips, editor area and status bar.
+
+### Milestone 2: files, editing, highlighting (`2e9f596`)
+- A real project tree read from disk. Files open, edit and save.
+- The text buffer uses `ropey`, with undo and redo.
+- Syntax highlighting with tree-sitter.
+
+### Milestone 3: Search Everywhere and Settings (`5c8db27`)
+- Search Everywhere (Ctrl+Shift+A) finds files, symbols and actions.
+- The Settings dialog. Settings are saved in `config.toml` in the user's config folder.
+
+### Milestone 4: Terminal and Run (`633eb1b`)
+- A real terminal running in a PTY (`portable-pty`), with several tabs and colour support.
+- The Run panel shows program output as it arrives, plus the exit code and run time. Stop and Rerun work.
+
+### Milestone 5: Problems and language servers (`0175855`)
+- An LSP client (`lsp-types` + `serde_json`). The first server was rust-analyzer.
+- The Problems window lists errors and warnings for the current file or the whole project.
+
+### Milestone 6: Welcome, New Project, Run Configurations, Project Structure (`bad4b58`)
+- The Welcome screen with recent projects.
+- The New Project wizard creates real Cargo, Gradle, Maven, Go, npm, uv and plain projects.
+- The Run/Debug Configurations dialog.
+- The Project Structure dialog: modules, libraries and the SDKs found on PATH.
+
+### More languages (`8aab777`)
+- Highlighting for 13 languages: Rust, Kotlin, Java, Python, TypeScript, JavaScript, Go, C, C++, Shell, JSON, TOML and Markdown.
+- One language server per language. The IDE looks for it on PATH and in toolchain folders, and shows an install hint if it is missing.
+- File outlines for Java, JavaScript, Go, C and C++.
+
+### Project tree actions (`0ea1232`, `5a2d551`)
+- New File / New Directory (and typed entries such as a Kotlin class), Rename, Delete, Cut / Copy / Paste, Copy Path and Open In.
+- The tree reloads by itself when files change on disk.
+
+### Milestone 7: version control (`81706f9`, `9c41b0d`, `c5f59b6`)
+- The Git tool window (Alt+9): the log of all branches, changed files and a commit form (Amend, Sign off, pre-commit hook).
+- The Diff window (Ctrl+D) compares the current file with HEAD.
+- Status, log and commit use libgit2. Pull, Push, Fetch and Clone use the `git` command, so your own credentials and SSH keys are used.
+- Clone from VCS, and `git init`.
+- Bookmarks: F11 toggles one, Ctrl+Shift+0-9 sets a numbered one and Ctrl+0-9 jumps to it. They are saved in `.daedalus/bookmarks.toml`.
+
+### IntelliSense (`761f9f8`)
+- Completion pops up while you type, or with Ctrl+Space.
+- Hover shows documentation. Ctrl+P shows parameter info. Ctrl+B or Ctrl+click goes to the declaration.
+- With a language server the answers come from the server. Without one, they come from keywords, the project's symbol index and words in the file.
+
+### Milestone 8: tool windows
+| Part | Window | What it does |
+|---|---|---|
+| 1 (`8ad1f08`) | Structure (Alt+7) | Lists the members of the current file. Click one to jump to it. |
+| 2 (`20d84ef`) | Database (Ctrl+Alt+D) | Opens SQLite files: tables, columns, a SQL editor and a result grid. |
+| 3 (`d9c97be`) | Gradle (Ctrl+Alt+G) | Shows the project's tasks, dependencies and plugins. Double-click a task to run it. |
+| 4 (`bb185ed`) | Profiler (Alt+8) | Samples CPU, memory and threads of the running program from `/proc`. For JVM programs it also takes thread dumps and heap figures with `jcmd`. |
+| 5 (`b53aa53`) | Debugger (Alt+5, Shift+F9) | Uses the Debug Adapter Protocol with gdb (`gdb -i=dap`), lldb-dap or debugpy. Supports breakpoints, stepping (F7/F8/Shift+F8), resume (F9), the call stack, variables and watches. |
+| 6 (`97eb921`) | Plugins (Ctrl+Alt+Shift+P) | Lists every integration and whether it is installed. Install, Copy and Enable/Disable are described below. |
+
+**Icon pack (`3222d99`):**
+- The pack is copied into `crates/daedalus-ui/assets/icons`.
+- The `ui/` icons appear in toolbars and tool windows, tinted to match the theme.
+- The `languages/` badges appear in the project tree, editor tabs and the Plugins window.
+
+**Plugins window details (`97eb921`):**
+- A background scan looks for each tool and shows its path and version.
+- **Install** types the install command into a new Terminal tab. It does not press Enter: you check the command and run it yourself.
+- **Copy** puts the install command on the clipboard.
+- Language servers and debuggers can be switched off. The choice is saved in `config.toml`, a disabled server is never started and debugging won't use a disabled debugger.
+- With this window done, every window in the IDE has a real implementation, so the placeholder module was deleted.
+
+---
+
+## 3. How the work was checked
+
+- **Each milestone:** build, run the tests and run `cargo clippy --all-targets -- -D warnings`, then commit.
+- **Headless UI tests:** the windows are drawn without a screen at 1440×900. The tests click, type and check the text on screen.
+- **Speed:** a test scrolls a 10,000-line file and requires each frame to take under 16 ms.
+- **Tested against real tools:**
+  - rust-analyzer: completion, hover and go to definition.
+  - gdb 15.1: a full debugging session.
+  - A real JVM: profiling with `jcmd`.
+  - `git clone` of a local repository.
+  - Real SQLite files.
+
+---
+
+## 4. Problems found and fixed
+
+- **Your computer logged out during builds.** At first this looked like the machine running out of memory. The real cause was a bug in this system's `kill` command (procps-ng 4.0.4): `kill -TERM -PGID` was treated as "kill everything", which ended the whole session.
+  - Fix: always use `kill -s TERM -- -PGID`, with checks around it.
+  - Builds now go through `scripts/cargo-safe`, which caps memory at 4.5 GB, and `.cargo/config.toml` limits cargo to 2 parallel jobs.
+- **gdb's debug mode** sends its "ready" message straight after the first request. Fix: the IDE sends breakpoints first, then "configuration done", and starts the program last.
+- **Layout fixes:** the commit panel was cut off at 900 px height, and the profiler's heap bar was drawn off screen.
+- **IntelliSense:** Escape didn't close an empty completion popup. It now does, and a "No suggestions" popup shows when there are none.
+- **Smaller fixes:**
+  - Renaming a folder collapsed the open folders in the tree.
+  - Bookmark labels were wrong outside a declaration.
+  - Gradle's `jvmToolchain` setting wasn't read when written on one line.
+  - Breakpoints weren't marked as confirmed in gdb.
+
+---
+
+## 5. Building and running
+
+```sh
+scripts/cargo-safe build --release        # takes about 4–5 minutes on this machine
+target/release/daedalus <project-dir>
+scripts/cargo-safe test --workspace
+scripts/cargo-safe clippy --all-targets -- -D warnings
+```
+
+Always build through `scripts/cargo-safe`, and never run two builds at once.
+
+---
+
+## 6. Dependencies
+
+- **Original list:** eframe/egui, ropey, tree-sitter, git2, rusqlite, serde, toml.
+- **Approved during the work:**
+  - serde_json and lsp-types, for language servers.
+  - portable-pty, for the terminal.
+  - 13 tree-sitter grammars: the "Common set" you chose, plus grammars for the languages from the start (Rust, Python, TypeScript, Kotlin).
+- **⚠ Needs your decision: `resvg`** was added to draw the SVG icons, and I can't find a record that you approved it. If you don't want it, the icons can be drawn by a small built-in SVG reader instead.
+
+---
+
+## 7. Still stubbed
+
+These are marked `// placeholder:` in the code. `grep -rn "placeholder:" crates` lists them.
+
+- Debugging Java/Kotlin (needs a JDWP debug adapter) and Node (needs js-debug).
+- The Stash and Remotes tabs in the Git window.
+- The Labyrinth settings are saved, but no tool reads them yet.
+- The memory readout on macOS and Windows.
+- The Maven label in the main window is kept only to match the design.
