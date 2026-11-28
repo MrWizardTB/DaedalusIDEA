@@ -194,3 +194,27 @@ fn context_menu_creates_a_file_and_delete_key_removes_it() {
     assert!(h.state.editors.iter().all(|t| t.title != "solver.rs"));
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn new_submenu_offers_the_project_languages() {
+    let dir = project("kinds");
+    let mut state = AppState::default();
+    state.apply(Command::OpenProject(dir.clone()));
+    let root = state.project.root.clone().unwrap();
+    let mut h = Harness::new(state);
+    h.click_with("src", PointerButton::Secondary);
+    assert!(
+        h.has("Cut") && h.has("Paste") && h.has("Open In"),
+        "{:?}",
+        h.texts
+    );
+    h.hover("New");
+    assert!(h.has("Rust File") && h.has("Markdown File"));
+    assert!(!h.has("Java Class"), "only languages the project uses");
+    h.click("Rust File");
+    assert!(h.has(".rs is added"));
+    h.frame(vec![Event::Text("grid".into())]);
+    h.key(Key::Enter);
+    assert!(root.join("src/grid.rs").is_file());
+    let _ = std::fs::remove_dir_all(dir);
+}

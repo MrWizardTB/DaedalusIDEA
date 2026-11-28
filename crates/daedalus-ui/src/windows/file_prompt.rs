@@ -20,7 +20,13 @@ pub fn show(ctx: &egui::Context, state: &AppState, bus: &mut CommandBus) {
             _ => &p.target,
         };
         let where_ = daedalus_core::project::tilde(where_);
+        let typed;
         let label = match p.kind {
+            FilePromptKind::NewFile if p.new_kind.is_some() => {
+                let ext = p.new_kind.map(|k| k.extension()).unwrap_or_default();
+                typed = format!("Name (.{ext} is added; use / for sub-folders)");
+                typed.as_str()
+            }
             FilePromptKind::NewFile => "Name (use / for sub-folders, e.g. util/maze.rs)",
             FilePromptKind::NewDirectory => "Name (e.g. src/maze or dev/maze/solver)",
             FilePromptKind::Rename => "New name",

@@ -131,6 +131,226 @@ pub fn jvm_package(path: &Path) -> Option<String> {
     Some(pkg.join("."))
 }
 
+/// Typed entries of the tree's New submenu. The prompt asks for a bare
+/// name and adds the extension.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum NewKind {
+    RustFile,
+    KotlinClass,
+    KotlinFile,
+    JavaClass,
+    PythonFile,
+    TypeScriptFile,
+    JavaScriptFile,
+    GoFile,
+    CSource,
+    CppSource,
+    CppHeader,
+    ShellScript,
+    Markdown,
+    Json,
+    Toml,
+}
+
+impl NewKind {
+    pub const ALL: [NewKind; 15] = [
+        Self::RustFile,
+        Self::KotlinClass,
+        Self::KotlinFile,
+        Self::JavaClass,
+        Self::PythonFile,
+        Self::TypeScriptFile,
+        Self::JavaScriptFile,
+        Self::GoFile,
+        Self::CSource,
+        Self::CppSource,
+        Self::CppHeader,
+        Self::ShellScript,
+        Self::Markdown,
+        Self::Json,
+        Self::Toml,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::RustFile => "Rust File",
+            Self::KotlinClass => "Kotlin Class",
+            Self::KotlinFile => "Kotlin File",
+            Self::JavaClass => "Java Class",
+            Self::PythonFile => "Python File",
+            Self::TypeScriptFile => "TypeScript File",
+            Self::JavaScriptFile => "JavaScript File",
+            Self::GoFile => "Go File",
+            Self::CSource => "C Source File",
+            Self::CppSource => "C++ Source File",
+            Self::CppHeader => "C/C++ Header",
+            Self::ShellScript => "Shell Script",
+            Self::Markdown => "Markdown File",
+            Self::Json => "JSON File",
+            Self::Toml => "TOML File",
+        }
+    }
+
+    pub fn extension(self) -> &'static str {
+        match self {
+            Self::RustFile => "rs",
+            Self::KotlinClass | Self::KotlinFile => "kt",
+            Self::JavaClass => "java",
+            Self::PythonFile => "py",
+            Self::TypeScriptFile => "ts",
+            Self::JavaScriptFile => "js",
+            Self::GoFile => "go",
+            Self::CSource => "c",
+            Self::CppSource => "cpp",
+            Self::CppHeader => "h",
+            Self::ShellScript => "sh",
+            Self::Markdown => "md",
+            Self::Json => "json",
+            Self::Toml => "toml",
+        }
+    }
+
+    pub fn language(self) -> crate::Language {
+        use crate::Language as L;
+        match self {
+            Self::RustFile => L::Rust,
+            Self::KotlinClass | Self::KotlinFile => L::Kotlin,
+            Self::JavaClass => L::Java,
+            Self::PythonFile => L::Python,
+            Self::TypeScriptFile => L::TypeScript,
+            Self::JavaScriptFile => L::JavaScript,
+            Self::GoFile => L::Go,
+            Self::CSource => L::C,
+            Self::CppSource | Self::CppHeader => L::Cpp,
+            Self::ShellScript => L::Shell,
+            Self::Markdown => L::Markdown,
+            Self::Json => L::Json,
+            Self::Toml => L::Toml,
+        }
+    }
+
+    /// `name` with this kind's extension, unless it already has one.
+    pub fn file_name(self, name: &str) -> String {
+        let name = name.trim();
+        let last = name.rsplit(['/', '\\']).next().unwrap_or(name);
+        if last.contains('.') {
+            name.to_owned()
+        } else {
+            format!("{name}.{}", self.extension())
+        }
+    }
+
+    /// Entries worth offering for a project using `langs`: its languages
+    /// first, then the always-useful ones (Markdown, JSON, TOML, shell).
+    pub fn for_project(langs: &[crate::Language]) -> Vec<NewKind> {
+        let mut out: Vec<NewKind> = Self::ALL
+            .into_iter()
+            .filter(|k| {
+                let l = k.language();
+                langs.iter().any(|p| p.server_family() == l.server_family())
+            })
+            .collect();
+        for k in [Self::Markdown, Self::Json, Self::Toml, Self::ShellScript] {
+            if !out.contains(&k) {
+                out.push(k);
+            }
+        }
+        out
+    }
+}
+
+/// Starter text for a file created from a typed New entry.
+pub fn template_for(path: &Path, kind: Option<NewKind>) -> String {
+    let stem = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    match kind {
+        Some(NewKind::KotlinClass) => {
+            let pkg = jvm_package(path)
+                .map(|p| format!("package {p}\n\n"))
+                .unwrap_or_default();
+            format!("{pkg}class {stem} {{\n}}\n")
+        }
+        Some(NewKind::CppHeader) => "#pragma once\n\n".into(),
+        _ => template(path),
+    }
+}
+
+/// `name` → `name_copy`, `name_copy2`, … until free in `dir`.
+fn free_name(dir: &Path, name: &str) -> PathBuf {
+    let first = dir.join(name);
+    if !first.exists() {
+        return first;
+    }
+    let (stem, ext) = match name.rfind('.') {
+        Some(i) if i > 0 => (&name[..i], &name[i..]),
+        _ => (name, ""),
+    };
+    (1..)
+        .map(|n| {
+            let suffix = if n == 1 {
+                "_copy".to_owned()
+            } else {
+                format!("_copy{n}")
+            };
+            dir.join(format!("{stem}{suffix}{ext}"))
+        })
+        .find(|p| !p.exists())
+        .expect("some free name")
+}
+
+fn copy_recursive(from: &Path, to: &Path) -> io::Result<()> {
+    if std::fs::symlink_metadata(from)?.is_dir() {
+        std::fs::create_dir(to)?;
+        for entry in std::fs::read_dir(from)? {
+            let entry = entry?;
+            copy_recursive(&entry.path(), &to.join(entry.file_name()))?;
+        }
+        Ok(())
+    } else {
+        std::fs::copy(from, to).map(|_| ())
+    }
+}
+
+/// Copy a file or folder into `dir`; a taken name becomes `x_copy`.
+pub fn copy_into(src: &Path, dir: &Path) -> io::Result<PathBuf> {
+    if dir.starts_with(src) {
+        return Err(io::Error::other("Cannot copy a folder into itself"));
+    }
+    let name = src
+        .file_name()
+        .ok_or_else(|| io::Error::other("no file name"))?
+        .to_string_lossy()
+        .into_owned();
+    let to = free_name(dir, &name);
+    copy_recursive(src, &to)?;
+    Ok(to)
+}
+
+/// Move a file or folder into `dir`; fails if the name is taken there.
+pub fn move_into(src: &Path, dir: &Path) -> io::Result<PathBuf> {
+    if dir.starts_with(src) {
+        return Err(io::Error::other("Cannot move a folder into itself"));
+    }
+    let name = src
+        .file_name()
+        .ok_or_else(|| io::Error::other("no file name"))?;
+    let to = dir.join(name);
+    if to == src {
+        return Ok(to);
+    }
+    if to.exists() {
+        return Err(exists_error(&to));
+    }
+    if std::fs::rename(src, &to).is_err() {
+        // Across file systems: copy, then remove the original.
+        copy_recursive(src, &to)?;
+        delete(src)?;
+    }
+    Ok(to)
+}
+
 /// Starter text for a new file, by extension: a class for Java, a package
 /// line for Kotlin and Go, a shebang for shell scripts.
 pub fn template(path: &Path) -> String {
@@ -214,6 +434,40 @@ mod tests {
         assert!(!renamed.exists());
         delete(&sub).unwrap();
         assert!(!sub.exists() && d.join("pkg").is_dir());
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn typed_new_entries_copy_and_move() {
+        assert_eq!(NewKind::RustFile.file_name("maze"), "maze.rs");
+        assert_eq!(NewKind::RustFile.file_name("solver/grid"), "solver/grid.rs");
+        assert_eq!(NewKind::Markdown.file_name("NOTES.txt"), "NOTES.txt");
+        assert_eq!(
+            template_for(
+                Path::new("/p/src/main/kotlin/dev/Cell.kt"),
+                Some(NewKind::KotlinClass)
+            ),
+            "package dev\n\nclass Cell {\n}\n"
+        );
+        let kinds = NewKind::for_project(&[crate::Language::Rust]);
+        assert_eq!(kinds[0], NewKind::RustFile);
+        assert!(!kinds.contains(&NewKind::JavaClass));
+        assert!(kinds.contains(&NewKind::Markdown));
+        assert!(NewKind::for_project(&[crate::Language::Cpp]).contains(&NewKind::CSource));
+
+        let d = tmp("copy");
+        let f = create_file(&d, "a/x.rs", "1").unwrap();
+        let b = create_dir(&d, "b").unwrap();
+        assert_eq!(copy_into(&f, &b).unwrap(), b.join("x.rs"));
+        assert_eq!(copy_into(&f, &b).unwrap(), b.join("x_copy.rs"));
+        assert_eq!(copy_into(&f, &b).unwrap(), b.join("x_copy2.rs"));
+        let a_copy = copy_into(&d.join("a"), &b).unwrap();
+        assert!(a_copy.join("x.rs").is_file(), "folders copy recursively");
+        assert!(copy_into(&d.join("a"), &d.join("a")).is_err());
+        assert!(move_into(&f, &b).is_err(), "x.rs taken in b");
+        let moved = move_into(&f, &d).unwrap();
+        assert!(moved.is_file() && !f.exists());
+        assert!(move_into(&b, &b.join("a")).is_err());
         let _ = std::fs::remove_dir_all(d);
     }
 

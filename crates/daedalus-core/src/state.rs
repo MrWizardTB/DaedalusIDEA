@@ -390,10 +390,20 @@ pub enum FilePromptKind {
     Rename,
 }
 
+/// Files put on the tree's clipboard by Cut / Copy.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileClipboard {
+    pub paths: Vec<PathBuf>,
+    /// Cut: Paste moves instead of copying.
+    pub cut: bool,
+}
+
 /// The New File / New Directory / Rename prompt.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FilePrompt {
     pub kind: FilePromptKind,
+    /// Typed New entry: the name gets this kind's extension and template.
+    pub new_kind: Option<file_ops::NewKind>,
     /// Folder the new item goes in, or the path being renamed.
     pub target: PathBuf,
     pub value: String,
@@ -402,6 +412,9 @@ pub struct FilePrompt {
 
 impl FilePrompt {
     pub fn title(&self) -> &'static str {
+        if let Some(k) = self.new_kind {
+            return k.label();
+        }
         match self.kind {
             FilePromptKind::NewFile => "New File",
             FilePromptKind::NewDirectory => "New Directory",
@@ -425,9 +438,17 @@ impl FilePrompt {
             FilePromptKind::Rename => self.target.parent().unwrap_or(&self.target),
             _ => &self.target,
         };
-        let to = base.join(self.value.trim());
-        (to != self.target && to.exists())
-            .then(|| format!("'{}' already exists", self.value.trim()))
+        let name = self.file_name();
+        let to = base.join(&name);
+        (to != self.target && to.exists()).then(|| format!("'{name}' already exists"))
+    }
+
+    /// The name that will be created: the typed text plus any extension.
+    pub fn file_name(&self) -> String {
+        match self.new_kind {
+            Some(k) => k.file_name(&self.value),
+            None => self.value.trim().to_owned(),
+        }
     }
 }
 
@@ -519,6 +540,8 @@ pub struct AppState {
     pub file_prompt: Option<FilePrompt>,
     /// Path waiting for the "Delete …?" confirmation.
     pub pending_delete: Option<PathBuf>,
+    /// Files cut or copied in the Project tree, waiting for Paste.
+    pub file_clipboard: Option<FileClipboard>,
     /// Folder browser (File › Open, wizard Browse…) is showing.
     pub open_dialog: Option<BrowsePurpose>,
     /// Tab waiting for a save / discard answer before closing.
@@ -1057,7 +1080,7 @@ impl AppState {
             Command::ShowWindow(w) => {
                 self.show_window(w);
                 if w == WindowId::Terminal && self.terminals.sessions.is_empty() {
-                    self.new_terminal(None);
+                    self.new_terminal(None, None);
                 }
             }
             Command::ToggleWindow(w) => {
@@ -1126,7 +1149,7 @@ impl AppState {
                 self.run.push_line(ConsoleLine::new(kind, text));
                 self.run.status = RunStatus::Finished { secs, success };
             }
-            Command::NewTerminal(shell) => self.new_terminal(shell.as_deref()),
+            Command::NewTerminal(shell) => self.new_terminal(shell.as_deref(), None),
             Command::SelectTerminal(i) => {
                 if i < self.terminals.sessions.len() {
                     self.terminals.active = i;
@@ -1689,16 +1712,20 @@ impl AppState {
             .unwrap_or_else(|| PathBuf::from("."))
     }
 
-    fn new_terminal(&mut self, shell: Option<&str>) {
+    fn new_terminal(&mut self, shell: Option<&str>, cwd: Option<PathBuf>) {
         let shell = resolve_shell(shell, &self.config.tools.shell);
         let short = Path::new(&shell)
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_else(|| shell.clone());
-        let place = if self.project.name.is_empty() {
-            "~".to_owned()
-        } else {
-            self.project.name.clone()
+        let place = match (&cwd, self.project.root.as_deref()) {
+            (Some(dir), Some(root)) if dir != root => dir
+                .strip_prefix(root)
+                .map(|r| format!("{}/{}", self.project.name, r.display()))
+                .unwrap_or_else(|_| crate::project::tilde(dir)),
+            (Some(dir), None) => crate::project::tilde(dir),
+            _ if self.project.name.is_empty() => "~".to_owned(),
+            _ => self.project.name.clone(),
         };
         let id = self.terminals.next_id;
         self.terminals.next_id += 1;
@@ -1711,10 +1738,8 @@ impl AppState {
         });
         self.terminals.active = self.terminals.sessions.len() - 1;
         self.layout.bottom = Some(WindowId::Terminal);
-        let cwd = self
-            .project
-            .root
-            .clone()
+        let cwd = cwd
+            .or_else(|| self.project.root.clone())
             .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
             .unwrap_or_else(|| PathBuf::from("."));
         self.effects.push(Command::SpawnTerminal {
@@ -1904,12 +1929,16 @@ impl AppState {
         };
         let is_root = self.project.root.as_deref() == Some(path.as_path());
         match action {
-            FileAction::NewFile | FileAction::NewDirectory => {
+            FileAction::NewFile | FileAction::NewDirectory | FileAction::NewOfKind(_) => {
                 self.file_prompt = Some(FilePrompt {
-                    kind: if action == FileAction::NewFile {
-                        FilePromptKind::NewFile
-                    } else {
+                    kind: if action == FileAction::NewDirectory {
                         FilePromptKind::NewDirectory
+                    } else {
+                        FilePromptKind::NewFile
+                    },
+                    new_kind: match action {
+                        FileAction::NewOfKind(k) => Some(k),
+                        _ => None,
                     },
                     target: folder,
                     value: String::new(),
@@ -1922,6 +1951,7 @@ impl AppState {
             FileAction::Rename => {
                 self.file_prompt = Some(FilePrompt {
                     kind: FilePromptKind::Rename,
+                    new_kind: None,
                     value: path
                         .file_name()
                         .map(|n| n.to_string_lossy().into_owned())
@@ -1950,6 +1980,23 @@ impl AppState {
                 self.clipboard_out = Some(rel);
             }
             FileAction::RevealInFiles => return Some(Command::OpenExternally(folder)),
+            FileAction::OpenInTerminal => self.new_terminal(None, Some(folder)),
+            FileAction::Cut | FileAction::Copy if is_root => {
+                self.report("The project folder cannot be cut or copied", true)
+            }
+            FileAction::Cut | FileAction::Copy => {
+                let cut = action == FileAction::Cut;
+                let name = path.file_name().unwrap_or_default().to_string_lossy();
+                self.report(
+                    format!("{} {name}", if cut { "Cut" } else { "Copied" }),
+                    false,
+                );
+                self.file_clipboard = Some(FileClipboard {
+                    paths: vec![path],
+                    cut,
+                });
+            }
+            FileAction::Paste => self.paste_files(&folder),
             FileAction::Reload => {
                 self.reload_tree();
                 self.report("Reloaded from disk", false);
@@ -1968,7 +2015,8 @@ impl AppState {
         let name = prompt.value.trim().to_owned();
         let result = match prompt.kind {
             FilePromptKind::NewFile => {
-                let contents = file_ops::template(&prompt.target.join(&name));
+                let name = prompt.file_name();
+                let contents = file_ops::template_for(&prompt.target.join(&name), prompt.new_kind);
                 file_ops::create_file(&prompt.target, &name, &contents)
             }
             FilePromptKind::NewDirectory => file_ops::create_dir(&prompt.target, &name),
@@ -1989,6 +2037,11 @@ impl AppState {
             }
         };
         self.file_prompt = None;
+        let name = path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
         match prompt.kind {
             FilePromptKind::Rename => self.renamed(&prompt.target, &path),
             FilePromptKind::NewFile => {
@@ -2001,6 +2054,48 @@ impl AppState {
                 self.selected_node = self.tree.reveal(&path).or(self.selected_node);
                 self.report(format!("Created {name}"), false);
             }
+        }
+        self.reindex();
+    }
+
+    fn paste_files(&mut self, folder: &Path) {
+        let Some(clip) = self.file_clipboard.clone() else {
+            self.report("Nothing to paste: cut or copy a file first", true);
+            return;
+        };
+        let mut last = None;
+        for src in &clip.paths {
+            let result = if clip.cut {
+                file_ops::move_into(src, folder)
+            } else {
+                file_ops::copy_into(src, folder)
+            };
+            match result {
+                Ok(to) => {
+                    if clip.cut {
+                        self.renamed(src, &to);
+                    }
+                    last = Some(to);
+                }
+                Err(e) => {
+                    let name = src.file_name().unwrap_or_default().to_string_lossy();
+                    self.report(format!("Cannot paste {name}: {e}"), true);
+                    return;
+                }
+            }
+        }
+        // A cut is used up by its paste; a copy can be pasted again.
+        if clip.cut {
+            self.file_clipboard = None;
+        }
+        self.reload_tree();
+        if let Some(to) = last {
+            self.selected_node = self.tree.reveal(&to).or(self.selected_node);
+            let name = to.file_name().unwrap_or_default().to_string_lossy();
+            self.report(
+                format!("{} {name}", if clip.cut { "Moved" } else { "Pasted" }),
+                false,
+            );
         }
         self.reindex();
     }
@@ -2551,6 +2646,80 @@ mod tests {
         std::fs::write(root.join("src/extern.rs"), "").unwrap();
         s.apply(Command::TreeChangedOnDisk);
         assert!(s.tree.find_path(&root.join("src/extern.rs")).is_some());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn typed_new_cut_copy_paste_and_terminal_here() {
+        use crate::file_ops::NewKind;
+        let dir = m6_dir("clip");
+        std::fs::create_dir_all(dir.join("src/main/kotlin/dev/maze")).unwrap();
+        std::fs::create_dir_all(dir.join("docs")).unwrap();
+        std::fs::write(dir.join("settings.gradle.kts"), "").unwrap();
+        let mut s = AppState::default();
+        s.apply(Command::OpenProject(dir.clone()));
+        let root = s.project.root.clone().unwrap();
+        let pkg = root.join("src/main/kotlin/dev/maze");
+        s.tree.reveal(&pkg);
+        s.apply(Command::SelectNode(s.tree.find_path(&pkg).unwrap()));
+
+        // New › Kotlin Class: extension and package come for free.
+        s.apply(Command::Files(FileAction::NewOfKind(NewKind::KotlinClass)));
+        assert_eq!(s.file_prompt.as_ref().unwrap().title(), "Kotlin Class");
+        s.apply(Command::FilePromptInput("Cell".into()));
+        s.apply(Command::FilePromptConfirm);
+        let cell = pkg.join("Cell.kt");
+        assert_eq!(
+            std::fs::read_to_string(&cell).unwrap(),
+            "package dev.maze\n\nclass Cell {\n}\n"
+        );
+
+        // Copy + Paste twice into docs: the second gets a _copy name.
+        s.apply(Command::SelectNode(s.tree.find_path(&cell).unwrap()));
+        s.apply(Command::Files(FileAction::Copy));
+        let docs = s.tree.find_path(&root.join("docs")).unwrap();
+        s.apply(Command::SelectNode(docs));
+        s.apply(Command::Files(FileAction::Paste));
+        let docs = s.tree.find_path(&root.join("docs")).unwrap();
+        s.apply(Command::SelectNode(docs));
+        s.apply(Command::Files(FileAction::Paste));
+        assert!(root.join("docs/Cell.kt").is_file() && root.join("docs/Cell_copy.kt").is_file());
+        assert!(cell.is_file(), "copy keeps the original");
+
+        // Cut + Paste moves, the open tab follows, and the cut is used up.
+        assert_eq!(
+            s.active_tab().unwrap().path.as_deref(),
+            Some(cell.as_path())
+        );
+        s.apply(Command::SelectNode(s.tree.find_path(&cell).unwrap()));
+        s.apply(Command::Files(FileAction::Cut));
+        s.apply(Command::SelectNode(s.tree.roots[0]));
+        s.apply(Command::Files(FileAction::Paste));
+        let moved = root.join("Cell.kt");
+        assert!(moved.is_file() && !cell.exists());
+        assert_eq!(
+            s.active_tab().unwrap().path.as_deref(),
+            Some(moved.as_path())
+        );
+        assert!(s.file_clipboard.is_none());
+
+        // Open In › Terminal starts a shell in the selected folder.
+        s.apply(Command::SelectNode(
+            s.tree.find_path(&root.join("docs")).unwrap(),
+        ));
+        let fx = s.apply(Command::Files(FileAction::OpenInTerminal));
+        assert!(fx.iter().any(|c| matches!(
+            c,
+            Command::SpawnTerminal { cwd, .. } if *cwd == root.join("docs")
+        )));
+        assert!(
+            s.terminals
+                .sessions
+                .last()
+                .unwrap()
+                .title
+                .ends_with("/docs")
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 

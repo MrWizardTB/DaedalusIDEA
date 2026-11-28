@@ -397,6 +397,12 @@ fn tree_keys(
             bus.push(Command::Files(FileAction::Rename));
         } else if press(Modifiers::ALT, Key::Insert) || press(Modifiers::ALT, Key::N) {
             bus.push(Command::Files(FileAction::NewFile));
+        } else if press(Modifiers::COMMAND, Key::X) {
+            bus.push(Command::Files(FileAction::Cut));
+        } else if press(Modifiers::COMMAND, Key::C) {
+            bus.push(Command::Files(FileAction::Copy));
+        } else if press(Modifiers::COMMAND, Key::V) {
+            bus.push(Command::Files(FileAction::Paste));
         } else if press(Modifiers::NONE, Key::ArrowDown) {
             let next = pos.map_or(0, |p| (p + 1).min(rows.len().saturating_sub(1)));
             if let Some(r) = rows.get(next) {
@@ -429,38 +435,80 @@ fn tree_keys(
     });
 }
 
-/// Context menu of a tree row (or the blank area: `root`).
+/// Context menu of a tree row (or the blank area: `root`), laid out like
+/// IntelliJ's: New, clipboard, refactor, open-in, reload.
 fn tree_menu(ui: &mut Ui, state: &AppState, bus: &mut CommandBus, root: bool) {
-    ui.set_min_width(220.0);
+    use daedalus_core::file_ops::NewKind;
+    ui.set_min_width(240.0);
     let mut item = |ui: &mut Ui, label: &str, hint: &str, action: FileAction, enabled: bool| {
-        let b = egui::Button::new(label).shortcut_text(hint);
+        let b = egui::Button::new(label).shortcut_text(
+            RichText::new(hint)
+                .font(theme::ui_font(12.0))
+                .color(theme::TEXT_DIM),
+        );
         if ui.add_enabled(enabled, b).clicked() {
             bus.push(Command::Files(action));
             ui.close();
         }
     };
-    ui.menu_button("New", |ui| {
-        item(ui, "File", "Alt+Insert", FileAction::NewFile, true);
-        item(ui, "Directory", "", FileAction::NewDirectory, true);
-    });
-    ui.separator();
-    let has_path = state
+    let selected = state
         .selected_node
         .and_then(|id| state.tree.nodes.get(id))
-        .is_some_and(|n| n.path.is_some());
-    let editable = has_path && !root && state.selected_node != state.tree.roots.first().copied();
+        .filter(|n| n.path.is_some());
+    let is_root_node = root || state.selected_node == state.tree.roots.first().copied();
+    let editable = selected.is_some() && !is_root_node;
+
+    ui.menu_button("New", |ui| {
+        ui.set_min_width(200.0);
+        item(ui, "File", "Alt+Insert", FileAction::NewFile, true);
+        item(ui, "Directory", "", FileAction::NewDirectory, true);
+        ui.separator();
+        let mut langs: Vec<daedalus_core::Language> = state
+            .project
+            .root
+            .as_deref()
+            .map(daedalus_core::state::project_languages)
+            .unwrap_or_default();
+        langs.extend(state.servers.keys().copied());
+        langs.extend(state.editors.iter().map(|t| t.language));
+        for kind in NewKind::for_project(&langs) {
+            item(ui, kind.label(), "", FileAction::NewOfKind(kind), true);
+        }
+    });
+    ui.separator();
+    item(ui, "Cut", "Ctrl+X", FileAction::Cut, editable);
+    item(ui, "Copy", "Ctrl+C", FileAction::Copy, editable);
+    ui.menu_button("Copy Path/Reference…", |ui| {
+        ui.set_min_width(220.0);
+        item(ui, "Absolute Path", "", FileAction::CopyPath, true);
+        item(
+            ui,
+            "Path From Project Root",
+            "",
+            FileAction::CopyRelativePath,
+            true,
+        );
+    });
+    let paste_hint = match &state.file_clipboard {
+        Some(c) if c.cut => "Ctrl+V (move)",
+        _ => "Ctrl+V",
+    };
+    item(
+        ui,
+        "Paste",
+        paste_hint,
+        FileAction::Paste,
+        state.file_clipboard.is_some(),
+    );
+    ui.separator();
     item(ui, "Rename…", "Shift+F6", FileAction::Rename, editable);
     item(ui, "Delete…", "Delete", FileAction::Delete, editable);
     ui.separator();
-    item(ui, "Copy Path", "", FileAction::CopyPath, true);
-    item(
-        ui,
-        "Copy Path From Project Root",
-        "",
-        FileAction::CopyRelativePath,
-        true,
-    );
-    item(ui, "Open in Files", "", FileAction::RevealInFiles, true);
+    ui.menu_button("Open In", |ui| {
+        ui.set_min_width(180.0);
+        item(ui, "Files", "", FileAction::RevealInFiles, true);
+        item(ui, "Terminal", "", FileAction::OpenInTerminal, true);
+    });
     ui.separator();
     item(ui, "Reload from Disk", "", FileAction::Reload, true);
 }

@@ -152,7 +152,13 @@ impl WindowId {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum FileAction {
     NewFile,
+    /// New › Rust File, Kotlin Class, … (extension and template added).
+    NewOfKind(crate::file_ops::NewKind),
     NewDirectory,
+    Cut,
+    Copy,
+    Paste,
+    OpenInTerminal,
     Rename,
     Delete,
     CopyPath,
