@@ -603,6 +603,7 @@ mod tests {
                 name: "ThreadSolver".into(),
                 kind: crate::index::SymbolKind::Class,
                 line: 11,
+                end_line: 11,
                 container: None,
             }],
         });

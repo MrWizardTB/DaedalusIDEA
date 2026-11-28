@@ -98,6 +98,7 @@ pub fn show(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
             .frame(Frame::new().fill(theme::BG_EDITOR))
             .show(ui, |ui| match w {
                 WindowId::Project => project_panel(ui, state, bus),
+                WindowId::Bookmarks => windows::bookmarks::show(ui, state, bus),
                 other => windows::stub::tool_window(ui, other, bus),
             });
     }

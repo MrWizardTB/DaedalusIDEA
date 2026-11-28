@@ -546,6 +546,8 @@ pub struct AppState {
     pub vcs: crate::git_ui::VcsState,
     /// The Diff window's content while it is open.
     pub diff: Option<crate::git_ui::DiffView>,
+    /// Bookmarks of the open project (`.daedalus/bookmarks.toml`).
+    pub bookmarks: Vec<crate::bookmarks::Bookmark>,
     /// Code insight popups of the active editor.
     pub completion: Option<crate::intellisense::CompletionState>,
     pub hover: Option<crate::intellisense::HoverState>,
@@ -683,6 +685,7 @@ impl AppState {
         self.servers.clear();
         self.vcs = Default::default();
         self.diff = None;
+        self.load_bookmarks();
         self.refresh_vcs();
         if let Some(root) = self.project.root.clone() {
             self.effects.push(Command::StopLanguageServer);
@@ -728,6 +731,7 @@ impl AppState {
         self.servers.clear();
         self.vcs = Default::default();
         self.diff = None;
+        self.bookmarks.clear();
         self.index = ProjectIndex::default();
         self.indexing = false;
         self.status.branch.clear();
@@ -1093,6 +1097,7 @@ impl AppState {
             }
             Command::Vcs(a) => self.vcs_action(a),
             Command::Insight(a) => self.insight_action(a),
+            Command::Bookmark(a) => self.bookmark_action(a),
             Command::InsightResult { seq, result } => self.insight_result(seq, result),
             Command::Diff(a) => self.diff_action(a),
             Command::CompareWithHead => {
@@ -1335,7 +1340,15 @@ impl AppState {
 
     fn edit(&mut self, action: EditorAction) {
         let hook = action.clone();
+        let before = self
+            .active_tab()
+            .map(|t| (t.buffer.len_lines(), t.buffer.cursor_line_col().line));
         self.edit_buffer(action);
+        if let (Some((lines, line)), Some(t)) = (before, self.active_tab()) {
+            let delta = t.buffer.len_lines() as isize - lines as isize;
+            let at = line.min(t.buffer.cursor_line_col().line);
+            self.shift_bookmarks(at, delta);
+        }
         self.insight_after_edit(&hook);
     }
 

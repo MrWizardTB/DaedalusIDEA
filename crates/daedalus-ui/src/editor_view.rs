@@ -469,8 +469,38 @@ fn code_area(
     );
     let first = ((offset_y - PAD_TOP) / LH).floor().max(0.0) as usize;
     let visible = (area.height() / LH).ceil() as usize + 2;
+    let marks = tab
+        .path
+        .as_deref()
+        .map(|p| state.bookmark_lines(p))
+        .unwrap_or_default();
     for l in first..(first + visible).min(lines) {
         let y = gutter.top() + PAD_TOP + l as f32 * LH - offset_y + LH / 2.0;
+        // Bookmark at the gutter's left edge: digit badge or star.
+        if let Some((_, digit)) = marks.iter().find(|(ml, _)| *ml == l) {
+            let r = Rect::from_center_size(pos2(gutter.left() + 10.0, y), vec2(14.0, 14.0));
+            match digit {
+                Some(d) => {
+                    gp.rect_filled(r, 3.0, crate::windows::bookmarks::digit_color(*d));
+                    gp.text(
+                        r.center(),
+                        Align2::CENTER_CENTER,
+                        d.to_string(),
+                        theme::semibold(10.0),
+                        theme::BG_EDITOR,
+                    );
+                }
+                None => {
+                    gp.text(
+                        r.center(),
+                        Align2::CENTER_CENTER,
+                        "★",
+                        theme::ui_font(11.0),
+                        theme::ACCENT,
+                    );
+                }
+            }
+        }
         let worst = diags
             .iter()
             .filter(|d| d.line == l)

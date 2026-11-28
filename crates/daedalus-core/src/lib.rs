@@ -1,6 +1,7 @@
 //! Core of daedalusIDEA: project model, editor buffer, command bus and the
 //! application state every window renders from. No UI code lives here.
 
+pub mod bookmarks;
 pub mod buffer;
 pub mod command;
 pub mod config;
@@ -27,8 +28,9 @@ pub mod welcome;
 
 pub use buffer::{LineCol, LineEnding, TextBuffer};
 pub use command::{
-    BrowsePurpose, Command, CommandBus, DiffAction, EditorAction, FileAction, InsightAction,
-    Placement, RunConfigAction, StructureAction, StructurePage, VcsAction, WindowId, WizardAction,
+    BookmarkAction, BrowsePurpose, Command, CommandBus, DiffAction, EditorAction, FileAction,
+    InsightAction, Placement, RunConfigAction, StructureAction, StructurePage, VcsAction, WindowId,
+    WizardAction,
 };
 pub use language::Language;
 pub use project::{NodeId, NodeKind, ProjectTree};

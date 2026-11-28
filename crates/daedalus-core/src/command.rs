@@ -148,6 +148,19 @@ impl WindowId {
     }
 }
 
+/// Bookmarks: F11, Ctrl+Shift+digit, Ctrl+digit and the tool window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BookmarkAction {
+    /// F11: toggle an unnumbered bookmark on the caret line.
+    Toggle,
+    ToggleNumbered(u8),
+    Jump(u8),
+    /// Index into `AppState::bookmarks`.
+    Open(usize),
+    Remove(usize),
+    ClearAll,
+}
+
 /// Code insight in the editor: completion popup, hover, navigation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InsightAction {
@@ -430,6 +443,7 @@ pub enum Command {
     TreeChangedOnDisk,
     /// Show a folder in the system file manager (effect for the app layer).
     OpenExternally(PathBuf),
+    Bookmark(BookmarkAction),
     // Code insight
     Insight(InsightAction),
     /// Ask the language server for completion / hover / definition /

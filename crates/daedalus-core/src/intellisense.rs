@@ -702,6 +702,7 @@ mod tests {
                 name: "ThreadSolver".into(),
                 kind: SymbolKind::Class,
                 line: 0,
+                end_line: 0,
                 container: None,
             }],
         });

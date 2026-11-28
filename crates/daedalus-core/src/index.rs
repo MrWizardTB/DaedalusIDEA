@@ -33,6 +33,8 @@ pub struct Symbol {
     pub kind: SymbolKind,
     /// Zero-based line of the declaration.
     pub line: usize,
+    /// Zero-based last line of the declaration (its body included).
+    pub end_line: usize,
     /// Enclosing class / impl / module, if any.
     pub container: Option<String>,
 }
@@ -256,6 +258,7 @@ pub fn outline(lang: Language, syntax: &Syntax, rope: &Rope) -> Vec<Symbol> {
                 name,
                 kind,
                 line: node.start_position().row,
+                end_line: node.end_position().row,
                 container: container.clone(),
             });
         }

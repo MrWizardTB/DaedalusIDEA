@@ -1,7 +1,9 @@
 //! The action table: one list that drives the menu bar, the keymap and
 //! (from milestone 3) the "Actions" category of Search Everywhere.
 
-use daedalus_core::{Command, EditorAction, FileAction, InsightAction, VcsAction, WindowId};
+use daedalus_core::{
+    BookmarkAction, Command, EditorAction, FileAction, InsightAction, VcsAction, WindowId,
+};
 use egui::{Key, KeyboardShortcut, Modifiers};
 
 #[derive(Clone, Debug)]
@@ -202,7 +204,30 @@ pub fn menu_bar() -> Vec<(&'static str, Vec<MenuEntry>)> {
                 act("Next Tab", Command::NextTab, ks(ALT, Key::ArrowRight)),
                 act("Previous Tab", Command::PrevTab, ks(ALT, Key::ArrowLeft)),
                 MenuEntry::Separator,
-                window("Bookmarks", Bookmarks, None),
+                MenuEntry::Submenu(
+                    "Bookmarks",
+                    vec![
+                        act(
+                            "Toggle Bookmark",
+                            Command::Bookmark(BookmarkAction::Toggle),
+                            ks(Modifiers::NONE, Key::F11),
+                        ),
+                        MenuEntry::Action(Action {
+                            label: "Toggle Numbered Bookmark",
+                            command: Command::Bookmark(BookmarkAction::ToggleNumbered(1)),
+                            shortcut: None,
+                            shortcut_hint: Some("Ctrl+Shift+0…9"),
+                        }),
+                        MenuEntry::Action(Action {
+                            label: "Go to Numbered Bookmark",
+                            command: Command::Bookmark(BookmarkAction::Jump(1)),
+                            shortcut: None,
+                            shortcut_hint: Some("Ctrl+0…9"),
+                        }),
+                        MenuEntry::Separator,
+                        window("Show Bookmarks", Bookmarks, None),
+                    ],
+                ),
             ],
         ),
         (
@@ -322,6 +347,30 @@ pub fn keymap() -> Vec<(KeyboardShortcut, Command)> {
         {
             out.push((s, a.command));
         }
+    }
+    // Numbered bookmarks: Ctrl+Shift+digit sets, Ctrl+digit jumps.
+    const DIGITS: [Key; 10] = [
+        Key::Num0,
+        Key::Num1,
+        Key::Num2,
+        Key::Num3,
+        Key::Num4,
+        Key::Num5,
+        Key::Num6,
+        Key::Num7,
+        Key::Num8,
+        Key::Num9,
+    ];
+    for (d, key) in DIGITS.into_iter().enumerate() {
+        let d = d as u8;
+        out.push((
+            KeyboardShortcut::new(or(CTRL, SHIFT), key),
+            Command::Bookmark(BookmarkAction::ToggleNumbered(d)),
+        ));
+        out.push((
+            KeyboardShortcut::new(CTRL, key),
+            Command::Bookmark(BookmarkAction::Jump(d)),
+        ));
     }
     // Windows that only have a shortcut (no menu entry carrying it).
     for w in WindowId::ALL {

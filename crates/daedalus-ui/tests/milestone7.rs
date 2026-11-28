@@ -209,3 +209,57 @@ fn git_window_lists_log_and_changes_and_opens_a_diff() {
     assert_eq!(h.state.dialog, None);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn bookmarks_window_groups_numbered_and_unnumbered() {
+    let dir = std::env::temp_dir().join(format!("daedalus-ui-bm-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    std::fs::write(dir.join("Cargo.toml"), "[package]\nname = \"maze\"\n").unwrap();
+    let src = "struct ThreadSolver;\nimpl ThreadSolver {\n    fn solve(&self) {\n        let depth = 1;\n    }\n}\n// notes\n";
+    std::fs::write(dir.join("src/main.rs"), src).unwrap();
+    let mut state = AppState::default();
+    state.apply(Command::OpenProject(dir.clone()));
+    let root = state.project.root.clone().unwrap();
+    state.apply(Command::OpenFile(root.join("src/main.rs")));
+    let go = |s: &mut AppState, line: usize| {
+        let idx = s
+            .active_tab()
+            .unwrap()
+            .buffer
+            .char_idx(daedalus_core::LineCol { line, col: 0 });
+        s.apply(Command::Edit(daedalus_core::EditorAction::SetCursor {
+            char_idx: idx,
+            extend: false,
+        }));
+    };
+    go(&mut state, 3);
+    state.apply(Command::Bookmark(
+        daedalus_core::BookmarkAction::ToggleNumbered(1),
+    ));
+    go(&mut state, 6);
+    state.apply(Command::Bookmark(daedalus_core::BookmarkAction::Toggle));
+    state.apply(Command::ShowWindow(WindowId::Bookmarks));
+    let mut h = Harness::new(state);
+    for s in [
+        "Bookmarks",
+        "Numbered (Ctrl+Shift+0-9)",
+        "ThreadSolver.solve",
+        ":4",
+        "Unnumbered",
+        "main.rs · // notes",
+        ":7",
+        "2 bookmarks · 1 numbered",
+        "★",
+    ] {
+        assert!(h.has(s), "{s:?} missing: {:?}", h.texts);
+    }
+    // Clicking a bookmark moves the caret to its line.
+    go(&mut h.state, 0);
+    h.click("ThreadSolver.solve");
+    assert_eq!(
+        h.state.active_tab().unwrap().buffer.cursor_line_col().line,
+        3
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
