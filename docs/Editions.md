@@ -9,7 +9,7 @@ Ten isolated setups of the same IDE binary, made by `scripts/editions`. Architec
 | python | — | git, uv, debugpy, profiler | `main.py` |
 | rust | native (cargo) | git, cargo, gdb/lldb, profiler | Cargo project |
 | go | — | git, go, gdb, profiler | Go module |
-| cpp | — | git, gdb/lldb, profiler | `src/main.cpp`, built with `c++ -std=c++20` |
+| cpp | — | git, gdb/lldb, profiler | C, C++, x86-64 assembly (`src/`) and C# (`csharp/`), one run config each; C# needs `dotnet` |
 | kotlin | Gradle | git, Gradle, JVM profiler | `Main.kt` (needs `kotlinc`) |
 | data | — | git, SQLite, uv, debugpy | Python + SQLite `main.py` |
 | ultimate | Gradle | all | `main.py` |

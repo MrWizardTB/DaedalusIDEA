@@ -1,5 +1,10 @@
 # daedalusIDEA
 
+![daedalusIDEA](docs/images/card.png)
+
+A free, native IDE written in Rust, inspired by IntelliJ IDEA. Packages for
+Linux, macOS and Windows: see [docs/Packaging.md](docs/Packaging.md).
+
 A desktop IDE in Rust (eframe/egui), designed to match the *daedalusIDEA*
 canvas artboards.
 
@@ -259,3 +264,8 @@ Fake data is marked in code with `// placeholder: wired in milestone N`.
 
 Inter and JetBrains Mono are bundled under `crates/daedalus-ui/assets/fonts`
 (SIL Open Font License 1.1; licence files alongside).
+
+## License
+
+Licensed under either of [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at
+your option. Bundled fonts keep their own SIL Open Font License.

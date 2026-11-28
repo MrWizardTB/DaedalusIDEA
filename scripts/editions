@@ -32,7 +32,7 @@ spec() {
     python)   echo "Gradle|4|vcs-git vcs-git-cli build-uv dap-debugpy prof-sampler|Python Edition" ;;
     rust)     echo "DaedalusNative|4|vcs-git vcs-git-cli build-cargo dap-gdb dap-lldb prof-sampler|Rust Edition" ;;
     go)       echo "Gradle|4|vcs-git vcs-git-cli build-go dap-gdb prof-sampler|Go Edition" ;;
-    cpp)      echo "Gradle|4|vcs-git vcs-git-cli dap-gdb dap-lldb prof-sampler|C/C++ Edition" ;;
+    cpp)      echo "Gradle|4|vcs-git vcs-git-cli dap-gdb dap-lldb prof-sampler|C-family Edition (C, C++, C#, assembly)" ;;
     kotlin)   echo "Gradle|4|vcs-git vcs-git-cli build-gradle prof-jvm prof-sampler|Kotlin Edition" ;;
     data)     echo "Gradle|4|vcs-git vcs-git-cli db-sqlite build-uv dap-debugpy|Data Edition (SQL + Python)" ;;
     ultimate) echo "Gradle|4|${ALL_PLUGINS[*]}|Ultimate Edition (everything on)" ;;
@@ -92,15 +92,20 @@ opened_at = $(date +%s)
 EOF
 }
 
-run_toml() { # DIR NAME COMMAND
-    mkdir -p "$1/.daedalus"
-    cat >"$1/.daedalus/run.toml" <<EOF
-selected = "$2"
+run_toml() { # DIR NAME COMMAND [NAME COMMAND]… — the first one is selected
+    local dir="$1"; shift
+    mkdir -p "$dir/.daedalus"
+    printf 'selected = "%s"\n' "$1" >"$dir/.daedalus/run.toml"
+    while [[ $# -ge 2 ]]; do run_entry "$1" "$2" >>"$dir/.daedalus/run.toml"; shift 2; done
+}
+
+run_entry() { # NAME COMMAND
+    cat <<EOF
 
 [[config]]
-name = "$2"
+name = "$1"
 kind = "Shell"
-command = '$3'
+command = '$2'
 program_args = ""
 working_dir = "\$PROJECT_DIR\$"
 env = ""
@@ -158,8 +163,32 @@ EOF
         printf 'package main\n\nimport "fmt"\n\nfunc main() {\n\tfmt.Println("Hello from the Go Edition")\n}\n' >"$p/main.go" ;;
     cpp)
         mkdir -p "$p/src"
-        printf '#include <iostream>\n\nint main() {\n    std::cout << "Hello from the C/C++ Edition\\n";\n}\n' >"$p/src/main.cpp"
-        run_toml "$p" cpp-starter 'sh -c "mkdir -p build && c++ -std=c++20 src/main.cpp -o build/main && ./build/main"' ;;
+        printf '#include <iostream>\n\nint main() {\n    std::cout << "Hello from C++\\n";\n}\n' >"$p/src/main.cpp"
+        printf '#include <stdio.h>\n\nint main(void) {\n    puts("Hello from C");\n    return 0;\n}\n' >"$p/src/main.c"
+        # x86-64 Linux, GNU syntax; linked by cc, so it can call puts from libc.
+        cat >"$p/src/hello.s" <<'ASM'
+        .section .rodata
+msg:    .string "Hello from assembly"
+        .text
+        .globl main
+main:
+        subq    $8, %rsp
+        leaq    msg(%rip), %rdi
+        call    puts@PLT
+        xorl    %eax, %eax
+        addq    $8, %rsp
+        ret
+        .section .note.GNU-stack,"",@progbits
+ASM
+        mkdir -p "$p/csharp"
+        printf 'Console.WriteLine("Hello from C#");\n' >"$p/csharp/Program.cs"
+        printf '<Project Sdk="Microsoft.NET.Sdk">\n  <PropertyGroup>\n    <OutputType>Exe</OutputType>\n    <TargetFramework>net8.0</TargetFramework>\n    <ImplicitUsings>enable</ImplicitUsings>\n  </PropertyGroup>\n</Project>\n' >"$p/csharp/csharp.csproj"
+        printf '/build/\n/csharp/bin/\n/csharp/obj/\n' >"$p/.gitignore"
+        run_toml "$p" \
+            "C++" 'sh -c "mkdir -p build && c++ -std=c++20 src/main.cpp -o build/cpp && ./build/cpp"' \
+            "C" 'sh -c "mkdir -p build && cc -std=c17 src/main.c -o build/c && ./build/c"' \
+            "Assembly" 'sh -c "mkdir -p build && cc src/hello.s -o build/asm && ./build/asm"' \
+            "C#" 'dotnet run --project csharp' ;;
     kotlin)
         mkdir -p "$p/src/main/kotlin"
         printf 'fun main() {\n    println("Hello from the Kotlin Edition")\n}\n' >"$p/src/main/kotlin/Main.kt"

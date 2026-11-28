@@ -609,6 +609,9 @@ fn runner_for(ext: &str) -> Option<Runner> {
         "hs" => Interp(&[("runghc", &[]), ("stack", &["runghc"])]),
         "ml" => Interp(&[("ocaml", &[])]),
         "fsx" => Interp(&[("dotnet", &["fsi"])]),
+        // .NET 10+: `dotnet run file.cs` runs a single file.
+        "cs" => Interp(&[("dotnet", &["run"])]),
+        "csx" => Interp(&[("dotnet-script", &[])]),
         "swift" => Interp(&[("swift", &[])]),
         "nim" => Interp(&[("nim", &["r", "--hints:off"])]),
         "cr" => Interp(&[("crystal", &["run"])]),
@@ -621,6 +624,12 @@ fn runner_for(ext: &str) -> Option<Runner> {
         "raku" | "p6" => Interp(&[("raku", &[])]),
         "rs" => Build("rustc", r#"rustc "$1" -o "$2" && "$2""#),
         "c" => Build("cc", r#"cc "$1" -o "$2" -lm && "$2""#),
+        // GNU assembler syntax via the C driver (needs a `main` symbol).
+        "s" => Build("cc", r#"cc "$1" -o "$2" && "$2""#),
+        "asm" | "nasm" => Build(
+            "nasm",
+            r#"nasm -f elf64 "$1" -o "$2.o" && cc -no-pie "$2.o" -o "$2" && "$2""#,
+        ),
         "cpp" | "cc" | "cxx" | "c++" => Build("c++", r#"c++ -std=c++20 "$1" -o "$2" && "$2""#),
         "f" | "f90" | "f95" | "f03" | "f08" => Build("gfortran", r#"gfortran "$1" -o "$2" && "$2""#),
         "kt" => Build(
@@ -754,7 +763,7 @@ mod tests {
         let e = file_launch_with(Path::new("x.unknownext"), "", all).unwrap_err();
         assert!(e.contains("No runner for .unknownext"), "{e}");
         // Every runner's program list is non-empty.
-        for ext in ["py", "js", "ts", "rb", "go", "java", "rs", "c", "cpp", "kt", "hs", "zig", "lua", "sh"] {
+        for ext in ["py", "js", "ts", "rb", "go", "java", "rs", "c", "cpp", "s", "asm", "cs", "kt", "hs", "zig", "lua", "sh"] {
             assert!(file_launch_with(Path::new(&format!("f.{ext}")), "", all).is_ok(), "{ext}");
         }
     }

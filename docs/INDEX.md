@@ -18,6 +18,7 @@ daedalus-app  ──►  daedalus-ui  ──►  daedalus-core
 ## Hub types (most connected — changes here ripple everywhere)
 | Symbol | Where | Role |
 |---|---|---|
+| (uncommitted) | Run Current File: assembly (`.s` via cc, `.asm` via nasm) and C# (`dotnet run`); `cpp` edition is now C-family (C, C++, C#, assembly; one run config each); LICENSE-MIT/APACHE added | run.rs, scripts/editions, repo root |
 | (uncommitted) | `scripts/editions`: 10 isolated editions (java, web, python, rust, go, cpp, kotlin, data, ultimate, lite) via env-var profiles, no code change. See [[Editions]] | scripts, docs |
 | `Command` | core/command.rs | every user action; UI → bus → `AppState::apply` |
 | `AppState` | core/state.rs | single source of truth; `apply` returns effects for app |
