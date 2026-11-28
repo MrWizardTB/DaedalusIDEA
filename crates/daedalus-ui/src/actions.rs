@@ -293,6 +293,7 @@ pub fn menu_bar() -> Vec<(&'static str, Vec<MenuEntry>)> {
                     ks(or(CTRL, SHIFT), Key::K),
                 ),
                 act("Fetch", Command::Vcs(VcsAction::Fetch), None),
+                act("Clone…", Command::Vcs(VcsAction::CloneOpen), None),
                 MenuEntry::Separator,
                 act("Refresh Status", Command::Vcs(VcsAction::Refresh), None),
             ],

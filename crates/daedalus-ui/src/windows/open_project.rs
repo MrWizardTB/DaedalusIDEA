@@ -53,7 +53,14 @@ pub fn show(ctx: &egui::Context, state: &AppState, purpose: BrowsePurpose, bus: 
             .wizard
             .as_ref()
             .filter(|_| purpose == BrowsePurpose::ProjectLocation)
-            .map(|w| w.parent.clone());
+            .map(|w| w.parent.clone())
+            .or_else(|| {
+                state
+                    .clone_dialog
+                    .as_ref()
+                    .filter(|_| purpose == BrowsePurpose::CloneParent)
+                    .map(|c| daedalus_core::project::expand_tilde(&c.parent))
+            });
         let start = wizard_parent
             .or_else(|| {
                 state
@@ -94,7 +101,9 @@ pub fn show(ctx: &egui::Context, state: &AppState, purpose: BrowsePurpose, bus: 
     let mut cancel = false;
     let (title, verb) = match purpose {
         BrowsePurpose::OpenProject => ("Open Project", "Open"),
-        BrowsePurpose::ProjectLocation => ("Choose Parent Folder", "Select"),
+        BrowsePurpose::ProjectLocation | BrowsePurpose::CloneParent => {
+            ("Choose Parent Folder", "Select")
+        }
     };
     let r = modal::show(
         ctx,
@@ -119,6 +128,9 @@ pub fn show(ctx: &egui::Context, state: &AppState, purpose: BrowsePurpose, bus: 
         bus.push(match purpose {
             BrowsePurpose::OpenProject => Command::OpenProject(path),
             BrowsePurpose::ProjectLocation => Command::Wizard(WizardAction::SetParent(path)),
+            BrowsePurpose::CloneParent => Command::Vcs(daedalus_core::VcsAction::CloneParent(
+                daedalus_core::project::tilde(&path),
+            )),
         });
     }
     if open || cancel || r.dismissed {

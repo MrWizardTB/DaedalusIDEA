@@ -544,6 +544,8 @@ pub struct AppState {
     pub file_clipboard: Option<FileClipboard>,
     /// Git tool window: repository snapshot and commit draft.
     pub vcs: crate::git_ui::VcsState,
+    /// Clone from VCS dialog while it is open.
+    pub clone_dialog: Option<crate::git_ui::CloneDialog>,
     /// The Diff window's content while it is open.
     pub diff: Option<crate::git_ui::DiffView>,
     /// Bookmarks of the open project (`.daedalus/bookmarks.toml`).
@@ -1757,7 +1759,7 @@ impl AppState {
     }
 
     /// Where the wizard puts new projects: next to the last project, else ~.
-    fn default_project_parent(&self) -> PathBuf {
+    pub(crate) fn default_project_parent(&self) -> PathBuf {
         self.config
             .recent_projects
             .iter()
@@ -1961,8 +1963,8 @@ impl AppState {
     }
 }
 
-/// Current branch from `.git/HEAD`, without libgit2.
-// placeholder: replaced by git2 in milestone 7
+/// Current branch from `.git/HEAD`: an instant answer for the status bar
+/// and Welcome list before the libgit2 snapshot arrives.
 pub(crate) fn read_git_branch(root: &Path) -> Option<String> {
     let head = std::fs::read_to_string(root.join(".git/HEAD")).ok()?;
     Some(match head.trim().strip_prefix("ref: refs/heads/") {

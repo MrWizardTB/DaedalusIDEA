@@ -1,6 +1,7 @@
 //! One file per window.
 
 pub mod bookmarks;
+pub mod clone;
 pub mod confirm;
 pub mod diff;
 pub mod file_prompt;

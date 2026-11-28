@@ -951,18 +951,7 @@ pub fn create(spec: &ProjectSpec, mut progress: impl FnMut(&str)) -> Result<Path
     }
     if spec.git_init {
         progress("Initialised Git repository");
-        // placeholder: shells out to `git init` until git2 lands in milestone 7
-        let out = std::process::Command::new("git")
-            .args(["init", "-q"])
-            .current_dir(&dir)
-            .output()
-            .map_err(|e| format!("git init failed: {e} (is Git installed?)"))?;
-        if !out.status.success() {
-            return Err(format!(
-                "git init failed: {}",
-                String::from_utf8_lossy(&out.stderr).trim()
-            ));
-        }
+        crate::vcs::init(&dir).map_err(|e| format!("git init failed: {e}"))?;
     }
     Ok(dir)
 }

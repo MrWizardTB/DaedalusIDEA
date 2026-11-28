@@ -192,7 +192,8 @@ impl DaedalusApp {
             || self.state.pending_quit
             || self.state.file_prompt.is_some()
             || self.state.pending_delete.is_some()
-            || self.state.vcs.pending_rollback.is_some();
+            || self.state.vcs.pending_rollback.is_some()
+            || self.state.clone_dialog.is_some();
         if modal {
             return;
         }

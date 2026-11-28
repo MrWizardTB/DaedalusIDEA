@@ -89,8 +89,11 @@ fn left_column(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
             ButtonKind::Secondary,
             Some(Command::OpenProjectDialog),
         ),
-        // placeholder: cloning arrives with git2 in milestone 7
-        ("Clone from VCS", ButtonKind::Secondary, None),
+        (
+            "Clone from VCS",
+            ButtonKind::Secondary,
+            Some(Command::Vcs(daedalus_core::VcsAction::CloneOpen)),
+        ),
         (
             "Import Gradle project",
             ButtonKind::Secondary,
@@ -103,8 +106,7 @@ fn left_column(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
             .add_enabled_ui(enabled, |ui| {
                 widgets::button_sized(ui, kind, label, Some(w), 36.0)
             })
-            .inner
-            .on_disabled_hover_text("Cloning arrives with Version Control (milestone 7)");
+            .inner;
         if resp.clicked()
             && let Some(cmd) = cmd
         {

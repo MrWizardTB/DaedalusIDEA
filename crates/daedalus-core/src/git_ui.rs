@@ -42,6 +42,43 @@ impl VcsState {
     }
 }
 
+/// The Clone from VCS dialog.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CloneDialog {
+    pub url: String,
+    /// Folder the clone goes into (`~` allowed).
+    pub parent: String,
+    /// Set while `git clone` runs: where it is cloning to.
+    pub running: Option<PathBuf>,
+    pub error: Option<String>,
+}
+
+impl CloneDialog {
+    /// Folder the repository will land in.
+    pub fn dest(&self) -> Option<PathBuf> {
+        let name = vcs::repo_name(&self.url);
+        (!name.is_empty() && !self.parent.trim().is_empty())
+            .then(|| crate::project::expand_tilde(&self.parent).join(name))
+    }
+
+    /// Why Clone is not possible yet.
+    pub fn problem(&self) -> Option<String> {
+        let url = self.url.trim();
+        if url.is_empty() {
+            return Some("Enter a repository URL".into());
+        }
+        let looks_ok = url.contains("://") || url.contains('@') || Path::new(url).is_dir();
+        if !looks_ok {
+            return Some("Use an https://, ssh:// or git@host:owner/repo URL".into());
+        }
+        let dest = self.dest()?;
+        if dest.exists() {
+            return Some(format!("{} already exists", crate::project::tilde(&dest)));
+        }
+        None
+    }
+}
+
 /// The side-by-side diff of one file: HEAD against the editor or disk.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DiffView {
@@ -144,6 +181,62 @@ impl AppState {
     }
 
     pub(crate) fn vcs_action(&mut self, action: VcsAction) {
+        // Cloning needs no open project.
+        match action {
+            VcsAction::CloneOpen => {
+                let parent = crate::project::tilde(&self.default_project_parent());
+                self.clone_dialog = Some(CloneDialog {
+                    parent,
+                    ..Default::default()
+                });
+                return;
+            }
+            VcsAction::CloneUrl(u) => {
+                if let Some(c) = &mut self.clone_dialog {
+                    c.url = u;
+                    c.error = None;
+                }
+                return;
+            }
+            VcsAction::CloneParent(p) => {
+                if let Some(c) = &mut self.clone_dialog {
+                    c.parent = p;
+                    c.error = None;
+                }
+                return;
+            }
+            VcsAction::CloneCancel => {
+                if self
+                    .clone_dialog
+                    .as_ref()
+                    .is_some_and(|c| c.running.is_none())
+                {
+                    self.clone_dialog = None;
+                }
+                return;
+            }
+            VcsAction::CloneStart => {
+                let Some(c) = &mut self.clone_dialog else {
+                    return;
+                };
+                if c.running.is_some() || c.problem().is_some() {
+                    return;
+                }
+                let Some(dest) = c.dest() else { return };
+                if let Some(parent) = dest.parent()
+                    && let Err(e) = std::fs::create_dir_all(parent)
+                {
+                    c.error = Some(format!("Cannot create {}: {e}", parent.display()));
+                    return;
+                }
+                c.running = Some(dest.clone());
+                let cmd = vcs::clone_cmd(&c.url, &dest);
+                self.vcs.busy = Some("Cloning…".into());
+                self.effects.push(Command::RunGit(cmd));
+                return;
+            }
+            _ => {}
+        }
         let Some(root) = self.vcs_root() else {
             return;
         };
@@ -232,6 +325,11 @@ impl AppState {
                     self.open_file(&path);
                 }
             }
+            VcsAction::CloneOpen
+            | VcsAction::CloneUrl(_)
+            | VcsAction::CloneParent(_)
+            | VcsAction::CloneStart
+            | VcsAction::CloneCancel => unreachable!("handled above"),
         }
     }
 
@@ -308,6 +406,27 @@ impl AppState {
 
     pub(crate) fn git_finished(&mut self, title: String, ok: bool, output: String) {
         self.vcs.busy = None;
+        if title == "Clone" {
+            let last = output
+                .lines()
+                .rev()
+                .find(|l| !l.trim().is_empty())
+                .unwrap_or("");
+            let Some(c) = &mut self.clone_dialog else {
+                return;
+            };
+            let dest = c.running.take();
+            match (ok, dest) {
+                (true, Some(dest)) => {
+                    self.clone_dialog = None;
+                    if let Some(e) = self.apply_inner(Command::OpenProject(dest)) {
+                        self.effects.push(e);
+                    }
+                }
+                _ => c.error = Some(format!("Clone failed: {last}")),
+            }
+            return;
+        }
         self.vcs.last_output = output.clone();
         let last = output
             .lines()
@@ -480,6 +599,21 @@ mod tests {
                 Command::VcsCommit { root, request, .. } => {
                     s.apply(Command::VcsCommitted(vcs::commit(&root, &request)))
                 }
+                Command::RunGit(cli) => {
+                    let out = std::process::Command::new("git")
+                        .args(&cli.args)
+                        .current_dir(&cli.cwd)
+                        .env("GIT_TERMINAL_PROMPT", "0")
+                        .output()
+                        .unwrap();
+                    let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
+                    text.push_str(&String::from_utf8_lossy(&out.stderr));
+                    s.apply(Command::GitFinished {
+                        title: cli.title.to_owned(),
+                        ok: out.status.success(),
+                        output: text,
+                    })
+                }
                 _ => Vec::new(),
             };
             pump(s, next);
@@ -585,5 +719,80 @@ mod tests {
         assert_eq!(snap.changes[0].path, "src/grid.rs");
         assert_eq!(snap.changes[0].kind, vcs::ChangeKind::Untracked);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn clone_from_a_local_repository_opens_it() {
+        let base = std::env::temp_dir().join(format!("daedalus-clone-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let src = base.join("upstream/maze");
+        std::fs::create_dir_all(&src).unwrap();
+        let repo = git2::Repository::init(&src).unwrap();
+        let mut cfg = repo.config().unwrap();
+        cfg.set_str("user.name", "Test User").unwrap();
+        cfg.set_str("user.email", "test@example.invalid").unwrap();
+        std::fs::write(src.join("Cargo.toml"), "[package]\nname = \"maze\"\n").unwrap();
+        vcs::commit(
+            &src,
+            &CommitRequest {
+                message: "Initial".into(),
+                paths: vec!["Cargo.toml".into()],
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        let mut s = AppState::default();
+        apply(&mut s, Command::Vcs(VcsAction::CloneOpen));
+        assert!(s.clone_dialog.is_some());
+        apply(
+            &mut s,
+            Command::Vcs(VcsAction::CloneUrl("not a url".into())),
+        );
+        assert!(s.clone_dialog.as_ref().unwrap().problem().is_some());
+        apply(
+            &mut s,
+            Command::Vcs(VcsAction::CloneUrl(src.display().to_string())),
+        );
+        apply(
+            &mut s,
+            Command::Vcs(VcsAction::CloneParent(
+                base.join("work").display().to_string(),
+            )),
+        );
+        let dest = s.clone_dialog.as_ref().unwrap().dest().unwrap();
+        assert_eq!(dest, base.join("work/maze"));
+        assert_eq!(s.clone_dialog.as_ref().unwrap().problem(), None);
+        apply(&mut s, Command::Vcs(VcsAction::CloneStart));
+        assert!(
+            s.clone_dialog.is_none(),
+            "closes when done: {:?}",
+            s.clone_dialog
+        );
+        assert!(dest.join("Cargo.toml").is_file());
+        assert_eq!(s.project.name, "maze");
+        assert_eq!(s.vcs.snapshot().unwrap().log[0].summary, "Initial");
+
+        // Cloning again into the same place is refused before running git.
+        apply(&mut s, Command::Vcs(VcsAction::CloneOpen));
+        apply(
+            &mut s,
+            Command::Vcs(VcsAction::CloneUrl(src.display().to_string())),
+        );
+        apply(
+            &mut s,
+            Command::Vcs(VcsAction::CloneParent(
+                base.join("work").display().to_string(),
+            )),
+        );
+        assert!(
+            s.clone_dialog
+                .as_ref()
+                .unwrap()
+                .problem()
+                .unwrap()
+                .contains("already exists")
+        );
+        let _ = std::fs::remove_dir_all(base);
     }
 }

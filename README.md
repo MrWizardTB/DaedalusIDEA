@@ -67,6 +67,38 @@ Stored per project in `<project>/.daedalus/run.toml` and edited in
 Run → Edit Configurations…. Projects without the file get configurations
 detected from Cargo, Gradle, Maven, npm, Go or uv.
 
+## Languages
+
+Highlighting (tree-sitter) for Rust, Kotlin, Java, Python, TypeScript,
+JavaScript, Go, C, C++, Shell, JSON, TOML and Markdown. Each language
+starts its language server when the project or an opened file needs it:
+rust-analyzer, kotlin-language-server, jdtls, basedpyright / pyright /
+pylsp / ruff, typescript-language-server, gopls, clangd,
+bash-language-server, vscode-json-language-server, taplo and marksman.
+A missing server is reported once in the status bar with an install hint.
+
+## Code insight
+
+* Completion pops up while typing (Settings › Editor › Code Completion)
+  and on Ctrl+Space; ↑/↓ choose, Enter/Tab insert, Esc closes.
+* Ctrl+P parameter info, mouse hover for documentation, Ctrl+B or
+  Ctrl+click to go to the declaration.
+* With a language server the answers come from it; without one, from
+  keywords, the project's symbol index and words in the file.
+
+## Version control
+
+The Git tool window (Alt+9, Ctrl+K) shows the log of all branches, the
+changed files and the commit form (Amend, Sign off, pre-commit hook).
+Status, log and commit use libgit2; Pull, Push, Fetch and Clone run the
+`git` command so your credential helper and SSH agent are used (it never
+prompts for a password). Ctrl+D compares the current file with HEAD.
+
+## Bookmarks
+
+F11 toggles a bookmark, Ctrl+Shift+0-9 sets a numbered one and Ctrl+0-9
+jumps to it. Saved in `<project>/.daedalus/bookmarks.toml`.
+
 ## Placeholders
 
 Fake data is marked in code with `// placeholder: wired in milestone N`.

@@ -206,6 +206,12 @@ pub enum VcsAction {
     ConfirmRollback(bool),
     ShowDiff(String),
     OpenChange(String),
+    /// Clone from VCS dialog (Welcome screen, Git menu).
+    CloneOpen,
+    CloneUrl(String),
+    CloneParent(String),
+    CloneStart,
+    CloneCancel,
 }
 
 /// Diff window actions.
@@ -243,6 +249,8 @@ pub enum BrowsePurpose {
     OpenProject,
     /// New Project wizard: the folder the project goes into.
     ProjectLocation,
+    /// Clone from VCS: the folder the clone goes into.
+    CloneParent,
 }
 
 /// New Project wizard edits.
