@@ -559,8 +559,14 @@ fn tree_row(ui: &mut Ui, state: &AppState, bus: &mut CommandBus, id: usize, dept
     } else {
         theme::TEXT
     };
+    icons::paint_file(
+        p,
+        icons::icon_rect(pos2(text_x + 8.0, cy), 16.0),
+        icons::for_node(&node.name, node.kind, node.expanded),
+        theme::ICON,
+    );
     let name_rect = p.text(
-        pos2(text_x, cy),
+        pos2(text_x + 22.0, cy),
         Align2::LEFT_CENTER,
         &node.name,
         theme::ui_font(13.0),

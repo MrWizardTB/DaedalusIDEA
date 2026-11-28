@@ -13,6 +13,7 @@ daedalus-core = { path = "crates/daedalus-core" }
 daedalus-ui = { path = "crates/daedalus-ui" }
 eframe = "0.37"
 egui = "0.37"
+resvg = { version = "0.45", default-features = false, features = ["text"] }
 ropey = "1.6"
 serde = { version = "1", features = ["derive"] }
 toml = "1"

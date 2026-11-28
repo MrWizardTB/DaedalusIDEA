@@ -81,7 +81,7 @@ fn tab_strip(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
         };
         let galley = p.layout_no_wrap(title, font, color);
         let close_w = 16.0;
-        let w = 14.0 + galley.size().x + 8.0 + close_w + 10.0;
+        let w = 12.0 + 14.0 + 6.0 + galley.size().x + 8.0 + close_w + 10.0;
         let rect = Rect::from_min_size(pos2(x, strip.top()), vec2(w, TAB_STRIP_H - 1.0));
         let id = ui.scope_id().with(("editor_tab", i));
         let resp = ui.interact(rect, id, Sense::click());
@@ -101,8 +101,14 @@ fn tab_strip(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
         } else if resp.hovered() {
             p.rect_filled(rect, 0.0, theme::HOVER);
         }
+        icons::paint_file(
+            &p,
+            icons::icon_rect(pos2(rect.left() + 19.0, rect.center().y), 14.0),
+            icons::for_file(&tab.title),
+            theme::ICON,
+        );
         p.galley(
-            pos2(rect.left() + 14.0, rect.center().y - galley.size().y / 2.0),
+            pos2(rect.left() + 32.0, rect.center().y - galley.size().y / 2.0),
             galley,
             color,
         );

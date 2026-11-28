@@ -10,6 +10,7 @@ license.workspace = true
 daedalus-core.workspace = true
 egui.workspace = true
 ropey.workspace = true
+resvg.workspace = true
 
 [lints]
 workspace = true
