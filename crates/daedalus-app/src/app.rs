@@ -48,6 +48,8 @@ pub struct DaedalusApp {
     /// re-read once it lands (saves can ask faster than reads finish).
     vcs_inflight: bool,
     vcs_again: Option<PathBuf>,
+    /// The profiler's sampling thread while recording.
+    sampler: Option<crate::profiler::Sampler>,
 }
 
 const TREE_WATCH_EVERY: Duration = Duration::from_millis(1500);
@@ -114,6 +116,7 @@ impl DaedalusApp {
             tree_watch: (Instant::now(), Vec::new()),
             vcs_inflight: false,
             vcs_again: None,
+            sampler: None,
         }
         .with_startup_path()
     }
@@ -539,6 +542,30 @@ impl DaedalusApp {
                     self.bus.push(Command::VcsLoaded(Box::new(Err(e))));
                 }
             }
+            Command::ProfilerAttach => {
+                self.sampler = None;
+                let Some(pid) = self.processes.run_pid() else {
+                    self.bus.push(Command::ProfilerTick(Box::new(
+                        daedalus_core::profiler::Tick {
+                            ended: Some("No running program".into()),
+                            ..Default::default()
+                        },
+                    )));
+                    return;
+                };
+                let tx = self.jobs_tx.clone();
+                let repaint = ctx.clone();
+                match crate::profiler::start(pid, move |tick| {
+                    let _ = tx.send(Command::ProfilerTick(Box::new(tick)));
+                    repaint.request_repaint();
+                }) {
+                    Ok(s) => self.sampler = Some(s),
+                    Err(e) => self
+                        .state
+                        .report(format!("Cannot start the profiler: {e}"), true),
+                }
+            }
+            Command::ProfilerDetach => self.sampler = None,
             Command::GradleLoadTasks(launch) => {
                 let started = self.spawn_job(ctx, "gradle-tasks", move |send| {
                     send(Command::GradleTasksLoaded(crate::processes::capture(

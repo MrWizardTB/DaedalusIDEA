@@ -148,6 +148,18 @@ impl WindowId {
     }
 }
 
+/// Profiler tool window actions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProfilerAction {
+    /// Attach to the running program.
+    Start,
+    Stop,
+    /// Run the selected configuration and profile it from the start.
+    RunAndProfile,
+    /// Save the report to `.daedalus/profiles/` and open it.
+    Snapshot,
+}
+
 /// Gradle tool window actions.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GradleAction {
@@ -489,6 +501,12 @@ pub enum Command {
     StructureView(StructureViewAction),
     Db(DbAction),
     Gradle(GradleAction),
+    Profiler(ProfilerAction),
+    /// Start sampling the running program (effect for the app layer).
+    ProfilerAttach,
+    /// Stop sampling (effect for the app layer).
+    ProfilerDetach,
+    ProfilerTick(Box<crate::profiler::Tick>),
     /// Run `gradle tasks` in the background (effect for the app layer).
     GradleLoadTasks(Launch),
     GradleTasksLoaded(Result<String, String>),

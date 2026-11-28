@@ -4,6 +4,7 @@ mod app;
 mod git_jobs;
 mod language_server;
 mod processes;
+mod profiler;
 mod shift_shift;
 mod sysinfo;
 

@@ -102,6 +102,13 @@ impl Processes {
         Ok(())
     }
 
+    /// Process id of the running program, if any.
+    pub fn run_pid(&self) -> Option<u32> {
+        let run = self.run.as_ref()?;
+        let child = run.child.lock().ok()?;
+        Some(child.id())
+    }
+
     pub fn stop_run(&mut self) {
         let Some(run) = &mut self.run else {
             return;

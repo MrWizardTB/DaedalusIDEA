@@ -322,3 +322,63 @@ fn gradle_lists_tasks_and_runs_one() {
     );
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn profiler_shows_cpu_methods_hot_spot_and_heap() {
+    use daedalus_core::profiler::{ProfileMode, ProfileState, Sample, Tick};
+    let mut state = AppState::default();
+    // Not running: Record is refused with a hint.
+    state.apply(Command::Profiler(daedalus_core::ProfilerAction::Start));
+    assert!(state.status.error && state.status.activity.contains("Start the program first"));
+    state.profile = ProfileState {
+        recording: true,
+        target: "MazeApp".into(),
+        ..Default::default()
+    };
+    let solve = |top: &str| {
+        vec![
+            top.to_owned(),
+            "ThreadSolver.solve".into(),
+            "MainKt.main".into(),
+        ]
+    };
+    for i in 0..20 {
+        state.apply(Command::ProfilerTick(Box::new(Tick {
+            mode: Some(ProfileMode::Jvm),
+            sample: Some(Sample {
+                t: i as f32 * 0.6,
+                cpu: 60.0 + i as f32,
+                rss_mb: 180.0,
+            }),
+            stacks: vec![solve(if i % 2 == 0 {
+                "ArrayDeque.removeFirst"
+            } else {
+                "ThreadSolver.neighbours"
+            })],
+            heap: Some((142.0, 420.0)),
+            ..Default::default()
+        })));
+    }
+    state.apply(Command::ShowWindow(WindowId::Profiler));
+    let h = Harness::new(state);
+    for s in [
+        "Profiler",
+        "MazeApp · CPU · methods",
+        "● Recording 11.4 s",
+        "■ Stop",
+        "Snapshot",
+        "CPU usage · last 12 s",
+        "Method",
+        "Self",
+        "Total",
+        "ArrayDeque.removeFirst",
+        "ThreadSolver.solve",
+        "50%",
+        "100%",
+        "Hot spot",
+        "142 MB of 420 MB",
+    ] {
+        assert!(h.has(s), "{s:?} missing: {:?}", h.texts);
+    }
+    assert!(h.has("spends most time in"));
+}

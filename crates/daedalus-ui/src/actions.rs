@@ -2,7 +2,8 @@
 //! (from milestone 3) the "Actions" category of Search Everywhere.
 
 use daedalus_core::{
-    BookmarkAction, Command, EditorAction, FileAction, InsightAction, VcsAction, WindowId,
+    BookmarkAction, Command, EditorAction, FileAction, InsightAction, ProfilerAction, VcsAction,
+    WindowId,
 };
 use egui::{Key, KeyboardShortcut, Modifiers};
 
@@ -257,6 +258,11 @@ pub fn menu_bar() -> Vec<(&'static str, Vec<MenuEntry>)> {
             "Build",
             vec![
                 act("Build and Run", Command::Run, ks(SHIFT, Key::F10)),
+                act(
+                    "Profile",
+                    Command::Profiler(ProfilerAction::RunAndProfile),
+                    None,
+                ),
                 window("Gradle", Gradle, None),
                 window("Project Structure…", ProjectStructure, None),
             ],

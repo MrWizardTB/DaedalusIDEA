@@ -558,6 +558,8 @@ pub struct AppState {
     /// The Diff window's content while it is open.
     pub diff: Option<crate::git_ui::DiffView>,
     pub structure_view: StructureView,
+    /// Profiler recording of the running program.
+    pub profile: crate::profiler::ProfileState,
     /// Gradle tool window.
     pub gradle: crate::gradle::GradleState,
     /// Database tool window.
@@ -1120,6 +1122,12 @@ impl AppState {
             Command::Bookmark(a) => self.bookmark_action(a),
             Command::Db(a) => self.db_action(a),
             Command::Gradle(a) => self.gradle_action(a),
+            Command::Profiler(a) => self.profiler_action(a),
+            Command::ProfilerTick(t) => {
+                if self.profile.recording {
+                    self.profile.add(*t);
+                }
+            }
             Command::GradleTasksLoaded(r) => self.gradle_tasks_loaded(r),
             Command::DbLoaded { path, schema } => self.db_loaded(path, *schema),
             Command::DbRan { path, result } => self.db_ran(path, *result),
@@ -1373,6 +1381,8 @@ impl AppState {
             | Command::VcsRefresh(_)
             | Command::DbLoad(_)
             | Command::GradleLoadTasks(_)
+            | Command::ProfilerAttach
+            | Command::ProfilerDetach
             | Command::DbRun { .. }
             | Command::LspInsight { .. }
             | Command::VcsCommit { .. }
@@ -1445,6 +1455,10 @@ impl AppState {
                 b.redo();
             }
         }
+    }
+
+    pub(crate) fn start_run_pub(&mut self) {
+        self.start_run();
     }
 
     fn start_run(&mut self) {

@@ -12,6 +12,7 @@ pub mod modal;
 pub mod new_project;
 pub mod open_project;
 pub mod problems;
+pub mod profiler;
 pub mod project_structure;
 pub mod run_configurations;
 pub mod search_everywhere;
