@@ -491,6 +491,37 @@ impl DaedalusApp {
                 }
             }
             Command::StopLanguageServer => self.stop_servers(),
+            Command::LspInsight {
+                language,
+                kind,
+                seq,
+                path,
+                line,
+                col,
+                line_text,
+            } => {
+                let sent = self.lsp.get_mut(&language).is_some_and(|server| {
+                    server.insight(&self.state, kind, seq, &path, line, col, &line_text)
+                });
+                if !sent {
+                    // No ready server: answer "nothing" so the editor stops waiting.
+                    let result = match kind {
+                        daedalus_core::lsp::InsightKind::Completion => {
+                            daedalus_core::lsp::InsightResult::Completion(Vec::new())
+                        }
+                        daedalus_core::lsp::InsightKind::Hover => {
+                            daedalus_core::lsp::InsightResult::Hover(String::new())
+                        }
+                        daedalus_core::lsp::InsightKind::Definition => {
+                            daedalus_core::lsp::InsightResult::Definition(Vec::new())
+                        }
+                        daedalus_core::lsp::InsightKind::Signature => {
+                            daedalus_core::lsp::InsightResult::Signature(None)
+                        }
+                    };
+                    self.bus.push(Command::InsightResult { seq, result });
+                }
+            }
             Command::VcsRefresh(root) => {
                 if self.vcs_inflight {
                     self.vcs_again = Some(root);

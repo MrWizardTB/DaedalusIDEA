@@ -152,6 +152,227 @@ pub fn char_col(line: &str, col: usize, unit: ColumnUnit) -> usize {
     line.chars().count()
 }
 
+/// Convert a char column within `line` to `unit`s (the inverse of
+/// [`char_col`]).
+pub fn unit_col(line: &str, col: usize, unit: ColumnUnit) -> usize {
+    line.chars()
+        .take(col)
+        .map(|c| match unit {
+            ColumnUnit::Utf8 => c.len_utf8(),
+            ColumnUnit::Utf16 => c.len_utf16(),
+        })
+        .sum()
+}
+
+// ---- code insight ----------------------------------------------------------------
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum InsightKind {
+    Completion,
+    Hover,
+    Definition,
+    Signature,
+}
+
+impl InsightKind {
+    fn method(self) -> &'static str {
+        match self {
+            Self::Completion => "textDocument/completion",
+            Self::Hover => "textDocument/hover",
+            Self::Definition => "textDocument/definition",
+            Self::Signature => "textDocument/signatureHelp",
+        }
+    }
+}
+
+/// A target of Go to Definition: zero-based line and column in `unit`s.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Location {
+    pub path: PathBuf,
+    pub line: usize,
+    pub col: usize,
+    pub unit: ColumnUnit,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Signature {
+    pub label: String,
+    /// Char ranges of the parameters inside `label`.
+    pub params: Vec<(usize, usize)>,
+    pub active: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum InsightResult {
+    Completion(Vec<crate::intellisense::CompletionItem>),
+    Hover(String),
+    Definition(Vec<Location>),
+    Signature(Option<Signature>),
+}
+
+impl InsightResult {
+    fn empty(kind: InsightKind) -> Self {
+        match kind {
+            InsightKind::Completion => Self::Completion(Vec::new()),
+            InsightKind::Hover => Self::Hover(String::new()),
+            InsightKind::Definition => Self::Definition(Vec::new()),
+            InsightKind::Signature => Self::Signature(None),
+        }
+    }
+}
+
+fn parse_completion(result: &Value, unit: ColumnUnit) -> Vec<crate::intellisense::CompletionItem> {
+    use crate::intellisense::{CompletionItem, ItemKind, strip_snippet};
+    let items = match result {
+        Value::Array(a) => a.as_slice(),
+        Value::Object(_) => result
+            .get("items")
+            .and_then(Value::as_array)
+            .map_or(&[][..], Vec::as_slice),
+        _ => &[],
+    };
+    items
+        .iter()
+        .take(2000)
+        .filter_map(|it| {
+            let label = it.get("label")?.as_str()?.trim().to_owned();
+            let snippet = it.get("insertTextFormat").and_then(Value::as_u64) == Some(2);
+            let edit = it.get("textEdit");
+            let new_text = edit
+                .and_then(|e| e.get("newText"))
+                .and_then(Value::as_str)
+                .or_else(|| it.get("insertText").and_then(Value::as_str))
+                .unwrap_or(&label);
+            let insert = if snippet {
+                strip_snippet(new_text)
+            } else {
+                new_text.to_owned()
+            };
+            // TextEdit has `range`; InsertReplaceEdit has `insert`/`replace`.
+            let edit_start = edit
+                .and_then(|e| e.get("range").or_else(|| e.get("replace")))
+                .and_then(|r| r.pointer("/start/character"))
+                .and_then(Value::as_u64)
+                .map(|c| (c as usize, unit));
+            let mut detail = it
+                .get("detail")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned();
+            if let Some(d) = it
+                .pointer("/labelDetails/description")
+                .and_then(Value::as_str)
+                && detail.is_empty()
+            {
+                detail = d.to_owned();
+            }
+            Some(CompletionItem {
+                kind: ItemKind::from_lsp(it.get("kind").and_then(Value::as_u64).unwrap_or(1)),
+                detail: detail.lines().next().unwrap_or("").to_owned(),
+                insert,
+                filter: it
+                    .get("filterText")
+                    .and_then(Value::as_str)
+                    .unwrap_or(&label)
+                    .to_owned(),
+                sort: it
+                    .get("sortText")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_owned(),
+                from_server: true,
+                edit_start,
+                label,
+            })
+        })
+        .collect()
+}
+
+fn parse_hover(result: &Value) -> String {
+    fn marked(v: &Value) -> String {
+        match v {
+            Value::String(s) => s.clone(),
+            Value::Object(o) => {
+                let value = o.get("value").and_then(Value::as_str).unwrap_or("");
+                value.to_owned()
+            }
+            _ => String::new(),
+        }
+    }
+    let text = match result.get("contents") {
+        Some(Value::Array(a)) => a.iter().map(marked).collect::<Vec<_>>().join("\n\n"),
+        Some(v) => marked(v),
+        None => String::new(),
+    };
+    crate::intellisense::plain_markdown(&text)
+}
+
+fn parse_locations(result: &Value, unit: ColumnUnit) -> Vec<Location> {
+    let one = |v: &Value| -> Option<Location> {
+        let uri = v
+            .get("uri")
+            .or_else(|| v.get("targetUri"))
+            .and_then(Value::as_str)?;
+        let range = v.get("range").or_else(|| v.get("targetSelectionRange"))?;
+        Some(Location {
+            path: uri_to_path(uri)?,
+            line: range.pointer("/start/line")?.as_u64()? as usize,
+            col: range.pointer("/start/character")?.as_u64()? as usize,
+            unit,
+        })
+    };
+    match result {
+        Value::Array(a) => a.iter().filter_map(one).collect(),
+        Value::Object(_) => one(result).into_iter().collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn parse_signature(result: &Value) -> Option<Signature> {
+    let sigs = result.get("signatures")?.as_array()?;
+    let active_sig = result
+        .get("activeSignature")
+        .and_then(Value::as_u64)
+        .unwrap_or(0) as usize;
+    let sig = sigs.get(active_sig).or_else(|| sigs.first())?;
+    let label = sig.get("label")?.as_str()?.to_owned();
+    let params = sig
+        .get("parameters")
+        .and_then(Value::as_array)
+        .map(|ps| {
+            ps.iter()
+                .filter_map(|p| match p.get("label")? {
+                    Value::String(s) => {
+                        let start = label.find(s.as_str())?;
+                        let cs = label[..start].chars().count();
+                        Some((cs, cs + s.chars().count()))
+                    }
+                    // [start, end] in UTF-16 units of the label.
+                    Value::Array(r) => {
+                        let s = r.first()?.as_u64()? as usize;
+                        let e = r.get(1)?.as_u64()? as usize;
+                        Some((
+                            char_col(&label, s, ColumnUnit::Utf16),
+                            char_col(&label, e, ColumnUnit::Utf16),
+                        ))
+                    }
+                    _ => None,
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let active = sig
+        .get("activeParameter")
+        .or_else(|| result.get("activeParameter"))
+        .and_then(Value::as_u64)
+        .unwrap_or(0) as usize;
+    Some(Signature {
+        label,
+        params,
+        active,
+    })
+}
+
 // ---- client ----------------------------------------------------------------------
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -168,6 +389,8 @@ pub enum LspEvent {
     Status(String),
     /// Server error reply or log line worth showing.
     Error(String),
+    /// Answer to a code-insight request, tagged with the caller's number.
+    Insight { seq: u64, result: InsightResult },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -192,6 +415,8 @@ pub struct LspClient {
     pub unit: ColumnUnit,
     next_id: i64,
     pending: HashMap<i64, String>,
+    /// Code-insight requests in flight: id → (kind, caller's number).
+    insight: HashMap<i64, (InsightKind, u64)>,
     docs: HashMap<PathBuf, DocState>,
     progress: HashMap<String, String>,
 }
@@ -205,6 +430,7 @@ impl LspClient {
             unit: ColumnUnit::Utf16,
             next_id: 1,
             pending: HashMap::new(),
+            insight: HashMap::new(),
             docs: HashMap::new(),
             progress: HashMap::new(),
         }
@@ -241,6 +467,22 @@ impl LspClient {
                     "window": {"workDoneProgress": true},
                     "textDocument": {
                         "synchronization": {"didSave": true, "dynamicRegistration": false},
+                        "completion": {
+                            "completionItem": {
+                                "snippetSupport": false,
+                                "labelDetailsSupport": true,
+                                "documentationFormat": ["plaintext", "markdown"]
+                            },
+                            "contextSupport": true
+                        },
+                        "hover": {"contentFormat": ["markdown", "plaintext"]},
+                        "definition": {"linkSupport": true},
+                        "signatureHelp": {
+                            "signatureInformation": {
+                                "parameterInformation": {"labelOffsetSupport": true},
+                                "activeParameterSupport": true
+                            }
+                        },
                         "publishDiagnostics": {"relatedInformation": false, "versionSupport": true}
                     },
                     "workspace": {"configuration": true, "workspaceFolders": true}
@@ -260,6 +502,29 @@ impl LspClient {
             }),
             _ => Value::Null,
         }
+    }
+
+    /// A completion / hover / definition / signature request at a position
+    /// (`col` already in the server's units).
+    pub fn insight_request(
+        &mut self,
+        kind: InsightKind,
+        seq: u64,
+        path: &Path,
+        line: usize,
+        col: usize,
+    ) -> Value {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.insight.insert(id, (kind, seq));
+        let mut params = json!({
+            "textDocument": {"uri": path_to_uri(path)},
+            "position": {"line": line, "character": col}
+        });
+        if kind == InsightKind::Completion {
+            params["context"] = json!({"triggerKind": 1});
+        }
+        json!({"jsonrpc": "2.0", "id": id, "method": kind.method(), "params": params})
     }
 
     pub fn shutdown(&mut self) -> Vec<Value> {
@@ -345,6 +610,24 @@ impl LspClient {
         match (method, id) {
             // Response to one of our requests.
             (None, Some(id)) => {
+                if let Some((kind, seq)) = id.as_i64().and_then(|i| self.insight.remove(&i)) {
+                    let result = match msg.get("result") {
+                        Some(r) if msg.get("error").is_none() => match kind {
+                            InsightKind::Completion => {
+                                InsightResult::Completion(parse_completion(r, self.unit))
+                            }
+                            InsightKind::Hover => InsightResult::Hover(parse_hover(r)),
+                            InsightKind::Definition => {
+                                InsightResult::Definition(parse_locations(r, self.unit))
+                            }
+                            InsightKind::Signature => InsightResult::Signature(parse_signature(r)),
+                        },
+                        // Errors and nulls answer "nothing", so the UI stops waiting.
+                        _ => InsightResult::empty(kind),
+                    };
+                    out.push(LspEvent::Insight { seq, result });
+                    return out;
+                }
                 let method = id.as_i64().and_then(|i| self.pending.remove(&i));
                 if let Some(err) = msg.get("error") {
                     let text = err
@@ -756,5 +1039,104 @@ mod tests {
         assert_eq!(char_col(line, 2, ColumnUnit::Utf16), 2);
         assert_eq!(char_col(line, 5, ColumnUnit::Utf16), 4); // after 😀 (2 units)
         assert_eq!(char_col(line, 99, ColumnUnit::Utf8), 5);
+    }
+
+    #[test]
+    fn insight_responses_parse() {
+        let mut c = LspClient::new(Language::Rust, Path::new("/p"));
+        let req = c.insight_request(
+            InsightKind::Completion,
+            7,
+            Path::new("/p/src/main.rs"),
+            3,
+            6,
+        );
+        assert_eq!(req["method"], "textDocument/completion");
+        assert_eq!(req["params"]["position"]["character"], 6);
+        let id = req["id"].clone();
+        let ev = c.handle(json!({"jsonrpc": "2.0", "id": id, "result": {
+            "isIncomplete": false,
+            "items": [
+                {"label": "solve", "kind": 2, "detail": "fn(&self) -> Path",
+                 "insertTextFormat": 2,
+                 "textEdit": {"range": {"start": {"line": 3, "character": 6}, "end": {"line": 3, "character": 6}},
+                              "newText": "solve(${1:depth})$0"}},
+                {"label": "width", "kind": 5, "labelDetails": {"description": "usize"}}
+            ]}}));
+        let [
+            LspEvent::Insight {
+                seq: 7,
+                result: InsightResult::Completion(items),
+            },
+        ] = ev.as_slice()
+        else {
+            panic!("{ev:?}");
+        };
+        assert_eq!(items[0].insert, "solve(depth)");
+        assert_eq!(items[0].kind, crate::intellisense::ItemKind::Method);
+        assert_eq!(items[0].edit_start, Some((6, ColumnUnit::Utf16)));
+        assert_eq!(
+            (items[1].insert.as_str(), items[1].detail.as_str()),
+            ("width", "usize")
+        );
+
+        let req = c.insight_request(InsightKind::Hover, 8, Path::new("/p/a.rs"), 0, 0);
+        let ev = c.handle(json!({"jsonrpc": "2.0", "id": req["id"], "result": {
+            "contents": {"kind": "markdown", "value": "```rust\nfn carve(seed: u64)\n```\n---\nCarves."}}}));
+        assert_eq!(
+            ev,
+            [LspEvent::Insight {
+                seq: 8,
+                result: InsightResult::Hover("fn carve(seed: u64)\n\nCarves.".into())
+            }]
+        );
+
+        let req = c.insight_request(InsightKind::Definition, 9, Path::new("/p/a.rs"), 0, 0);
+        let ev = c.handle(json!({"jsonrpc": "2.0", "id": req["id"], "result": [{
+            "targetUri": "file:///p/src/maze.rs",
+            "targetRange": {"start": {"line": 1, "character": 0}, "end": {"line": 9, "character": 1}},
+            "targetSelectionRange": {"start": {"line": 1, "character": 7}, "end": {"line": 1, "character": 11}}}]}));
+        let [
+            LspEvent::Insight {
+                result: InsightResult::Definition(locs),
+                ..
+            },
+        ] = ev.as_slice()
+        else {
+            panic!()
+        };
+        assert_eq!(
+            (locs[0].path.as_path(), locs[0].line, locs[0].col),
+            (Path::new("/p/src/maze.rs"), 1, 7)
+        );
+
+        let req = c.insight_request(InsightKind::Signature, 10, Path::new("/p/a.rs"), 0, 0);
+        let ev = c.handle(json!({"jsonrpc": "2.0", "id": req["id"], "result": {
+            "signatures": [{"label": "fn carve(seed: u64, size: usize)",
+                            "parameters": [{"label": [9, 18]}, {"label": "size: usize"}]}],
+            "activeSignature": 0, "activeParameter": 1}}));
+        let [
+            LspEvent::Insight {
+                result: InsightResult::Signature(Some(sig)),
+                ..
+            },
+        ] = ev.as_slice()
+        else {
+            panic!()
+        };
+        assert_eq!(sig.params, [(9, 18), (20, 31)]);
+        assert_eq!(sig.active, 1);
+
+        // Errors answer "nothing" so the editor stops waiting.
+        let req = c.insight_request(InsightKind::Hover, 11, Path::new("/p/a.rs"), 0, 0);
+        let ev = c.handle(json!({"jsonrpc": "2.0", "id": req["id"], "error": {"code": -32801, "message": "content modified"}}));
+        assert_eq!(
+            ev,
+            [LspEvent::Insight {
+                seq: 11,
+                result: InsightResult::Hover(String::new())
+            }]
+        );
+        assert_eq!(unit_col("é😀x", 2, ColumnUnit::Utf16), 3);
     }
 }

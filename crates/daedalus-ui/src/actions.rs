@@ -1,7 +1,7 @@
 //! The action table: one list that drives the menu bar, the keymap and
 //! (from milestone 3) the "Actions" category of Search Everywhere.
 
-use daedalus_core::{Command, EditorAction, FileAction, VcsAction, WindowId};
+use daedalus_core::{Command, EditorAction, FileAction, InsightAction, VcsAction, WindowId};
 use egui::{Key, KeyboardShortcut, Modifiers};
 
 #[derive(Clone, Debug)]
@@ -208,6 +208,22 @@ pub fn menu_bar() -> Vec<(&'static str, Vec<MenuEntry>)> {
         (
             "Code",
             vec![
+                hinted(
+                    "Code Completion",
+                    Command::Insight(InsightAction::Complete),
+                    "Ctrl+Space",
+                ),
+                hinted(
+                    "Parameter Info",
+                    Command::Insight(InsightAction::ParameterInfo),
+                    "Ctrl+P",
+                ),
+                hinted(
+                    "Go to Declaration",
+                    Command::Insight(InsightAction::GotoDefinition(None)),
+                    "Ctrl+B · Ctrl+Click",
+                ),
+                MenuEntry::Separator,
                 window("File Structure", Structure, None),
                 window("Inspect Code (Problems)", Problems, None),
             ],

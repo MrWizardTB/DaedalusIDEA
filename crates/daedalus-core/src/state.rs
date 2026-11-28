@@ -546,6 +546,12 @@ pub struct AppState {
     pub vcs: crate::git_ui::VcsState,
     /// The Diff window's content while it is open.
     pub diff: Option<crate::git_ui::DiffView>,
+    /// Code insight popups of the active editor.
+    pub completion: Option<crate::intellisense::CompletionState>,
+    pub hover: Option<crate::intellisense::HoverState>,
+    pub signature: Option<crate::intellisense::SignatureState>,
+    pub(crate) insight_seq: u64,
+    pub(crate) pending_definition: Option<u64>,
     /// Folder browser (File › Open, wizard Browse…) is showing.
     pub open_dialog: Option<BrowsePurpose>,
     /// Tab waiting for a save / discard answer before closing.
@@ -943,7 +949,7 @@ impl AppState {
         out
     }
 
-    fn apply_inner(&mut self, cmd: Command) -> Option<Command> {
+    pub(crate) fn apply_inner(&mut self, cmd: Command) -> Option<Command> {
         match cmd {
             Command::OpenProjectDialog => self.open_dialog = Some(BrowsePurpose::OpenProject),
             Command::BrowseFolder(p) => self.open_dialog = Some(p),
@@ -1086,6 +1092,8 @@ impl AppState {
                 self.refresh_vcs();
             }
             Command::Vcs(a) => self.vcs_action(a),
+            Command::Insight(a) => self.insight_action(a),
+            Command::InsightResult { seq, result } => self.insight_result(seq, result),
             Command::Diff(a) => self.diff_action(a),
             Command::CompareWithHead => {
                 self.diff_active_tab();
@@ -1317,6 +1325,7 @@ impl AppState {
             | Command::ProbeSdks
             | Command::OpenExternally(_)
             | Command::VcsRefresh(_)
+            | Command::LspInsight { .. }
             | Command::VcsCommit { .. }
             | Command::RunGit(_) => return Some(cmd),
             other => return Some(other),
@@ -1325,6 +1334,12 @@ impl AppState {
     }
 
     fn edit(&mut self, action: EditorAction) {
+        let hook = action.clone();
+        self.edit_buffer(action);
+        self.insight_after_edit(&hook);
+    }
+
+    fn edit_buffer(&mut self, action: EditorAction) {
         if action == EditorAction::Indent {
             let unit = self.config.editor.indent_unit();
             if let Some(tab) = self.active_tab_mut() {

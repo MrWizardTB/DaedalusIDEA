@@ -4,10 +4,13 @@
 //! Only the visible lines are laid out each frame, so the cost of a frame does
 //! not depend on file length.
 
+use daedalus_core::intellisense::ItemKind;
 use daedalus_core::lsp::{self, Diagnostic, Severity};
 use daedalus_core::state::EditorTab;
 use daedalus_core::syntax::Highlight;
-use daedalus_core::{AppState, Command, CommandBus, EditorAction, LineCol, TextBuffer};
+use daedalus_core::{
+    AppState, Command, CommandBus, EditorAction, InsightAction, LineCol, TextBuffer,
+};
 use egui::{
     Align2, Color32, Id, Rect, ScrollArea, Sense, Stroke, Ui, UiBuilder, pos2, text::LayoutJob,
     vec2,
@@ -46,7 +49,7 @@ pub fn show(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
         .as_ref()
         .and_then(|p| state.problems.by_file.get(p))
         .map_or(&[], Vec::as_slice);
-    code_area(ui, active, tab, diags, opts, bus);
+    code_area(ui, active, tab, diags, opts, state, bus);
 }
 
 fn tab_strip(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
@@ -162,6 +165,7 @@ fn code_area(
     tab: &EditorTab,
     diags: &[Diagnostic],
     opts: ViewOptions,
+    state: &AppState,
     bus: &mut CommandBus,
 ) {
     let ViewOptions {
@@ -234,6 +238,18 @@ fn code_area(
         if take_focus && ui.memory(|m| m.focused().is_none()) {
             resp.request_focus();
         }
+        let completion_open = state
+            .completion
+            .as_ref()
+            .is_some_and(|c| !c.visible.is_empty());
+        let popups = Popups {
+            completion: completion_open,
+            any: state.completion.is_some()
+                || state
+                    .signature
+                    .as_ref()
+                    .is_some_and(|s| !s.label.is_empty()),
+        };
         if resp.has_focus() {
             ui.memory_mut(|m| {
                 m.set_focus_lock_filter(
@@ -242,11 +258,12 @@ fn code_area(
                         tab: true,
                         horizontal_arrows: true,
                         vertical_arrows: true,
-                        escape: false,
+                        // Escape closes a popup instead of leaving the editor.
+                        escape: popups.any,
                     },
                 )
             });
-            keyboard(ui, bus);
+            keyboard(ui, bus, popups);
         }
         let painter = ui.painter();
 
@@ -387,14 +404,57 @@ fn code_area(
         } else if let Some(pos) = resp.interact_pointer_pos()
             && (resp.clicked() || resp.drag_started() || resp.dragged())
         {
+            let ctrl = ui.input(|i| i.modifiers.command);
             let extend = resp.dragged() && !resp.drag_started() || ui.input(|i| i.modifiers.shift);
             let idx = pos_to_char(buf, pos - origin, cw);
             bus.push(Command::Edit(EditorAction::SetCursor {
                 char_idx: idx,
                 extend,
             }));
+            // Ctrl+click: Go to Declaration (as IntelliJ).
+            if ctrl && resp.clicked() {
+                bus.push(Command::Insight(InsightAction::GotoDefinition(Some(idx))));
+            }
             resp.request_focus();
         }
+        // Resting the mouse on a name shows what it is.
+        match resp.hover_pos() {
+            Some(pos) if ui.input(|i| i.pointer.time_since_last_movement()) > 0.45 => {
+                let rel = pos - origin;
+                let line = ((rel.y - PAD_TOP) / LH).floor();
+                let in_text = line >= 0.0
+                    && (line as usize) < lines
+                    && rel.x - PAD_LEFT
+                        < visual_col(buf.line_content(line as usize), usize::MAX) as f32 * cw;
+                if in_text {
+                    // The glyph under the pointer (pos_to_char rounds to the nearer side).
+                    let col = ((rel.x - PAD_LEFT) / cw).floor().max(0.0) as usize;
+                    let under = buf.char_idx(LineCol {
+                        line: line as usize,
+                        col: col.min(buf.line_len(line as usize)),
+                    });
+                    if state
+                        .hover
+                        .as_ref()
+                        .is_none_or(|h| !word_covers(buf, h.char_idx, under))
+                    {
+                        bus.push(Command::Insight(InsightAction::HoverAt(under)));
+                    }
+                } else if state.hover.is_some() {
+                    bus.push(Command::Insight(InsightAction::HoverEnd));
+                }
+            }
+            Some(_) => {}
+            None => {
+                if state.hover.is_some() {
+                    bus.push(Command::Insight(InsightAction::HoverEnd));
+                }
+            }
+        }
+        if resp.hovered() && ui.input(|i| i.modifiers.command) {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        insight_popups(ui, state, tab, caret, bus);
         resp.on_hover_cursor(egui::CursorIcon::Text);
     });
     let offset_y = out.state.clamped_offset().y;
@@ -494,11 +554,48 @@ fn line_job(line: RopeSlice<'_>, hl: Option<&[Highlight]>, font: &egui::FontId) 
 }
 
 /// Translate key events into editor commands (runs while the editor has focus).
-fn keyboard(ui: &Ui, bus: &mut CommandBus) {
+#[derive(Clone, Copy)]
+struct Popups {
+    /// The completion list has rows (arrows / Enter / Tab go to it).
+    completion: bool,
+    /// Some popup is up (Escape closes it).
+    any: bool,
+}
+
+fn keyboard(ui: &Ui, bus: &mut CommandBus, popups: Popups) {
     use egui::{Event, Key};
     let events = ui.input(|i| i.events.clone());
     for ev in events {
+        // Keys the completion popup takes while it is open.
+        if let Event::Key {
+            key,
+            pressed: true,
+            modifiers: m,
+            ..
+        } = &ev
+        {
+            let insight = match key {
+                Key::ArrowUp if popups.completion && !m.shift => Some(InsightAction::Nav(-1)),
+                Key::ArrowDown if popups.completion && !m.shift => Some(InsightAction::Nav(1)),
+                Key::PageUp if popups.completion => Some(InsightAction::Nav(-8)),
+                Key::PageDown if popups.completion => Some(InsightAction::Nav(8)),
+                Key::Enter | Key::Tab if popups.completion && !m.shift => {
+                    Some(InsightAction::Accept)
+                }
+                Key::Escape if popups.any => Some(InsightAction::Cancel),
+                Key::Space if m.command => Some(InsightAction::Complete),
+                Key::B if m.command && !m.shift => Some(InsightAction::GotoDefinition(None)),
+                Key::P if m.command && !m.shift => Some(InsightAction::ParameterInfo),
+                _ => None,
+            };
+            if let Some(a) = insight {
+                bus.push(Command::Insight(a));
+                continue;
+            }
+        }
         let action = match ev {
+            // Ctrl+Space also arrives as a space on some platforms.
+            Event::Text(t) if t == " " && ui.input(|i| i.modifiers.command) => None,
             Event::Text(t) => Some(EditorAction::Insert(t)),
             Event::Copy => {
                 bus.push(Command::Copy);
@@ -541,6 +638,286 @@ fn keyboard(ui: &Ui, bus: &mut CommandBus) {
         if let Some(a) = action {
             bus.push(Command::Edit(a));
         }
+    }
+}
+
+/// Whether the identifier starting at `start` covers char `idx`.
+fn word_covers(buf: &TextBuffer, start: usize, idx: usize) -> bool {
+    if idx < start {
+        return false;
+    }
+    let rope = buf.rope();
+    let mut e = start;
+    while e < rope.len_chars() && daedalus_core::intellisense::is_ident_char(rope.char(e)) {
+        e += 1;
+    }
+    idx < e.max(start + 1)
+}
+
+const POPUP_ROWS: usize = 10;
+const POPUP_ROW_H: f32 = 22.0;
+const POPUP_W: f32 = 460.0;
+
+fn badge_color(kind: ItemKind) -> Color32 {
+    match kind {
+        ItemKind::Method | ItemKind::Function | ItemKind::Constructor => theme::syntax::FUNCTION,
+        ItemKind::Class | ItemKind::Interface | ItemKind::Enum | ItemKind::Module => {
+            theme::syntax::TYPE
+        }
+        ItemKind::Field | ItemKind::Property | ItemKind::Variable => theme::syntax::NUMBER,
+        ItemKind::Constant | ItemKind::EnumMember => theme::syntax::TYPE,
+        ItemKind::Keyword => theme::syntax::KEYWORD,
+        _ => theme::TEXT_SECONDARY,
+    }
+}
+
+/// Completion list under the caret, parameter info above it, and the
+/// hover card at the pointer.
+fn insight_popups(ui: &Ui, state: &AppState, tab: &EditorTab, caret: Rect, bus: &mut CommandBus) {
+    let ctx = ui.ctx();
+    let screen = ctx.content_rect();
+    let same_file = |p: Option<&std::path::Path>| p.is_none() || p == tab.path.as_deref();
+
+    if let Some(c) = state
+        .completion
+        .as_ref()
+        .filter(|c| c.visible.is_empty() && c.explicit && same_file(c.path.as_deref()))
+    {
+        let text = if c.waiting.is_some() {
+            "Asking the language server…"
+        } else {
+            "No suggestions"
+        };
+        egui::Area::new(egui::Id::unique("completion_empty"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(pos2(caret.left() - 8.0, caret.bottom() + 2.0))
+            .interactable(false)
+            .show(ctx, |ui| {
+                egui::Frame::new()
+                    .fill(theme::BG_BAR)
+                    .stroke(Stroke::new(1.0, theme::BORDER_INPUT))
+                    .corner_radius(4)
+                    .inner_margin(egui::Margin::symmetric(10, 5))
+                    .show(ui, |ui| {
+                        ui.label(
+                            egui::RichText::new(text)
+                                .font(theme::ui_font(12.0))
+                                .color(theme::TEXT_SECONDARY),
+                        );
+                    });
+            });
+    }
+    if let Some(c) = state
+        .completion
+        .as_ref()
+        .filter(|c| !c.visible.is_empty() && same_file(c.path.as_deref()))
+    {
+        let rows = c.visible.len().min(POPUP_ROWS);
+        let h = rows as f32 * POPUP_ROW_H + 8.0 + 20.0;
+        let mut pos = pos2(caret.left() - 24.0, caret.bottom() + 2.0);
+        if pos.y + h > screen.bottom() {
+            pos.y = caret.top() - h - 2.0; // flip above near the bottom edge
+        }
+        pos.x = pos.x.min(screen.right() - POPUP_W - 8.0).max(screen.left());
+        egui::Area::new(egui::Id::unique("completion_popup"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(pos)
+            .show(ctx, |ui| {
+                egui::Frame::new()
+                    .fill(theme::BG_BAR)
+                    .stroke(Stroke::new(1.0, theme::BORDER_INPUT))
+                    .corner_radius(6)
+                    .inner_margin(egui::Margin::same(4))
+                    .shadow(ctx.global_style().visuals.popup_shadow)
+                    .show(ui, |ui| {
+                        ui.set_width(POPUP_W);
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        let first = c.selected.saturating_sub(rows - 1);
+                        let prefix: String = tab
+                            .buffer
+                            .rope()
+                            .slice(c.anchor.min(tab.buffer.cursor())..tab.buffer.cursor())
+                            .to_string();
+                        for (row, &i) in c.visible.iter().enumerate().skip(first).take(rows) {
+                            let item = &c.items[i];
+                            let (r, resp) =
+                                ui.allocate_exact_size(vec2(POPUP_W, POPUP_ROW_H), Sense::click());
+                            let p = ui.painter();
+                            if row == c.selected {
+                                p.rect_filled(r, 4.0, theme::SELECTION);
+                            } else if resp.hovered() {
+                                p.rect_filled(r, 4.0, theme::HOVER);
+                            }
+                            let badge = Rect::from_center_size(
+                                pos2(r.left() + 13.0, r.center().y),
+                                vec2(16.0, 16.0),
+                            );
+                            p.rect_filled(badge, 3.0, theme::BG_BUTTON);
+                            p.text(
+                                badge.center(),
+                                Align2::CENTER_CENTER,
+                                item.kind.badge(),
+                                theme::semibold(11.0),
+                                badge_color(item.kind),
+                            );
+                            // Label with the matched prefix in bold.
+                            let mut job = egui::text::LayoutJob::default();
+                            let n = prefix.chars().count();
+                            let label_lower = item.label.to_lowercase();
+                            let bold_n = if label_lower.starts_with(&prefix.to_lowercase()) {
+                                n
+                            } else {
+                                0
+                            };
+                            let split = item
+                                .label
+                                .char_indices()
+                                .nth(bold_n)
+                                .map_or(item.label.len(), |(b, _)| b);
+                            job.append(
+                                &item.label[..split],
+                                0.0,
+                                egui::TextFormat::simple(theme::mono(13.0), theme::INFO),
+                            );
+                            job.append(
+                                &item.label[split..],
+                                0.0,
+                                egui::TextFormat::simple(theme::mono(13.0), theme::TEXT_EMPHASIS),
+                            );
+                            let g = ui.fonts_mut(|f| f.layout_job(job));
+                            let label_w = g.size().x;
+                            p.galley(
+                                pos2(r.left() + 28.0, r.center().y - g.size().y / 2.0),
+                                g,
+                                theme::TEXT,
+                            );
+                            if !item.detail.is_empty() {
+                                let room = POPUP_W - 28.0 - label_w - 24.0;
+                                if room > 40.0 {
+                                    let d = crate::widgets::elide(
+                                        ui,
+                                        &item.detail,
+                                        theme::ui_font(12.0),
+                                        room,
+                                    );
+                                    p.text(
+                                        pos2(r.right() - 8.0, r.center().y),
+                                        Align2::RIGHT_CENTER,
+                                        d,
+                                        theme::ui_font(12.0),
+                                        theme::TEXT_DIM,
+                                    );
+                                }
+                            }
+                            if resp.clicked() {
+                                let d = row as i32 - c.selected as i32;
+                                if d != 0 {
+                                    bus.push(Command::Insight(InsightAction::Nav(d)));
+                                }
+                                bus.push(Command::Insight(InsightAction::Accept));
+                            }
+                        }
+                        let (foot, _) = ui.allocate_exact_size(vec2(POPUP_W, 20.0), Sense::hover());
+                        let hint = if c.waiting.is_some() {
+                            format!("{} matches · asking the language server…", c.visible.len())
+                        } else {
+                            format!(
+                                "{} matches · Enter/Tab to insert · Esc to close",
+                                c.visible.len()
+                            )
+                        };
+                        ui.painter().text(
+                            pos2(foot.left() + 8.0, foot.center().y),
+                            Align2::LEFT_CENTER,
+                            hint,
+                            theme::ui_font(11.0),
+                            theme::TEXT_DIM,
+                        );
+                    });
+            });
+    }
+
+    if let Some(sig) = state.signature.as_ref().filter(|s| {
+        !s.label.is_empty()
+            && (s.path.as_os_str().is_empty() || Some(s.path.as_path()) == tab.path.as_deref())
+    }) {
+        let mut job = egui::text::LayoutJob::default();
+        let active = sig.params.get(sig.active).copied();
+        let chars: Vec<char> = sig.label.chars().collect();
+        let (a, b) = active.unwrap_or((0, 0));
+        let seg = |s: usize, e: usize| {
+            chars[s.min(chars.len())..e.min(chars.len())]
+                .iter()
+                .collect::<String>()
+        };
+        job.append(
+            &seg(0, a),
+            0.0,
+            egui::TextFormat::simple(theme::mono(12.0), theme::TEXT),
+        );
+        job.append(
+            &seg(a, b),
+            0.0,
+            egui::TextFormat::simple(theme::mono(12.0), theme::ACCENT),
+        );
+        job.append(
+            &seg(b, chars.len()),
+            0.0,
+            egui::TextFormat::simple(theme::mono(12.0), theme::TEXT),
+        );
+        let g = ui.fonts_mut(|f| f.layout_job(job));
+        let pos = pos2(
+            (caret.left() - 20.0)
+                .min(screen.right() - g.size().x - 24.0)
+                .max(screen.left()),
+            caret.top() - g.size().y - 14.0,
+        );
+        egui::Area::new(egui::Id::unique("signature_popup"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(pos)
+            .interactable(false)
+            .show(ctx, |ui| {
+                egui::Frame::new()
+                    .fill(theme::BG_BAR)
+                    .stroke(Stroke::new(1.0, theme::BORDER_INPUT))
+                    .corner_radius(4)
+                    .inner_margin(egui::Margin::symmetric(8, 4))
+                    .show(ui, |ui| {
+                        ui.label(g);
+                    });
+            });
+    }
+
+    if let Some(h) = state
+        .hover
+        .as_ref()
+        .filter(|h| !h.text.is_empty() && Some(h.path.as_path()) == tab.path.as_deref())
+        && let Some(pointer) = ctx.pointer_hover_pos()
+    {
+        egui::Area::new(egui::Id::unique("hover_card"))
+            .order(egui::Order::Tooltip)
+            .fixed_pos(pointer + vec2(12.0, 18.0))
+            .interactable(false)
+            .show(ctx, |ui| {
+                egui::Frame::new()
+                    .fill(theme::BG_BAR)
+                    .stroke(Stroke::new(1.0, theme::BORDER_INPUT))
+                    .corner_radius(6)
+                    .inner_margin(egui::Margin::symmetric(10, 8))
+                    .shadow(ctx.global_style().visuals.popup_shadow)
+                    .show(ui, |ui| {
+                        ui.set_max_width(560.0);
+                        let text: String = h.text.lines().take(24).collect::<Vec<_>>().join("\n");
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(text)
+                                    .font(theme::mono(12.0))
+                                    .color(theme::TEXT),
+                            )
+                            .wrap(),
+                        );
+                    });
+            });
     }
 }
 

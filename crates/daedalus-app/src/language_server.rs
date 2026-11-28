@@ -155,6 +155,9 @@ impl LanguageServer {
                                 out.push(Command::Diagnostics { path, items })
                             }
                             LspEvent::Status(s) => out.push(self.phase(ServerPhase::Running(s))),
+                            LspEvent::Insight { seq, result } => {
+                                out.push(Command::InsightResult { seq, result })
+                            }
                             LspEvent::Error(e) => {
                                 out.push(Command::LspStatus(format!("{}: {e}", self.name)))
                             }
@@ -251,6 +254,49 @@ impl LanguageServer {
         waiting
     }
 
+    /// Send a code-insight request. The document is synced first (skipping
+    /// the typing debounce) so the server sees what the editor shows.
+    #[allow(clippy::too_many_arguments)]
+    pub fn insight(
+        &mut self,
+        state: &AppState,
+        kind: lsp::InsightKind,
+        seq: u64,
+        path: &std::path::Path,
+        line: usize,
+        col: usize,
+        line_text: &str,
+    ) -> bool {
+        if self.client.state != ServerState::Ready {
+            return false;
+        }
+        if let Some(tab) = state
+            .editors
+            .iter()
+            .find(|t| t.path.as_deref() == Some(path))
+        {
+            let version = tab.buffer.version();
+            if !self.client.is_open(path) {
+                let msg = self
+                    .client
+                    .did_open(path, &tab.buffer.rope().to_string(), version);
+                self.send(&msg);
+                self.saved.insert(path.to_path_buf(), version);
+            } else if self.client.synced_version(path) != Some(version)
+                && let Some(msg) =
+                    self.client
+                        .did_change(path, &tab.buffer.rope().to_string(), version)
+            {
+                self.send(&msg);
+                self.dirty_since.remove(path);
+            }
+        }
+        let unit_col = lsp::unit_col(line_text, col, self.client.unit);
+        let msg = self.client.insight_request(kind, seq, path, line, unit_col);
+        self.send(&msg);
+        true
+    }
+
     pub fn shutdown(mut self) {
         for msg in self.client.shutdown() {
             self.send(&msg);
@@ -323,5 +369,92 @@ mod tests {
         let d = found.expect("no error diagnostic from rust-analyzer within 180 s");
         assert_eq!(d.line, 1, "{d:?}");
         eprintln!("rust-analyzer: {:?} {}", d.code, d.message);
+    }
+
+    /// Completion, hover and definition from the real rust-analyzer.
+    /// `cargo test -p daedalus-app -- --ignored`
+    #[test]
+    #[ignore]
+    fn rust_analyzer_completes_hovers_and_finds_definitions() {
+        let Some(spec) = lsp::find_server(Language::Rust) else {
+            eprintln!("rust-analyzer not installed; skipping");
+            return;
+        };
+        let root = std::env::temp_dir().join(format!("daedalus-ra-ins-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::write(
+            root.join("Cargo.toml"),
+            "[package]\nname = \"ra_ins\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+        )
+        .unwrap();
+        let src = "struct Maze { width: usize }\nimpl Maze {\n    fn carve(&self) -> usize { self.width }\n}\nfn main() {\n    let m = Maze { width: 3 };\n    m.\n}\n";
+        let main = root.join("src/main.rs");
+        std::fs::write(&main, src).unwrap();
+        let root = root.canonicalize().unwrap();
+        let main = main.canonicalize().unwrap();
+        let mut state = AppState::default();
+        state.project.root = Some(root.clone());
+        state.open_tab(EditorTab::open(&main).unwrap());
+        let mut server = LanguageServer::start(Language::Rust, &spec, root.clone(), || {}).unwrap();
+
+        let ask = |server: &mut LanguageServer, kind, seq, line, col: usize| {
+            let line_text = src.lines().nth(line).unwrap().to_owned();
+            server.insight(&state, kind, seq, &main, line, col, &line_text)
+        };
+        let deadline = Instant::now() + Duration::from_secs(180);
+        let (mut labels, mut hover, mut def) = (Vec::<String>::new(), String::new(), None);
+        let mut seq = 0;
+        while Instant::now() < deadline && (labels.is_empty() || hover.is_empty() || def.is_none())
+        {
+            let mut out = Vec::new();
+            assert!(server.poll(&mut out), "server exited: {out:?}");
+            server.sync(&state);
+            for c in out {
+                if let Command::InsightResult { result, .. } = c {
+                    match result {
+                        lsp::InsightResult::Completion(items) => {
+                            labels = items.into_iter().map(|i| i.label).collect()
+                        }
+                        lsp::InsightResult::Hover(t) => hover = t,
+                        lsp::InsightResult::Definition(l) => def = l.into_iter().next(),
+                        lsp::InsightResult::Signature(_) => {}
+                    }
+                }
+            }
+            // Re-ask every 2 s until the server has loaded the crate.
+            if seq % 40 == 0 {
+                if labels.is_empty() {
+                    ask(
+                        &mut server,
+                        lsp::InsightKind::Completion,
+                        seq as u64 + 1,
+                        6,
+                        6,
+                    );
+                }
+                if hover.is_empty() {
+                    ask(&mut server, lsp::InsightKind::Hover, seq as u64 + 2, 5, 13);
+                }
+                if def.is_none() {
+                    ask(
+                        &mut server,
+                        lsp::InsightKind::Definition,
+                        seq as u64 + 3,
+                        5,
+                        13,
+                    );
+                }
+            }
+            seq += 1;
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        server.shutdown();
+        let _ = std::fs::remove_dir_all(&root);
+        eprintln!("completion: {labels:?}\nhover: {hover:?}\ndefinition: {def:?}");
+        assert!(labels.iter().any(|l| l.starts_with("carve")), "{labels:?}");
+        assert!(labels.iter().any(|l| l == "width"), "{labels:?}");
+        assert!(hover.contains("struct Maze"), "{hover:?}");
+        assert_eq!(def.map(|d| d.line), Some(0));
     }
 }

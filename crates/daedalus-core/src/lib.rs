@@ -8,6 +8,8 @@ pub mod diff;
 pub mod file_ops;
 pub mod git_ui;
 pub mod index;
+pub mod insight_state;
+pub mod intellisense;
 pub mod language;
 pub mod lsp;
 pub mod new_project;
@@ -25,8 +27,8 @@ pub mod welcome;
 
 pub use buffer::{LineCol, LineEnding, TextBuffer};
 pub use command::{
-    BrowsePurpose, Command, CommandBus, DiffAction, EditorAction, FileAction, Placement,
-    RunConfigAction, StructureAction, StructurePage, VcsAction, WindowId, WizardAction,
+    BrowsePurpose, Command, CommandBus, DiffAction, EditorAction, FileAction, InsightAction,
+    Placement, RunConfigAction, StructureAction, StructurePage, VcsAction, WindowId, WizardAction,
 };
 pub use language::Language;
 pub use project::{NodeId, NodeKind, ProjectTree};

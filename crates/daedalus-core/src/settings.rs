@@ -146,6 +146,13 @@ pub static DEFS: &[SettingDef] = &[
         Bool
     ),
     def!(
+        "editor.auto_completion",
+        Editor,
+        "Code Completion",
+        "Show suggestions as you type",
+        Bool
+    ),
+    def!(
         "build.tool",
         Labyrinth,
         "Build tool",
@@ -265,6 +272,7 @@ impl Config {
             "editor.insert_spaces" => V::Bool(self.editor.insert_spaces),
             "editor.minimap" => V::Bool(self.editor.show_minimap),
             "editor.current_line" => V::Bool(self.editor.highlight_current_line),
+            "editor.auto_completion" => V::Bool(self.editor.auto_completion),
             "build.tool" => V::Choice(tool_index(self.build.tool)),
             "build.cargo_args" => V::Text(self.build.cargo_args.clone()),
             "gradle.wrapper" => V::Bool(self.build.gradle_use_wrapper),
@@ -314,6 +322,7 @@ impl Config {
             "editor.insert_spaces" => self.editor.insert_spaces = flag(&value),
             "editor.minimap" => self.editor.show_minimap = flag(&value),
             "editor.current_line" => self.editor.highlight_current_line = flag(&value),
+            "editor.auto_completion" => self.editor.auto_completion = flag(&value),
             "build.tool" => {
                 self.build.tool = [
                     BuildTool::Gradle,

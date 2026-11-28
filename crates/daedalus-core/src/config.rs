@@ -41,6 +41,8 @@ pub struct EditorConfig {
     pub insert_spaces: bool,
     pub show_minimap: bool,
     pub highlight_current_line: bool,
+    /// Completion pops up while typing (Ctrl+Space always works).
+    pub auto_completion: bool,
 }
 
 impl Default for EditorConfig {
@@ -50,6 +52,7 @@ impl Default for EditorConfig {
             insert_spaces: true,
             show_minimap: true,
             highlight_current_line: true,
+            auto_completion: true,
         }
     }
 }

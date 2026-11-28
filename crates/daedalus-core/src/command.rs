@@ -148,6 +148,26 @@ impl WindowId {
     }
 }
 
+/// Code insight in the editor: completion popup, hover, navigation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InsightAction {
+    /// Ctrl+Space: open completion even with nothing typed.
+    Complete,
+    /// Move the completion selection (−1 up, +1 down, ±8 page).
+    Nav(i32),
+    /// Enter / Tab: insert the selected completion.
+    Accept,
+    /// Escape: close the completion and parameter-info popups.
+    Cancel,
+    /// The mouse rests over this char index of the active editor.
+    HoverAt(usize),
+    HoverEnd,
+    /// Ctrl+B / Ctrl+click: at this char index, or the caret.
+    GotoDefinition(Option<usize>),
+    /// Ctrl+P: parameter info for the call around the caret.
+    ParameterInfo,
+}
+
 /// Git tool window actions.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum VcsAction {
@@ -410,6 +430,24 @@ pub enum Command {
     TreeChangedOnDisk,
     /// Show a folder in the system file manager (effect for the app layer).
     OpenExternally(PathBuf),
+    // Code insight
+    Insight(InsightAction),
+    /// Ask the language server for completion / hover / definition /
+    /// signature at a position (effect for the app layer). `col` is a char
+    /// column; `line_text` lets the app convert it to the server's units.
+    LspInsight {
+        language: crate::language::Language,
+        kind: crate::lsp::InsightKind,
+        seq: u64,
+        path: PathBuf,
+        line: usize,
+        col: usize,
+        line_text: String,
+    },
+    InsightResult {
+        seq: u64,
+        result: crate::lsp::InsightResult,
+    },
     // Version control
     Vcs(VcsAction),
     Diff(DiffAction),
