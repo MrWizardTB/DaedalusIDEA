@@ -4,8 +4,8 @@ Everything built so far: what each milestone added, how it was checked,
 the problems found along the way, and what is still left to do.
 
 - **Project:** a desktop IDE in Rust (eframe/egui 0.37), styled after the dark *daedalusIDEA* design artboards.
-- **State:** all 8 milestones are done. 20 commits, about 37,000 lines of Rust and 184 tests.
-- **Last commit:** `97eb921`. The release build has no warnings, `cargo clippy --all-targets -- -D warnings` is clean and every test passes.
+- **State:** all 8 milestones are done, and every stub except Java/Node debugging is finished.
+- **Checks:** the release build has no warnings, `cargo clippy --all-targets -- -D warnings` is clean and every test passes.
 
 ---
 
@@ -97,6 +97,12 @@ the problems found along the way, and what is still left to do.
 - Language servers and debuggers can be switched off. The choice is saved in `config.toml`, a disabled server is never started and debugging won't use a disabled debugger.
 - With this window done, every window in the IDE has a real implementation, so the placeholder module was deleted.
 
+### After milestone 8: finishing the stubs (`c221614` and the Maven commit)
+- **Git window:** the **Stash** tab (stash with a message and optionally untracked files; Apply / Pop / Drop, and Drop asks first) and the **Remotes** tab (add, change URL, fetch, remove). Both use libgit2.
+- **Labyrinth settings:** runs now get `DAEDALUS_*` environment variables (engine, grid size, dead ends, shortest path), and *Re-run on save* works.
+- **Memory in the status bar** on macOS (`ps`, `sysctl`) and Windows (`tasklist`, PowerShell). The parsing is tested on Linux. The real platforms are not tested, because only the Linux build target is installed.
+- **Maven tool window** (Ctrl+Alt+M): reads `pom.xml` with a small built-in XML reader (no new dependency) and shows coordinates, Java release, dependencies, plugins and modules. The lifecycle phases run through Run with `./mvnw` or `mvn`. It replaces the dimmed "Maven" label.
+
 ---
 
 ## 3. How the work was checked
@@ -157,8 +163,4 @@ Always build through `scripts/cargo-safe`, and never run two builds at once.
 
 These are marked `// placeholder:` in the code. `grep -rn "placeholder:" crates` lists them.
 
-- Debugging Java/Kotlin (needs a JDWP debug adapter) and Node (needs js-debug).
-- The Stash and Remotes tabs in the Git window.
-- The Labyrinth settings are saved, but no tool reads them yet.
-- The memory readout on macOS and Windows.
-- The Maven label in the main window is kept only to match the design.
+- Debugging Java/Kotlin (needs a JDWP debug adapter) and Node (needs js-debug). Neither adapter is installed on this machine. This is the only placeholder left.

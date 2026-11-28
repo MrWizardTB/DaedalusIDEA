@@ -9,6 +9,7 @@ pub mod diff;
 pub mod file_prompt;
 pub mod gradle;
 pub mod main_window;
+pub mod maven;
 pub mod modal;
 pub mod new_project;
 pub mod open_project;

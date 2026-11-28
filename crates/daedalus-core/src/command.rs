@@ -35,6 +35,7 @@ pub enum WindowId {
     VersionControl,
     Diff,
     Gradle,
+    Maven,
     Profiler,
     Structure,
     Bookmarks,
@@ -60,7 +61,7 @@ pub enum Placement {
 }
 
 impl WindowId {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::Welcome,
         Self::NewProject,
         Self::Settings,
@@ -75,6 +76,7 @@ impl WindowId {
         Self::VersionControl,
         Self::Diff,
         Self::Gradle,
+        Self::Maven,
         Self::Profiler,
         Self::Structure,
         Self::Bookmarks,
@@ -98,6 +100,7 @@ impl WindowId {
             Self::VersionControl => "Git",
             Self::Diff => "Diff",
             Self::Gradle => "Gradle",
+            Self::Maven => "Maven",
             Self::Profiler => "Profiler",
             Self::Structure => "Structure",
             Self::Bookmarks => "Bookmarks",
@@ -123,7 +126,7 @@ impl WindowId {
             | Self::Debugger
             | Self::VersionControl
             | Self::Profiler => Placement::Bottom,
-            Self::Gradle | Self::Database => Placement::Right,
+            Self::Gradle | Self::Maven | Self::Database => Placement::Right,
         }
     }
 
@@ -140,6 +143,7 @@ impl WindowId {
             Self::VersionControl | Self::Diff | Self::Bookmarks => 7,
             Self::Debugger
             | Self::Gradle
+            | Self::Maven
             | Self::Profiler
             | Self::Structure
             | Self::Database
@@ -241,6 +245,18 @@ pub enum GradleAction {
     Toggle(String),
     Select(String),
     /// Run a task (`build`, `:app:test`) through the Run pipeline.
+    Run(String),
+}
+
+/// Maven tool window actions.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MavenAction {
+    /// Re-read pom.xml.
+    Refresh,
+    /// Expand or collapse a group (Lifecycle, Dependencies, …).
+    Toggle(String),
+    Select(String),
+    /// Run phases / goals (`clean package`) through the Run pipeline.
     Run(String),
 }
 
@@ -595,6 +611,7 @@ pub enum Command {
     Gradle(GradleAction),
     Profiler(ProfilerAction),
     Plugin(PluginAction),
+    Maven(MavenAction),
     /// Detect every plugin in the background (effect for the app layer).
     ScanPlugins,
     PluginsScanned(Vec<(String, crate::plugins::Detected)>),

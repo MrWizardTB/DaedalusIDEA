@@ -566,6 +566,8 @@ pub struct AppState {
     pub profile: crate::profiler::ProfileState,
     /// Gradle tool window.
     pub gradle: crate::gradle::GradleState,
+    /// Maven tool window.
+    pub maven: crate::maven::MavenState,
     /// Database tool window.
     pub db: crate::db_ui::DatabaseState,
     /// Bookmarks of the open project (`.daedalus/bookmarks.toml`).
@@ -712,6 +714,7 @@ impl AppState {
         self.load_breakpoints();
         self.db = Default::default();
         self.gradle = Default::default();
+        self.maven = Default::default();
         self.refresh_vcs();
         if let Some(root) = self.project.root.clone() {
             self.effects.push(Command::StopLanguageServer);
@@ -760,6 +763,7 @@ impl AppState {
         self.bookmarks.clear();
         self.db = Default::default();
         self.gradle = Default::default();
+        self.maven = Default::default();
         self.debug = Default::default();
         self.index = ProjectIndex::default();
         self.indexing = false;
@@ -1142,6 +1146,7 @@ impl AppState {
             Command::Gradle(a) => self.gradle_action(a),
             Command::Profiler(a) => self.profiler_action(a),
             Command::Plugin(a) => self.plugin_action(a),
+            Command::Maven(a) => self.maven_action(a),
             Command::PluginsScanned(found) => self.plugins_scanned(found),
             Command::Debug(a) => self.debug_action(a),
             Command::DebugPrepared(r) => self.debug_prepared(r),
@@ -2006,6 +2011,7 @@ impl AppState {
                 let first = self.gradle.groups.is_none();
                 self.refresh_gradle(first);
             }
+            WindowId::Maven => self.refresh_maven(),
             _ => {}
         }
         match w.placement() {

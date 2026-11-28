@@ -284,7 +284,7 @@ pub fn catalog() -> &'static [PluginDef] {
             name: "Maven",
             vendor: "build tool",
             category: BuildTools,
-            description: "Run configurations for pom.xml projects.",
+            description: "Maven tool window (Ctrl+Alt+M) and run configurations for pom.xml projects; ./mvnw is used when present.",
             probe: Probe::Exe(&["mvn"]),
             install: "sudo apt install maven",
             note: "",

@@ -78,6 +78,7 @@ pub fn window_shortcut(w: WindowId) -> Option<KeyboardShortcut> {
         VersionControl => ks(ALT, Key::Num9),
         Terminal => ks(ALT, Key::F12),
         Gradle => ks(or(CTRL, ALT), Key::G),
+        Maven => ks(or(CTRL, ALT), Key::M),
         Database => ks(or(CTRL, ALT), Key::D),
         Settings => ks(or(CTRL, ALT), Key::S),
         ProjectStructure => ks(or(or(CTRL, ALT), SHIFT), Key::S),
@@ -107,6 +108,7 @@ pub fn menu_bar() -> Vec<(&'static str, Vec<MenuEntry>)> {
         window("Profiler", Profiler, sc(Profiler)),
         MenuEntry::Separator,
         window("Gradle", Gradle, sc(Gradle)),
+        window("Maven", Maven, sc(Maven)),
         window("Database", Database, sc(Database)),
     ];
     vec![

@@ -109,6 +109,7 @@ pub fn show(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
         let (id, width) = match w {
             WindowId::Database => ("right_tool_database", 640.0),
             WindowId::Gradle => ("right_tool_gradle", 460.0),
+            WindowId::Maven => ("right_tool_maven", 460.0),
             _ => ("right_tool", 380.0),
         };
         Panel::right(id)
@@ -119,6 +120,7 @@ pub fn show(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
             .show(ui, |ui| match w {
                 WindowId::Database => windows::database::show(ui, state, bus),
                 WindowId::Gradle => windows::gradle::show(ui, state, bus),
+                WindowId::Maven => windows::maven::show(ui, state, bus),
                 _ => {}
             });
     }
@@ -284,14 +286,11 @@ fn left_strip(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
 fn right_strip(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
     ui.vertical_centered(|ui| {
         ui.spacing_mut().item_spacing.y = 6.0;
-        for w in [WindowId::Gradle, WindowId::Database] {
+        for w in [WindowId::Gradle, WindowId::Database, WindowId::Maven] {
             if widgets::vertical_label(ui, w.title(), state.is_window_open(w)).clicked() {
                 bus.push(Command::ToggleWindow(w));
             }
         }
-        // placeholder: Maven support is not on the milestone list; label kept to match the artboard
-        widgets::vertical_label(ui, "Maven", false)
-            .on_hover_text("Maven support is not available yet");
     });
 }
 

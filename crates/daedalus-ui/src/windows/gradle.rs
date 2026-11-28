@@ -184,7 +184,7 @@ pub fn show(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
     ui.allocate_rect(full, Sense::hover());
 }
 
-fn row(
+pub(crate) fn row(
     ui: &mut Ui,
     depth: usize,
     chevron: Option<bool>,

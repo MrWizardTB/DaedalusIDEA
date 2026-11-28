@@ -544,3 +544,65 @@ fn plugin_install_types_without_enter_and_disabled_server_is_skipped() {
         "re-enabling starts it: {fx:?}"
     );
 }
+
+#[test]
+fn maven_window_shows_pom_and_runs_a_phase() {
+    let dir = tmp("maven");
+    std::fs::write(
+        dir.join("pom.xml"),
+        "<project><groupId>dev.daedalus</groupId><artifactId>labyrinth</artifactId>\
+         <version>0.3.0</version><properties><maven.compiler.release>21</maven.compiler.release>\
+         </properties><dependencies><dependency><groupId>org.junit.jupiter</groupId>\
+         <artifactId>junit-jupiter</artifactId><version>5.10.2</version><scope>test</scope>\
+         </dependency></dependencies></project>",
+    )
+    .unwrap();
+    let mut state = AppState::default();
+    state.apply(Command::OpenProject(dir.clone()));
+    // Reachable from View › Tool Windows with Ctrl+Alt+M.
+    let (_, cmd) = daedalus_ui::actions::keymap()
+        .into_iter()
+        .find(|(k, _)| k.logical_key == Key::M && k.modifiers.alt && k.modifiers.command)
+        .expect("Maven shortcut");
+    assert_eq!(cmd, Command::ShowWindow(WindowId::Maven));
+    state.apply(cmd);
+    let mut h = Harness::new(state);
+    for s in [
+        "Maven",
+        "labyrinth",
+        "dev.daedalus:labyrinth:0.3.0",
+        "Lifecycle",
+        "clean",
+        "package",
+        "install",
+        "Dependencies",
+        "Plugins",
+        "mvn · Java 21",
+        "Not run yet",
+    ] {
+        assert!(h.has(s), "{s:?} missing: {:?}", h.texts);
+    }
+    h.click("Dependencies");
+    assert!(h.has("org.junit.jupiter:junit-jupiter:5.10.2 (test)"));
+    // Double-click a phase: it runs through the Run pipeline.
+    let p = h.find("package");
+    // egui counts double-clicks globally: let the click on Dependencies
+    // age past the double-click delay first.
+    for _ in 0..30 {
+        h.frame(vec![]);
+    }
+    h.frame(vec![Event::PointerMoved(p)]);
+    for pressed in [true, false, true, false] {
+        h.frame(vec![Event::PointerButton {
+            pos: p,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        }]);
+    }
+    h.settle();
+    assert_eq!(h.state.run.config_name, "mvn package");
+    assert_eq!(h.state.maven.selected.as_deref(), Some("package"));
+    assert!(h.has("$ mvn -B package"), "{:?}", h.texts);
+    let _ = std::fs::remove_dir_all(dir);
+}

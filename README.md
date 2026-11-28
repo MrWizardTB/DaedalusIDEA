@@ -93,6 +93,18 @@ changed files and the commit form (Amend, Sign off, pre-commit hook).
 Status, log and commit use libgit2; Pull, Push, Fetch and Clone run the
 `git` command so your credential helper and SSH agent are used (it never
 prompts for a password). Ctrl+D compares the current file with HEAD.
+The **Stash** tab stashes local changes (optionally untracked files) and
+applies, pops or drops stashes; the **Remotes** tab adds remotes, changes
+their URLs, fetches and removes them.
+
+## Labyrinth settings
+
+Settings › Labyrinth is passed to every run as environment variables —
+`DAEDALUS_MAZE_ENGINE` (`thread-solver`, `prim`, `kruskal`),
+`DAEDALUS_GRID_WIDTH`, `DAEDALUS_GRID_HEIGHT`, `DAEDALUS_SHOW_DEAD_ENDS`
+and `DAEDALUS_HIGHLIGHT_PATH` (`1`/`0`); a configuration's own variables
+win. *Re-run on save* runs the last configuration again after a save, once
+something has been run in the session.
 
 ## Bookmarks
 
@@ -106,6 +118,7 @@ jumps to it. Saved in `<project>/.daedalus/bookmarks.toml`.
 | Structure | Alt+7 | Outline of the current file (tree-sitter); click to jump |
 | Database | Ctrl+Alt+D | SQLite files in the project: tables, columns, run SQL (bundled rusqlite) |
 | Gradle | Ctrl+Alt+G | `gradle tasks` of the project, dependencies and plugins; double-click runs a task |
+| Maven | Ctrl+Alt+M | What `pom.xml` declares (coordinates, Java release, dependencies, plugins, modules) and the lifecycle phases; double-click runs one with `./mvnw` or `mvn` |
 | Profiler | Alt+8, Run › Profile | Samples the running program from `/proc` (CPU, memory, threads); JVM programs also get `jcmd` thread dumps and heap usage |
 | Debugger | Alt+5, Shift+F9 | Debug Adapter Protocol: `gdb -i=dap` (gdb 14+) or `lldb-dap` for Rust/C/C++/Go, `debugpy` for Python. F9 resume, F8/F7/Shift+F8 step, Ctrl+F8 or a gutter click toggles a breakpoint |
 | Plugins | Ctrl+Alt+Shift+P, Tools › Plugins… | Every integration above with what was found on this machine (path and version). Missing ones show their install command: **Install** types it into a new Terminal tab (press Enter to run it), **Copy** copies it. Language servers and debug adapters can be disabled; the choice is saved in `config.toml` (`[plugins] disabled = [...]`). |
