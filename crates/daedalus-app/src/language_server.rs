@@ -1,4 +1,5 @@
-//! The language-server process (rust-analyzer) and document sync.
+//! One language-server process (rust-analyzer, gopls, clangd, …) and its
+//! document sync.
 //!
 //! Protocol logic lives in [`daedalus_core::lsp::LspClient`]; this module
 //! moves bytes and mirrors the open editors into the server by diffing
@@ -12,7 +13,8 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use daedalus_core::lsp::{self, Decoder, LspClient, LspEvent, ServerState};
+use daedalus_core::lsp::{self, Decoder, LspClient, LspEvent, ServerSpec, ServerState};
+use daedalus_core::state::ServerPhase;
 use daedalus_core::{AppState, Command, Language};
 use serde_json::Value;
 
@@ -35,18 +37,17 @@ pub struct LanguageServer {
 impl LanguageServer {
     pub fn start(
         language: Language,
+        spec: &ServerSpec,
         root: PathBuf,
         repaint: impl Fn() + Send + Sync + 'static,
     ) -> Result<Self, String> {
-        let exe = lsp::find_server(language).ok_or_else(|| {
-            "rust-analyzer not found; install it with `rustup component add rust-analyzer`"
-                .to_owned()
-        })?;
+        let exe = &spec.program;
         let name = exe
             .file_stem()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_else(|| "language server".into());
-        let mut child = Process::new(&exe)
+        let mut child = Process::new(exe)
+            .args(&spec.args)
             .current_dir(&root)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -124,6 +125,14 @@ impl LanguageServer {
         &self.name
     }
 
+    fn phase(&self, phase: ServerPhase) -> Command {
+        Command::ServerState {
+            language: self.client.language,
+            name: self.name.clone(),
+            phase,
+        }
+    }
+
     fn send(&mut self, msg: &Value) {
         let _ = self
             .stdin
@@ -140,16 +149,12 @@ impl LanguageServer {
                         match ev {
                             LspEvent::Send(m) => self.send(&m),
                             LspEvent::Ready => {
-                                out.push(Command::LspStatus(format!("{}: ready", self.name)))
+                                out.push(self.phase(ServerPhase::Running(String::new())))
                             }
                             LspEvent::Diagnostics { path, items } => {
                                 out.push(Command::Diagnostics { path, items })
                             }
-                            LspEvent::Status(s) => out.push(Command::LspStatus(if s.is_empty() {
-                                format!("{}: ready", self.name)
-                            } else {
-                                format!("{}: {s}", self.name)
-                            })),
+                            LspEvent::Status(s) => out.push(self.phase(ServerPhase::Running(s))),
                             LspEvent::Error(e) => {
                                 out.push(Command::LspStatus(format!("{}: {e}", self.name)))
                             }
@@ -165,15 +170,11 @@ impl LanguageServer {
                             .ok()
                             .and_then(|t| t.back().cloned())
                             .unwrap_or_default();
-                        out.push(Command::LspStatus(format!(
-                            "{} exited {}",
-                            self.name,
-                            if last.is_empty() {
-                                String::new()
-                            } else {
-                                format!("({last})")
-                            }
-                        )));
+                        out.push(self.phase(ServerPhase::Stopped(if last.is_empty() {
+                            "exited".into()
+                        } else {
+                            format!("exited ({last})")
+                        })));
                     }
                     return false;
                 }
@@ -193,7 +194,7 @@ impl LanguageServer {
         let mut live = Vec::new();
         for tab in &state.editors {
             let Some(path) = &tab.path else { continue };
-            if tab.language != lang || !path.starts_with(&root) {
+            if tab.language.server_family() != lang || !path.starts_with(&root) {
                 continue;
             }
             live.push(path.clone());
@@ -299,7 +300,8 @@ mod tests {
         state.project.root = Some(root.clone());
         state.open_tab(EditorTab::open(&main).unwrap());
 
-        let mut server = LanguageServer::start(Language::Rust, root.clone(), || {}).unwrap();
+        let spec = lsp::find_server(Language::Rust).expect("rust-analyzer");
+        let mut server = LanguageServer::start(Language::Rust, &spec, root.clone(), || {}).unwrap();
         let deadline = Instant::now() + Duration::from_secs(180);
         let mut found = None;
         while Instant::now() < deadline && found.is_none() {

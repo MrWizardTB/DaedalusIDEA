@@ -1,13 +1,20 @@
-//! Languages the IDE knows about, keyed off file extensions.
+//! Languages the IDE knows about, keyed off file names and extensions.
 
 use std::path::Path;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Language {
     Rust,
     Kotlin,
+    Java,
     Python,
     TypeScript,
+    JavaScript,
+    Go,
+    C,
+    Cpp,
+    Shell,
+    Json,
     Toml,
     Markdown,
     #[default]
@@ -15,7 +22,36 @@ pub enum Language {
 }
 
 impl Language {
+    pub const ALL: [Language; 14] = [
+        Self::Rust,
+        Self::Kotlin,
+        Self::Java,
+        Self::Python,
+        Self::TypeScript,
+        Self::JavaScript,
+        Self::Go,
+        Self::C,
+        Self::Cpp,
+        Self::Shell,
+        Self::Json,
+        Self::Toml,
+        Self::Markdown,
+        Self::PlainText,
+    ];
+
     pub fn from_path(path: &Path) -> Self {
+        let name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default();
+        match name {
+            "Cargo.lock" | "uv.lock" | "poetry.lock" | "Pipfile" => return Self::Toml,
+            ".bashrc" | ".bash_profile" | ".profile" | ".zshrc" | "PKGBUILD" | "gradlew" => {
+                return Self::Shell;
+            }
+            ".eslintrc" | ".prettierrc" | ".babelrc" | "tsconfig.json" => return Self::Json,
+            _ => {}
+        }
         let ext = path
             .extension()
             .and_then(|e| e.to_str())
@@ -24,23 +60,103 @@ impl Language {
         match ext.as_str() {
             "rs" => Self::Rust,
             "kt" | "kts" => Self::Kotlin,
-            "py" | "pyi" => Self::Python,
+            "java" => Self::Java,
+            "py" | "pyi" | "pyw" => Self::Python,
             "ts" | "tsx" | "mts" | "cts" => Self::TypeScript,
+            "js" | "jsx" | "mjs" | "cjs" => Self::JavaScript,
+            "go" => Self::Go,
+            "c" | "h" => Self::C,
+            "cc" | "cpp" | "cxx" | "c++" | "hh" | "hpp" | "hxx" | "ipp" | "inl" => Self::Cpp,
+            "sh" | "bash" | "zsh" | "ksh" => Self::Shell,
+            "json" | "jsonc" | "json5" | "geojson" => Self::Json,
             "toml" => Self::Toml,
-            "md" | "markdown" => Self::Markdown,
+            "md" | "markdown" | "mdx" => Self::Markdown,
             _ => Self::PlainText,
         }
+    }
+
+    /// Language for a file whose extension says nothing, from a `#!` line.
+    pub fn from_shebang(first_line: &str) -> Option<Self> {
+        let line = first_line.strip_prefix("#!")?;
+        let mut words = line.split_whitespace();
+        let mut prog = words.next()?.rsplit('/').next()?;
+        if prog == "env" {
+            prog = words.find(|w| !w.starts_with('-'))?;
+        }
+        Some(
+            match prog.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.') {
+                "sh" | "bash" | "zsh" | "dash" | "ksh" => Self::Shell,
+                "python" => Self::Python,
+                "node" | "deno" | "bun" => Self::JavaScript,
+                _ => return None,
+            },
+        )
     }
 
     pub fn display_name(self) -> &'static str {
         match self {
             Self::Rust => "Rust",
             Self::Kotlin => "Kotlin",
+            Self::Java => "Java",
             Self::Python => "Python",
             Self::TypeScript => "TypeScript",
+            Self::JavaScript => "JavaScript",
+            Self::Go => "Go",
+            Self::C => "C",
+            Self::Cpp => "C++",
+            Self::Shell => "Shell Script",
+            Self::Json => "JSON",
             Self::Toml => "TOML",
             Self::Markdown => "Markdown",
             Self::PlainText => "Plain text",
+        }
+    }
+
+    /// LSP `languageId` for a document of this language at `path`.
+    pub fn lsp_id(self, path: &Path) -> &'static str {
+        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+        match self {
+            Self::Rust => "rust",
+            Self::Kotlin => "kotlin",
+            Self::Java => "java",
+            Self::Python => "python",
+            Self::TypeScript if ext == "tsx" => "typescriptreact",
+            Self::TypeScript => "typescript",
+            Self::JavaScript if ext == "jsx" => "javascriptreact",
+            Self::JavaScript => "javascript",
+            Self::Go => "go",
+            Self::C => "c",
+            Self::Cpp => "cpp",
+            Self::Shell => "shellscript",
+            Self::Json => "json",
+            Self::Toml => "toml",
+            Self::Markdown => "markdown",
+            Self::PlainText => "plaintext",
+        }
+    }
+
+    /// Line-comment prefix, for Toggle Line Comment.
+    pub fn line_comment(self) -> Option<&'static str> {
+        match self {
+            Self::Rust
+            | Self::Kotlin
+            | Self::Java
+            | Self::TypeScript
+            | Self::JavaScript
+            | Self::Go
+            | Self::C
+            | Self::Cpp => Some("//"),
+            Self::Python | Self::Shell | Self::Toml => Some("#"),
+            Self::Json | Self::Markdown | Self::PlainText => None,
+        }
+    }
+
+    /// Languages that share one language server (one process serves both).
+    pub fn server_family(self) -> Self {
+        match self {
+            Self::JavaScript => Self::TypeScript,
+            Self::C => Self::Cpp,
+            other => other,
         }
     }
 }
@@ -51,18 +167,34 @@ mod tests {
 
     #[test]
     fn extension_mapping() {
-        assert_eq!(Language::from_path(Path::new("a/b.rs")), Language::Rust);
+        let l = |p: &str| Language::from_path(Path::new(p));
+        assert_eq!(l("a/b.rs"), Language::Rust);
+        assert_eq!(l("build.gradle.kts"), Language::Kotlin);
+        assert_eq!(l("x.TSX"), Language::TypeScript);
+        assert_eq!(l("README"), Language::PlainText);
+        assert_eq!(l("Main.java"), Language::Java);
+        assert_eq!(l("main.go"), Language::Go);
+        assert_eq!(l("lib.h"), Language::C);
+        assert_eq!(l("maze.hpp"), Language::Cpp);
+        assert_eq!(l("index.mjs"), Language::JavaScript);
+        assert_eq!(l("package.json"), Language::Json);
+        assert_eq!(l("Cargo.lock"), Language::Toml);
+        assert_eq!(l("gradlew"), Language::Shell);
+        assert_eq!(l("run.sh"), Language::Shell);
+    }
+
+    #[test]
+    fn shebangs_and_ids() {
         assert_eq!(
-            Language::from_path(Path::new("build.gradle.kts")),
-            Language::Kotlin
+            Language::from_shebang("#!/usr/bin/env -S python3 -u"),
+            Some(Language::Python)
         );
+        assert_eq!(Language::from_shebang("#!/bin/bash"), Some(Language::Shell));
+        assert_eq!(Language::from_shebang("fn main"), None);
         assert_eq!(
-            Language::from_path(Path::new("x.TSX")),
-            Language::TypeScript
+            Language::TypeScript.lsp_id(Path::new("a.tsx")),
+            "typescriptreact"
         );
-        assert_eq!(
-            Language::from_path(Path::new("README")),
-            Language::PlainText
-        );
+        assert_eq!(Language::C.server_family(), Language::Cpp);
     }
 }

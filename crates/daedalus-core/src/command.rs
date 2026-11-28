@@ -421,7 +421,7 @@ pub enum Command {
         language: Language,
         root: PathBuf,
     },
-    /// Stop the running language server (effect for the app layer).
+    /// Stop every running language server (effect for the app layer).
     StopLanguageServer,
     /// Replace the diagnostics published for one file.
     Diagnostics {
@@ -430,6 +430,12 @@ pub enum Command {
     },
     /// Language-server progress for the status bar ("" when idle).
     LspStatus(String),
+    /// A language server started, made progress, stopped or is missing.
+    ServerState {
+        language: Language,
+        name: String,
+        phase: crate::state::ServerPhase,
+    },
     SetProblemsScope(ProblemsScope),
     /// Open a file at a diagnostic's position (column in server units).
     JumpToDiagnostic {

@@ -44,10 +44,17 @@ pub struct EditorTab {
 impl EditorTab {
     pub fn new(title: impl Into<String>, path: Option<PathBuf>, mut buffer: TextBuffer) -> Self {
         let title = title.into();
-        let language = path
+        let mut language = path
             .as_deref()
             .map(Language::from_path)
             .unwrap_or_else(|| Language::from_path(title.as_ref()));
+        // Extensionless scripts: trust the `#!` line.
+        if language == Language::PlainText && buffer.len_lines() > 0 {
+            let first = buffer.line(0).to_string();
+            if let Some(l) = Language::from_shebang(first.trim_end()) {
+                language = l;
+            }
+        }
         let syntax = Syntax::new(language, &mut buffer);
         Self {
             title,
@@ -375,6 +382,74 @@ pub struct StatusInfo {
     pub memory_total_mb: u64,
 }
 
+/// One language server, as the status bar and Problems window show it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ServerPhase {
+    Starting,
+    /// Running; the text is progress ("Indexing 3/10") or empty when idle.
+    Running(String),
+    /// No server binary found; the text says what to install.
+    Missing(String),
+    /// Exited or failed to start.
+    Stopped(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ServerInfo {
+    /// Binary name ("rust-analyzer"), empty until known.
+    pub name: String,
+    pub phase: ServerPhase,
+}
+
+impl ServerInfo {
+    /// One-line summary for the status bar.
+    pub fn summary(&self, lang: Language) -> String {
+        let who = if self.name.is_empty() {
+            lang.display_name().to_owned()
+        } else {
+            self.name.clone()
+        };
+        match &self.phase {
+            ServerPhase::Starting => format!("{who}: starting"),
+            ServerPhase::Running(p) if p.is_empty() => format!("{who}: ready"),
+            ServerPhase::Running(p) => format!("{who}: {p}"),
+            ServerPhase::Missing(hint) => {
+                format!("No {} language server ({hint})", lang.display_name())
+            }
+            ServerPhase::Stopped(why) => format!("{who}: {why}"),
+        }
+    }
+}
+
+/// Languages whose server the project itself calls for, from build files.
+pub fn project_languages(root: &Path) -> Vec<Language> {
+    let has = |f: &str| root.join(f).exists();
+    let mut out = Vec::new();
+    if has("Cargo.toml") {
+        out.push(Language::Rust);
+    }
+    let gradle_kts = has("build.gradle.kts") || has("settings.gradle.kts");
+    if gradle_kts || has("src/main/kotlin") {
+        out.push(Language::Kotlin);
+    }
+    if has("pom.xml") || ((has("build.gradle") || gradle_kts) && has("src/main/java")) {
+        out.push(Language::Java);
+    }
+    if has("package.json") || has("tsconfig.json") {
+        out.push(Language::TypeScript);
+    }
+    if has("pyproject.toml") || has("requirements.txt") || has("setup.py") {
+        out.push(Language::Python);
+    }
+    if has("go.mod") {
+        out.push(Language::Go);
+    }
+    if has("CMakeLists.txt") || has("compile_commands.json") || has("meson.build") {
+        out.push(Language::Cpp);
+    }
+    out
+}
+
 #[derive(Debug, Default)]
 pub struct AppState {
     pub project: ProjectInfo,
@@ -409,6 +484,8 @@ pub struct AppState {
     pub problems: ProblemsState,
     /// Language-server progress ("" when idle or no server).
     pub lsp_status: String,
+    /// Language servers for the open project, by server family.
+    pub servers: BTreeMap<Language, ServerInfo>,
     pub welcome_ui: WelcomeState,
     /// New Project wizard draft while it is open.
     pub wizard: Option<WizardState>,
@@ -517,14 +594,11 @@ impl AppState {
         let name = self.project.name.clone();
         self.problems.by_file.clear();
         self.lsp_status.clear();
+        self.servers.clear();
         if let Some(root) = self.project.root.clone() {
-            if root.join("Cargo.toml").is_file() {
-                self.effects.push(Command::StartLanguageServer {
-                    language: Language::Rust,
-                    root: root.clone(),
-                });
-            } else {
-                self.effects.push(Command::StopLanguageServer);
+            self.effects.push(Command::StopLanguageServer);
+            for lang in project_languages(&root) {
+                self.request_server(lang);
             }
             self.config.touch_recent(&root, &name, unix_now());
             self.index = ProjectIndex::default();
@@ -562,6 +636,7 @@ impl AppState {
         self.run = RunState::default();
         self.problems.by_file.clear();
         self.lsp_status.clear();
+        self.servers.clear();
         self.index = ProjectIndex::default();
         self.indexing = false;
         self.status.branch.clear();
@@ -630,7 +705,79 @@ impl AppState {
         if let Some(tab) = self.active_tab_mut() {
             tab.sync_syntax();
         }
+        self.request_servers_for_tabs();
         std::mem::take(&mut self.effects)
+    }
+
+    /// Ask the app layer to start the server for `lang`'s family, once per
+    /// project (a missing server is reported once, not on every file).
+    fn request_server(&mut self, lang: Language) {
+        let family = lang.server_family();
+        let Some(root) = self.project.root.clone() else {
+            return;
+        };
+        if crate::lsp::candidates(family).is_empty() || self.servers.contains_key(&family) {
+            return;
+        }
+        self.servers.insert(
+            family,
+            ServerInfo {
+                name: String::new(),
+                phase: ServerPhase::Starting,
+            },
+        );
+        self.effects.push(Command::StartLanguageServer {
+            language: family,
+            root,
+        });
+    }
+
+    /// Files opened from the project start their language's server.
+    fn request_servers_for_tabs(&mut self) {
+        let Some(root) = self.project.root.as_deref() else {
+            return;
+        };
+        let wanted: Vec<Language> = self
+            .editors
+            .iter()
+            .filter(|t| t.path.as_deref().is_some_and(|p| p.starts_with(root)))
+            .map(|t| t.language.server_family())
+            .filter(|l| !self.servers.contains_key(l))
+            .collect();
+        for lang in wanted {
+            self.request_server(lang);
+        }
+    }
+
+    /// Status-bar text: busy servers first, then problems, else all ready.
+    fn refresh_lsp_status(&mut self) {
+        let mut busy = None;
+        let mut other = None;
+        for (lang, info) in &self.servers {
+            match &info.phase {
+                ServerPhase::Starting => busy = busy.or(Some(info.summary(*lang))),
+                ServerPhase::Running(p) if !p.is_empty() => {
+                    busy = busy.or(Some(info.summary(*lang)))
+                }
+                ServerPhase::Running(_) => {}
+                ServerPhase::Missing(_) | ServerPhase::Stopped(_) => {
+                    other = other.or(Some(info.summary(*lang)))
+                }
+            }
+        }
+        self.lsp_status = busy.or(other).unwrap_or_else(|| {
+            let names: Vec<&str> = self
+                .servers
+                .values()
+                .filter(|i| !i.name.is_empty())
+                .map(|i| i.name.as_str())
+                .collect();
+            if names.is_empty() {
+                String::new()
+            } else {
+                format!("{}: ready", names.join(", "))
+            }
+        });
     }
 
     /// Search Everywhere candidates from the project index and settings
@@ -957,6 +1104,21 @@ impl AppState {
                 }
             }
             Command::LspStatus(s) => self.lsp_status = s,
+            Command::ServerState {
+                language,
+                name,
+                phase,
+            } => {
+                let info = self.servers.entry(language).or_insert(ServerInfo {
+                    name: String::new(),
+                    phase: ServerPhase::Starting,
+                });
+                if !name.is_empty() {
+                    info.name = name;
+                }
+                info.phase = phase;
+                self.refresh_lsp_status();
+            }
             Command::SetProblemsScope(scope) => self.problems.scope = scope,
             Command::JumpToDiagnostic {
                 path,
@@ -1924,6 +2086,72 @@ mod tests {
                 ..
             }
         )));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn one_server_per_language_and_missing_reported_once() {
+        let dir = m6_dir("servers");
+        std::fs::write(dir.join("Cargo.toml"), "[package]\nname = \"x\"\n").unwrap();
+        std::fs::write(dir.join("tool.go"), "package main\n").unwrap();
+        std::fs::write(dir.join("a.c"), "int a;\n").unwrap();
+        std::fs::write(dir.join("b.hpp"), "int b;\n").unwrap();
+        std::fs::write(dir.join("run"), "#!/usr/bin/env bash\necho hi\n").unwrap();
+        let starts = |fx: &[Command]| -> Vec<Language> {
+            fx.iter()
+                .filter_map(|c| match c {
+                    Command::StartLanguageServer { language, .. } => Some(*language),
+                    _ => None,
+                })
+                .collect()
+        };
+        let mut s = AppState::default();
+        assert_eq!(
+            starts(&s.apply(Command::OpenProject(dir.clone()))),
+            [Language::Rust]
+        );
+        assert_eq!(
+            starts(&s.apply(Command::OpenFile(dir.join("tool.go")))),
+            [Language::Go]
+        );
+        // C and C++ share clangd: one start between them.
+        assert_eq!(
+            starts(&s.apply(Command::OpenFile(dir.join("a.c")))),
+            [Language::Cpp]
+        );
+        assert!(starts(&s.apply(Command::OpenFile(dir.join("b.hpp")))).is_empty());
+        // Extensionless script detected by its shebang.
+        assert_eq!(
+            starts(&s.apply(Command::OpenFile(dir.join("run")))),
+            [Language::Shell]
+        );
+        assert_eq!(s.active_tab().unwrap().language, Language::Shell);
+
+        s.apply(Command::ServerState {
+            language: Language::Go,
+            name: String::new(),
+            phase: ServerPhase::Missing("go install gopls".into()),
+        });
+        s.apply(Command::ServerState {
+            language: Language::Rust,
+            name: "rust-analyzer".into(),
+            phase: ServerPhase::Running("Indexing 3/10".into()),
+        });
+        assert_eq!(s.lsp_status, "rust-analyzer: Indexing 3/10", "busy first");
+        for language in [Language::Rust, Language::Cpp, Language::Shell] {
+            s.apply(Command::ServerState {
+                language,
+                name: String::new(),
+                phase: ServerPhase::Running(String::new()),
+            });
+        }
+        assert!(
+            s.lsp_status.contains("No Go language server"),
+            "{}",
+            s.lsp_status
+        );
+        // Reopening a Go file does not retry the missing server.
+        assert!(starts(&s.apply(Command::OpenFile(dir.join("tool.go")))).is_empty());
         let _ = std::fs::remove_dir_all(dir);
     }
 

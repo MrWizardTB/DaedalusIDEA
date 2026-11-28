@@ -8,7 +8,8 @@ use std::time::{Duration, Instant};
 
 use daedalus_core::config::{self, Config};
 use daedalus_core::index::{self, ProjectIndex};
-use daedalus_core::{AppState, Command, CommandBus};
+use daedalus_core::state::ServerPhase;
+use daedalus_core::{AppState, Command, CommandBus, Language};
 use egui::{KeyboardShortcut, ViewportCommand};
 
 use crate::language_server::LanguageServer;
@@ -34,7 +35,8 @@ pub struct DaedalusApp {
     applied_zoom_percent: u32,
     index_job: Option<IndexJob>,
     processes: Processes,
-    lsp: Option<LanguageServer>,
+    /// Running language servers, one per server family.
+    lsp: std::collections::BTreeMap<Language, LanguageServer>,
     /// Commands sent back by one-off background jobs (project creation,
     /// SDK probing).
     jobs_tx: Sender<Command>,
@@ -97,7 +99,7 @@ impl DaedalusApp {
             applied_zoom_percent: 0,
             index_job: None,
             processes: Processes::default(),
-            lsp: None,
+            lsp: Default::default(),
             jobs_tx,
             jobs_rx,
         }
@@ -218,24 +220,29 @@ impl DaedalusApp {
     }
 
     fn poll_lsp(&mut self) {
-        let Some(server) = &mut self.lsp else {
-            return;
-        };
         let mut out = Vec::new();
-        let alive = server.poll(&mut out);
+        self.lsp.retain(|_, server| server.poll(&mut out));
         for c in out {
             self.bus.push(c);
-        }
-        if !alive {
-            self.lsp = None;
         }
     }
 
     fn sync_lsp(&mut self, ctx: &egui::Context) {
-        if let Some(server) = &mut self.lsp
-            && server.sync(&self.state)
-        {
+        let mut waiting = false;
+        for server in self.lsp.values_mut() {
+            waiting |= server.sync(&self.state);
+        }
+        if waiting {
             ctx.request_repaint_after(Duration::from_millis(100));
+        }
+    }
+
+    /// Stop servers without blocking the frame (each waits up to 300 ms).
+    fn stop_servers(&mut self) {
+        for (_, server) in std::mem::take(&mut self.lsp) {
+            let _ = std::thread::Builder::new()
+                .name("daedalus-lsp-stop".into())
+                .spawn(move || server.shutdown());
         }
     }
 
@@ -345,7 +352,7 @@ impl DaedalusApp {
         match cmd {
             Command::ForceQuit => {
                 self.processes.shutdown();
-                if let Some(server) = self.lsp.take() {
+                for (_, server) in std::mem::take(&mut self.lsp) {
                     server.shutdown();
                 }
                 self.allow_close = true;
@@ -401,24 +408,39 @@ impl DaedalusApp {
                 }
             }
             Command::StartLanguageServer { language, root } => {
-                if let Some(old) = self.lsp.take() {
-                    old.shutdown();
+                if self.lsp.contains_key(&language) {
+                    return;
                 }
+                let Some(spec) = daedalus_core::lsp::find_server(language) else {
+                    self.bus.push(Command::ServerState {
+                        language,
+                        name: String::new(),
+                        phase: ServerPhase::Missing(
+                            daedalus_core::lsp::install_hint(language).into(),
+                        ),
+                    });
+                    return;
+                };
                 let repaint_ctx = ctx.clone();
-                match LanguageServer::start(language, root, move || repaint_ctx.request_repaint()) {
+                match LanguageServer::start(language, &spec, root, move || {
+                    repaint_ctx.request_repaint()
+                }) {
                     Ok(server) => {
-                        let name = server.name().to_owned();
-                        self.lsp = Some(server);
-                        self.state.lsp_status = format!("{name}: starting");
+                        self.bus.push(Command::ServerState {
+                            language,
+                            name: server.name().to_owned(),
+                            phase: ServerPhase::Starting,
+                        });
+                        self.lsp.insert(language, server);
                     }
-                    Err(e) => self.state.lsp_status = e,
+                    Err(e) => self.bus.push(Command::ServerState {
+                        language,
+                        name: String::new(),
+                        phase: ServerPhase::Stopped(e),
+                    }),
                 }
             }
-            Command::StopLanguageServer => {
-                if let Some(old) = self.lsp.take() {
-                    old.shutdown();
-                }
-            }
+            Command::StopLanguageServer => self.stop_servers(),
             Command::SpawnTerminal {
                 id,
                 shell,

@@ -602,7 +602,20 @@ fn status_bar(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
             );
         }
         if !state.lsp_status.is_empty() {
-            widgets::text(ui, &state.lsp_status, small.clone(), theme::TEXT_DIM);
+            let r = widgets::text(ui, &state.lsp_status, small.clone(), theme::TEXT_DIM);
+            if !state.servers.is_empty() {
+                r.on_hover_ui(|ui| {
+                    widgets::text(
+                        ui,
+                        "Language servers",
+                        theme::ui_font(12.0),
+                        theme::TEXT_SECONDARY,
+                    );
+                    for (lang, info) in &state.servers {
+                        widgets::text(ui, info.summary(*lang), theme::ui_font(12.0), theme::TEXT);
+                    }
+                });
+            }
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let s = &state.status;

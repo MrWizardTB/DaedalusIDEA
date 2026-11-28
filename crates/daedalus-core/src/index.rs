@@ -100,7 +100,11 @@ pub fn build(root: &Path, cancel: &AtomicBool) -> ProjectIndex {
         let lang = Language::from_path(rel);
         if matches!(
             lang,
-            Language::PlainText | Language::Toml | Language::Markdown
+            Language::PlainText
+                | Language::Toml
+                | Language::Markdown
+                | Language::Json
+                | Language::Shell
         ) {
             continue;
         }
@@ -156,11 +160,61 @@ fn classify(lang: Language, kind: &str) -> Option<SymbolKind> {
             Language::TypeScript,
             "function_declaration" | "generator_function_declaration" | "method_definition",
         ) => Function,
+        (Language::JavaScript, "class_declaration") => Class,
+        (
+            Language::JavaScript,
+            "function_declaration" | "generator_function_declaration" | "method_definition",
+        ) => Function,
+        (
+            Language::Java,
+            "class_declaration"
+            | "interface_declaration"
+            | "enum_declaration"
+            | "record_declaration"
+            | "annotation_type_declaration",
+        ) => Class,
+        (Language::Java, "method_declaration" | "constructor_declaration") => Function,
+        (Language::Go, "type_spec") => Class,
+        (Language::Go, "function_declaration" | "method_declaration") => Function,
+        (
+            Language::C | Language::Cpp,
+            "struct_specifier" | "enum_specifier" | "union_specifier",
+        ) => Class,
+        (Language::Cpp, "class_specifier") => Class,
+        (Language::C | Language::Cpp, "function_definition") => Function,
         _ => return None,
     })
 }
 
+/// C/C++ keep a function's name inside nested declarators
+/// (`int *f(void)` is pointer_declarator → function_declarator → identifier).
+fn c_declarator_name(node: Node<'_>) -> Option<Node<'_>> {
+    let mut d = node.child_by_field_name("declarator")?;
+    loop {
+        match d.kind() {
+            "identifier"
+            | "field_identifier"
+            | "qualified_identifier"
+            | "destructor_name"
+            | "operator_name" => return Some(d),
+            _ => d = d.child_by_field_name("declarator")?,
+        }
+    }
+}
+
 fn node_name(node: Node<'_>, rope: &Rope) -> Option<String> {
+    if node.kind() == "function_definition" && node.child_by_field_name("name").is_none() {
+        let n = c_declarator_name(node)?;
+        return Some(rope.byte_slice(n.byte_range()).to_string());
+    }
+    // `struct x;` / `struct x v;` mention a type; only bodies declare one.
+    if matches!(
+        node.kind(),
+        "struct_specifier" | "enum_specifier" | "union_specifier" | "class_specifier"
+    ) && node.child_by_field_name("body").is_none()
+    {
+        return None;
+    }
     let name_node = node.child_by_field_name("name").or_else(|| {
         // Kotlin's object / type alias keep the name as a plain identifier child.
         let mut c = node.walk();
@@ -265,6 +319,46 @@ mod tests {
         );
         assert_eq!(ts.len(), 3);
         assert_eq!(ts[2].2.as_deref(), Some("Maze"));
+    }
+
+    #[test]
+    fn java_go_c_cpp_outlines() {
+        use SymbolKind::*;
+        let java = symbols(
+            Language::Java,
+            "class Maze { Maze() {} int solve() { return 0; } }\n",
+        );
+        assert_eq!(
+            java,
+            vec![
+                ("Maze".into(), Class, None),
+                ("Maze".into(), Function, Some("Maze".into())),
+                ("solve".into(), Function, Some("Maze".into())),
+            ]
+        );
+        let go = symbols(
+            Language::Go,
+            "package m\ntype Cell struct{}\nfunc (c Cell) Open() {}\nfunc main() {}\n",
+        );
+        let names: Vec<&str> = go.iter().map(|s| s.0.as_str()).collect();
+        assert_eq!(names, ["Cell", "Open", "main"]);
+        let c = symbols(
+            Language::C,
+            "struct cell { int x; };\nstruct cell c;\nstatic char *name(int n) { return 0; }\n",
+        );
+        assert_eq!(
+            c,
+            vec![
+                ("cell".into(), Class, None),
+                ("name".into(), Function, None)
+            ]
+        );
+        let cpp = symbols(
+            Language::Cpp,
+            "class Maze { public: void solve() {} };\nint Maze::size() { return 1; }\n",
+        );
+        assert!(cpp.contains(&("Maze".into(), Class, None)));
+        assert!(cpp.contains(&("Maze::size".into(), Function, None)));
     }
 
     #[test]

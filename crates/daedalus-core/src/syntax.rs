@@ -49,6 +49,11 @@ impl Highlight {
                 Self::Annotation
             }
             ("constant", _) => Self::Constant,
+            // Markdown block structure.
+            ("text", "text.title") => Self::Keyword,
+            ("text", "text.literal") => Self::String,
+            ("text", "text.uri" | "text.reference") => Self::Constant,
+            ("punctuation", "punctuation.special") => Self::Annotation,
             _ => Self::Plain,
         }
     }
@@ -77,42 +82,88 @@ fn build(language: tree_sitter::Language, sources: &[&str]) -> LangConfig {
 }
 
 fn config(lang: Language) -> Option<&'static LangConfig> {
-    static RUST: OnceLock<LangConfig> = OnceLock::new();
-    static KOTLIN: OnceLock<LangConfig> = OnceLock::new();
-    static PYTHON: OnceLock<LangConfig> = OnceLock::new();
-    static TYPESCRIPT: OnceLock<LangConfig> = OnceLock::new();
+    // One lazily built config per language, indexed like `Language::ALL`.
+    static CONFIGS: [OnceLock<Option<LangConfig>>; Language::ALL.len()] =
+        [const { OnceLock::new() }; Language::ALL.len()];
+    let slot = Language::ALL.iter().position(|l| *l == lang)?;
+    CONFIGS[slot].get_or_init(|| make_config(lang)).as_ref()
+}
+
+fn make_config(lang: Language) -> Option<LangConfig> {
     Some(match lang {
-        Language::Rust => RUST.get_or_init(|| {
-            build(
-                tree_sitter_rust::LANGUAGE.into(),
-                &[
-                    include_str!("../queries/rust_extra.scm"),
-                    tree_sitter_rust::HIGHLIGHTS_QUERY,
-                ],
-            )
-        }),
-        Language::Kotlin => KOTLIN.get_or_init(|| {
-            build(
-                tree_sitter_kotlin_ng::LANGUAGE.into(),
-                &[include_str!("../queries/kotlin.scm")],
-            )
-        }),
-        Language::Python => PYTHON.get_or_init(|| {
-            build(
-                tree_sitter_python::LANGUAGE.into(),
-                &[tree_sitter_python::HIGHLIGHTS_QUERY],
-            )
-        }),
-        Language::TypeScript => TYPESCRIPT.get_or_init(|| {
-            build(
-                tree_sitter_typescript::LANGUAGE_TSX.into(),
-                &[
-                    tree_sitter_typescript::HIGHLIGHTS_QUERY,
-                    include_str!("../queries/javascript_base.scm"),
-                ],
-            )
-        }),
-        Language::Toml | Language::Markdown | Language::PlainText => return None,
+        Language::Rust => build(
+            tree_sitter_rust::LANGUAGE.into(),
+            &[
+                include_str!("../queries/rust_extra.scm"),
+                tree_sitter_rust::HIGHLIGHTS_QUERY,
+            ],
+        ),
+        Language::Kotlin => build(
+            tree_sitter_kotlin_ng::LANGUAGE.into(),
+            &[include_str!("../queries/kotlin.scm")],
+        ),
+        Language::Java => build(
+            tree_sitter_java::LANGUAGE.into(),
+            &[tree_sitter_java::HIGHLIGHTS_QUERY],
+        ),
+        Language::Python => build(
+            tree_sitter_python::LANGUAGE.into(),
+            &[tree_sitter_python::HIGHLIGHTS_QUERY],
+        ),
+        Language::TypeScript => build(
+            tree_sitter_typescript::LANGUAGE_TSX.into(),
+            &[
+                tree_sitter_typescript::HIGHLIGHTS_QUERY,
+                include_str!("../queries/javascript_base.scm"),
+            ],
+        ),
+        Language::JavaScript => build(
+            tree_sitter_javascript::LANGUAGE.into(),
+            &[
+                tree_sitter_javascript::HIGHLIGHT_QUERY,
+                tree_sitter_javascript::JSX_HIGHLIGHT_QUERY,
+            ],
+        ),
+        Language::Go => build(
+            tree_sitter_go::LANGUAGE.into(),
+            &[tree_sitter_go::HIGHLIGHTS_QUERY],
+        ),
+        Language::C => build(
+            tree_sitter_c::LANGUAGE.into(),
+            &[tree_sitter_c::HIGHLIGHT_QUERY],
+        ),
+        // The C++ query only adds to the C one, as in the grammar repo.
+        Language::Cpp => build(
+            tree_sitter_cpp::LANGUAGE.into(),
+            &[
+                tree_sitter_cpp::HIGHLIGHT_QUERY,
+                tree_sitter_c::HIGHLIGHT_QUERY,
+            ],
+        ),
+        Language::Shell => build(
+            tree_sitter_bash::LANGUAGE.into(),
+            &[tree_sitter_bash::HIGHLIGHT_QUERY],
+        ),
+        // Keys first, so they win over the plain `@string` of the same node.
+        Language::Json => build(
+            tree_sitter_json::LANGUAGE.into(),
+            &[
+                "(pair key: (string) @constant)",
+                tree_sitter_json::HIGHLIGHTS_QUERY,
+            ],
+        ),
+        Language::Toml => build(
+            tree_sitter_toml_ng::LANGUAGE.into(),
+            &[
+                "(bare_key) @constant\n(quoted_key) @constant",
+                tree_sitter_toml_ng::HIGHLIGHTS_QUERY,
+            ],
+        ),
+        Language::Markdown => build(
+            tree_sitter_md::LANGUAGE.into(),
+            &[tree_sitter_md::HIGHLIGHT_QUERY_BLOCK],
+        ),
+        Language::PlainText => return None,
     })
 }
 
@@ -307,15 +358,38 @@ mod tests {
 
     #[test]
     fn every_bundled_query_compiles() {
-        for lang in [
-            Language::Rust,
-            Language::Kotlin,
-            Language::Python,
-            Language::TypeScript,
-        ] {
-            assert!(config(lang).is_some(), "{lang:?}");
+        for lang in Language::ALL {
+            if lang != Language::PlainText {
+                assert!(config(lang).is_some(), "{lang:?}");
+            }
         }
         assert!(config(Language::PlainText).is_none());
+    }
+
+    #[test]
+    fn new_languages_highlight() {
+        let runs = kinds_of(Language::Java, "class A { int f() { return 1; } }\n", 0);
+        assert_eq!(kind_of(&runs, "class"), Highlight::Keyword);
+        assert_eq!(kind_of(&runs, "1"), Highlight::Number);
+        let runs = kinds_of(Language::Go, "func main() { s := \"x\" }\n", 0);
+        assert_eq!(kind_of(&runs, "func"), Highlight::Keyword);
+        assert_eq!(kind_of(&runs, "\"x\""), Highlight::String);
+        let runs = kinds_of(Language::Cpp, "#include <x>\nclass M { int n = 3; };\n", 1);
+        assert_eq!(kind_of(&runs, "class"), Highlight::Keyword);
+        let runs = kinds_of(Language::C, "int main(void) { return 0; }\n", 0);
+        assert_eq!(kind_of(&runs, "main"), Highlight::Function);
+        let runs = kinds_of(Language::JavaScript, "const x = () => 'a';\n", 0);
+        assert_eq!(kind_of(&runs, "const"), Highlight::Keyword);
+        let runs = kinds_of(Language::Json, "{\"name\": \"v\", \"n\": 2}\n", 0);
+        assert_eq!(kind_of(&runs, "\"name\""), Highlight::Constant);
+        assert_eq!(kind_of(&runs, "\"v\""), Highlight::String);
+        let runs = kinds_of(Language::Toml, "edition = \"2021\" # c\n", 0);
+        assert_eq!(kind_of(&runs, "edition"), Highlight::Constant);
+        assert_eq!(kind_of(&runs, "# c"), Highlight::Comment);
+        let runs = kinds_of(Language::Shell, "if [ -f x ]; then echo hi; fi\n", 0);
+        assert_eq!(kind_of(&runs, "if"), Highlight::Keyword);
+        let runs = kinds_of(Language::Markdown, "# Title\n", 0);
+        assert_ne!(kind_of(&runs, "Title"), Highlight::Plain);
     }
 
     #[test]

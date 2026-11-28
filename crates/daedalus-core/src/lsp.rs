@@ -196,18 +196,6 @@ pub struct LspClient {
     progress: HashMap<String, String>,
 }
 
-fn language_id(lang: Language) -> &'static str {
-    match lang {
-        Language::Rust => "rust",
-        Language::Kotlin => "kotlin",
-        Language::Python => "python",
-        Language::TypeScript => "typescript",
-        Language::Toml => "toml",
-        Language::Markdown => "markdown",
-        Language::PlainText => "plaintext",
-    }
-}
-
 impl LspClient {
     pub fn new(language: Language, root: &Path) -> Self {
         Self {
@@ -240,6 +228,7 @@ impl LspClient {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
+        let options = self.initialization_options();
         self.request(
             "initialize",
             json!({
@@ -256,13 +245,21 @@ impl LspClient {
                     },
                     "workspace": {"configuration": true, "workspaceFolders": true}
                 },
-                "initializationOptions": {
-                    "checkOnSave": true,
-                    "check": {"command": "check"},
-                    "diagnostics": {"enable": true}
-                }
+                "initializationOptions": options
             }),
         )
+    }
+
+    /// Server-specific options; only rust-analyzer needs any today.
+    fn initialization_options(&self) -> Value {
+        match self.language {
+            Language::Rust => json!({
+                "checkOnSave": true,
+                "check": {"command": "check"},
+                "diagnostics": {"enable": true}
+            }),
+            _ => Value::Null,
+        }
     }
 
     pub fn shutdown(&mut self) -> Vec<Value> {
@@ -296,7 +293,7 @@ impl LspClient {
             "textDocument/didOpen",
             json!({"textDocument": {
                 "uri": path_to_uri(path),
-                "languageId": language_id(self.language),
+                "languageId": Language::from_path(path).lsp_id(path),
                 "version": 1,
                 "text": text
             }}),
@@ -485,34 +482,160 @@ impl LspClient {
     }
 }
 
-/// Locate a language server binary for `lang` (only Rust is wired today).
-pub fn find_server(lang: Language) -> Option<PathBuf> {
-    if lang != Language::Rust {
-        return None;
+/// How to start a language server: program and arguments.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ServerSpec {
+    pub program: PathBuf,
+    pub args: Vec<String>,
+}
+
+/// A server that can serve a language, tried in order.
+#[derive(Clone, Copy, Debug)]
+pub struct ServerCandidate {
+    pub exe: &'static str,
+    pub args: &'static [&'static str],
+}
+
+/// Known servers per language family, most capable first.
+pub fn candidates(lang: Language) -> &'static [ServerCandidate] {
+    match lang.server_family() {
+        Language::Rust => &[ServerCandidate {
+            exe: "rust-analyzer",
+            args: &[],
+        }],
+        Language::Kotlin => &[
+            ServerCandidate {
+                exe: "kotlin-language-server",
+                args: &[],
+            },
+            ServerCandidate {
+                exe: "kotlin-lsp",
+                args: &["--stdio"],
+            },
+        ],
+        Language::Java => &[ServerCandidate {
+            exe: "jdtls",
+            args: &[],
+        }],
+        Language::Python => &[
+            ServerCandidate {
+                exe: "basedpyright-langserver",
+                args: &["--stdio"],
+            },
+            ServerCandidate {
+                exe: "pyright-langserver",
+                args: &["--stdio"],
+            },
+            ServerCandidate {
+                exe: "pylsp",
+                args: &[],
+            },
+            ServerCandidate {
+                exe: "ruff",
+                args: &["server"],
+            },
+        ],
+        Language::TypeScript => &[ServerCandidate {
+            exe: "typescript-language-server",
+            args: &["--stdio"],
+        }],
+        Language::Go => &[ServerCandidate {
+            exe: "gopls",
+            args: &[],
+        }],
+        Language::Cpp => &[ServerCandidate {
+            exe: "clangd",
+            args: &["--background-index"],
+        }],
+        Language::Shell => &[ServerCandidate {
+            exe: "bash-language-server",
+            args: &["start"],
+        }],
+        Language::Json => &[ServerCandidate {
+            exe: "vscode-json-language-server",
+            args: &["--stdio"],
+        }],
+        Language::Toml => &[ServerCandidate {
+            exe: "taplo",
+            args: &["lsp", "stdio"],
+        }],
+        Language::Markdown => &[ServerCandidate {
+            exe: "marksman",
+            args: &["server"],
+        }],
+        Language::JavaScript | Language::C | Language::PlainText => &[],
     }
-    let exe = if cfg!(windows) {
-        "rust-analyzer.exe"
-    } else {
-        "rust-analyzer"
+}
+
+/// What to install when no server for `lang` is found.
+pub fn install_hint(lang: Language) -> &'static str {
+    match lang.server_family() {
+        Language::Rust => "rustup component add rust-analyzer",
+        Language::Kotlin => "install kotlin-language-server",
+        Language::Java => "install Eclipse JDT LS (jdtls)",
+        Language::Python => "pip install basedpyright  (or: npm i -g pyright)",
+        Language::TypeScript => "npm i -g typescript typescript-language-server",
+        Language::Go => "go install golang.org/x/tools/gopls@latest",
+        Language::Cpp => "install clangd (apt install clangd)",
+        Language::Shell => "npm i -g bash-language-server",
+        Language::Json => "npm i -g vscode-langservers-extracted",
+        Language::Toml => "cargo install taplo-cli --features lsp",
+        Language::Markdown => "install marksman",
+        Language::JavaScript | Language::C | Language::PlainText => "",
+    }
+}
+
+/// Directories searched after `PATH`: where language toolchains put binaries.
+fn extra_bin_dirs() -> Vec<PathBuf> {
+    let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")) else {
+        return Vec::new();
     };
-    if let Some(p) = crate::state::which(exe) {
+    let home = PathBuf::from(home);
+    let mut dirs = vec![
+        home.join(".cargo/bin"),
+        home.join(".local/bin"),
+        home.join("go/bin"),
+        home.join(".n/bin"),
+        home.join(".npm-global/bin"),
+        home.join(".bun/bin"),
+    ];
+    // rustup toolchains (rust-analyzer ships there), preferring stable.
+    if let Ok(rd) = std::fs::read_dir(home.join(".rustup/toolchains")) {
+        let mut tc: Vec<PathBuf> = rd.flatten().map(|e| e.path().join("bin")).collect();
+        tc.sort_by_key(|p| !p.to_string_lossy().contains("stable"));
+        dirs.extend(tc);
+    }
+    // nvm installs one bin directory per node version; newest first.
+    if let Ok(rd) = std::fs::read_dir(home.join(".nvm/versions/node")) {
+        let mut v: Vec<PathBuf> = rd.flatten().map(|e| e.path().join("bin")).collect();
+        v.sort();
+        v.reverse();
+        dirs.extend(v);
+    }
+    dirs
+}
+
+fn locate(exe: &str, extra: &[PathBuf]) -> Option<PathBuf> {
+    let exe = if cfg!(windows) {
+        format!("{exe}.exe")
+    } else {
+        exe.to_owned()
+    };
+    if let Some(p) = crate::state::which(&exe) {
         return Some(PathBuf::from(p));
     }
-    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
-    let home = PathBuf::from(home);
-    let cargo_bin = home.join(".cargo/bin").join(exe);
-    if cargo_bin.is_file() {
-        return Some(cargo_bin);
-    }
-    // rustup toolchains, preferring stable.
-    let mut candidates: Vec<PathBuf> = std::fs::read_dir(home.join(".rustup/toolchains"))
-        .ok()?
-        .flatten()
-        .map(|e| e.path().join("bin").join(exe))
-        .filter(|p| p.is_file())
-        .collect();
-    candidates.sort_by_key(|p| !p.to_string_lossy().contains("stable"));
-    candidates.into_iter().next()
+    extra.iter().map(|d| d.join(&exe)).find(|p| p.is_file())
+}
+
+/// Locate a language server for `lang`.
+pub fn find_server(lang: Language) -> Option<ServerSpec> {
+    let extra = extra_bin_dirs();
+    candidates(lang).iter().find_map(|c| {
+        locate(c.exe, &extra).map(|program| ServerSpec {
+            program,
+            args: c.args.iter().map(|a| (*a).to_owned()).collect(),
+        })
+    })
 }
 
 #[cfg(test)]
