@@ -429,11 +429,18 @@ fn plugins_lists_detects_installs_and_disables() {
         "Debugging",
         "Maze & Daedalus",
         "Rust (rust-analyzer)",
-        "Not found · Install sets it up: rustup component add rust-analyzer",
         "HTML Language Server",
     ] {
         assert!(h.has(s), "{s:?} missing: {:?}", h.texts);
     }
+    // Install is offered only when its toolchain is here; otherwise the
+    // row says what is missing.
+    assert!(
+        h.has("Not found · Install sets it up: rustup component add rust-analyzer")
+            || h.has("Not found · Installing needs rustup, which was not found"),
+        "{:?}",
+        h.texts
+    );
     assert!(h.has("installed · Install sets language servers up in the background"));
 
     h.click("Debugging");
@@ -528,7 +535,7 @@ fn plugin_install_runs_in_background_and_disabled_server_is_skipped() {
             .clipboard_out
             .as_deref()
             .unwrap_or("")
-            .contains("jdtls")
+            .contains("JDT LS")
     );
 
     // A disabled language server is not started when a project opens.

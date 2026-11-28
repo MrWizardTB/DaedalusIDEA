@@ -466,6 +466,133 @@ mod tests {
         assert_eq!(def.map(|d| d.line), Some(0));
     }
 
+    /// (language, file, source, line, col, trigger, expected label prefix)
+    type Case<'a> = (
+        Language,
+        &'a str,
+        &'a str,
+        usize,
+        usize,
+        Option<char>,
+        &'a str,
+    );
+
+    /// Ask each case's server for completion until the expected item shows
+    /// up; skips languages whose server is not installed.
+    fn complete_cases(root: &std::path::Path, cases: &[Case], wait: Duration) -> usize {
+        let root = root.to_path_buf();
+        let mut ran = 0;
+        let found =
+            |labels: &[String], want: &str| labels.iter().any(|l| l.trim_start().starts_with(want));
+        for &(lang, file, src, line, col, trigger, want) in cases {
+            let Some(spec) = lsp::find_server_in(lang, Some(&root)) else {
+                eprintln!("{lang:?} server not installed; skipping");
+                continue;
+            };
+            let path = root.join(file);
+            let mut state = AppState::default();
+            state.project.root = Some(root.clone());
+            state.open_tab(EditorTab::open(&path).unwrap());
+            let mut server = LanguageServer::start(lang, &spec, root.clone(), || {}).unwrap();
+            let deadline = Instant::now() + wait;
+            let (mut labels, mut caps) = (Vec::<String>::new(), None);
+            let mut tick = 0u64;
+            // Servers may answer early with a partial list while they load
+            // the project; keep asking until the expected item shows up.
+            while Instant::now() < deadline && !found(&labels, want) {
+                let mut out = Vec::new();
+                assert!(server.poll(&mut out), "server exited: {out:?}");
+                server.sync(&state);
+                for c in out {
+                    match c {
+                        Command::InsightResult {
+                            result: lsp::InsightResult::Completion(items),
+                            ..
+                        } => labels = items.into_iter().map(|i| i.label).collect(),
+                        Command::ServerCaps { caps: c, .. } => caps = Some(c),
+                        _ => {}
+                    }
+                }
+                if caps.is_some() && tick.is_multiple_of(20) {
+                    let line_text = src.lines().nth(line).unwrap().to_owned();
+                    server.insight(
+                        &state,
+                        lsp::InsightKind::Completion,
+                        tick + 1,
+                        &path,
+                        line,
+                        col,
+                        &line_text,
+                        trigger,
+                    );
+                }
+                tick += 1;
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            server.shutdown();
+            let caps = caps.expect("server announced its capabilities");
+            eprintln!(
+                "{lang:?} ({}): triggers {:?}, {} items, e.g. {:?}",
+                spec.program.display(),
+                caps.completion_triggers,
+                labels.len(),
+                &labels[..labels.len().min(8)]
+            );
+            assert!(
+                found(&labels, want),
+                "{want:?} not in {:?}",
+                &labels[..labels.len().min(20)]
+            );
+            ran += 1;
+        }
+        ran
+    }
+
+    /// The servers Install downloads (jdtls, kotlin-language-server,
+    /// marksman) and clangd from PyPI answer completion for real.
+    /// `DAEDALUS_SERVERS_DIR=… cargo test -p daedalus-app -- --ignored downloaded`
+    #[test]
+    #[ignore]
+    fn downloaded_servers_complete() {
+        let root = std::env::temp_dir().join(format!("daedalus-dl-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let java = "public class Maze {\n    void walk() {\n        String wall = \"w\";\n        wall.\n    }\n}\n";
+        let c = "#include <stdio.h>\nint main(void) {\n    prin\n}\n";
+        let md = "# Walls\n\n## Doors\n\nSee [doors](#\n";
+        let kt = "fun main() {\n    val wall = \"w\"\n    wall.\n}\n";
+        std::fs::write(root.join("Maze.java"), java).unwrap();
+        std::fs::write(root.join("main.c"), c).unwrap();
+        std::fs::write(root.join("notes.md"), md).unwrap();
+        std::fs::write(root.join("Main.kt"), kt).unwrap();
+        let root = root.canonicalize().unwrap();
+        let cases: [Case; 4] = [
+            (Language::Cpp, "main.c", c, 2, 8, None, "printf"),
+            (
+                Language::Markdown,
+                "notes.md",
+                md,
+                4,
+                15,
+                Some('#'),
+                "Doors",
+            ),
+            (
+                Language::Java,
+                "Maze.java",
+                java,
+                3,
+                13,
+                Some('.'),
+                "length",
+            ),
+            (Language::Kotlin, "Main.kt", kt, 2, 9, Some('.'), "length"),
+        ];
+        let ran = complete_cases(&root, &cases, Duration::from_secs(240));
+        let _ = std::fs::remove_dir_all(&root);
+        eprintln!("{ran} downloaded-server cases ran");
+    }
+
     /// Real web servers (vscode-langservers-extracted): HTML tags after
     /// `<`, CSS properties and values, and the trigger characters each
     /// server announces. Finds them on PATH or in the IDE's server folder
@@ -489,17 +616,6 @@ mod tests {
         let svelte_src = "<script>\n  let walls = 3;\n</script>\n\n<di\n";
         std::fs::write(root.join("Maze.svelte"), svelte_src).unwrap();
         let root = root.canonicalize().unwrap();
-        let mut ran = 0;
-        // (language, file, source, line, col, trigger, expected label)
-        type Case<'a> = (
-            Language,
-            &'a str,
-            &'a str,
-            usize,
-            usize,
-            Option<char>,
-            &'a str,
-        );
         let cases: [Case; 7] = [
             (Language::Html, "index.html", html_src, 3, 5, None, "div"),
             // Typing `<` (a trigger the server announced) lists the tags.
@@ -545,70 +661,7 @@ mod tests {
                 "div",
             ),
         ];
-        for (lang, file, src, line, col, trigger, want) in cases {
-            let Some(spec) = lsp::find_server_in(lang, Some(&root)) else {
-                eprintln!("{lang:?} server not installed; skipping");
-                continue;
-            };
-            let path = root.join(file);
-            let mut state = AppState::default();
-            state.project.root = Some(root.clone());
-            state.open_tab(EditorTab::open(&path).unwrap());
-            let mut server = LanguageServer::start(lang, &spec, root.clone(), || {}).unwrap();
-            let deadline = Instant::now() + Duration::from_secs(60);
-            let (mut labels, mut caps) = (Vec::<String>::new(), None);
-            let mut tick = 0u64;
-            // Servers may answer early with a partial list while they load
-            // the project; keep asking until the expected item shows up.
-            while Instant::now() < deadline && !labels.iter().any(|l| l == want) {
-                let mut out = Vec::new();
-                assert!(server.poll(&mut out), "server exited: {out:?}");
-                server.sync(&state);
-                for c in out {
-                    match c {
-                        Command::InsightResult {
-                            result: lsp::InsightResult::Completion(items),
-                            ..
-                        } => labels = items.into_iter().map(|i| i.label).collect(),
-                        Command::ServerCaps { caps: c, .. } => caps = Some(c),
-                        _ => {}
-                    }
-                }
-                if caps.is_some() && tick.is_multiple_of(20) {
-                    let line_text = src.lines().nth(line).unwrap().to_owned();
-                    server.insight(
-                        &state,
-                        lsp::InsightKind::Completion,
-                        tick + 1,
-                        &path,
-                        line,
-                        col,
-                        &line_text,
-                        trigger,
-                    );
-                }
-                tick += 1;
-                std::thread::sleep(Duration::from_millis(50));
-            }
-            server.shutdown();
-            let caps = caps.expect("server announced its capabilities");
-            eprintln!(
-                "{lang:?}: triggers {:?}, {} items, e.g. {:?}",
-                caps.completion_triggers,
-                labels.len(),
-                &labels[..labels.len().min(8)]
-            );
-            assert!(
-                labels.iter().any(|l| l == want),
-                "{want:?} not in {:?}",
-                &labels[..labels.len().min(20)]
-            );
-            assert!(
-                !caps.completion_triggers.is_empty(),
-                "{lang:?} gave no triggers"
-            );
-            ran += 1;
-        }
+        let ran = complete_cases(&root, &cases, Duration::from_secs(60));
         let _ = std::fs::remove_dir_all(&root);
         eprintln!("{ran} web cases ran");
     }

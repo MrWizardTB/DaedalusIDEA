@@ -90,8 +90,11 @@ fn install_banner(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
         }
         ServerPhase::Missing(why) => {
             let failed = why.starts_with("install failed");
+            let blocker = daedalus_core::servers::install_blocker(lang);
             let text = if failed {
                 format!("{name} support: {why}")
+            } else if let Some(b) = &blocker {
+                format!("{name}: no language server. {b}.")
             } else if recipe.is_automatic() {
                 format!("{name}: no language server, so no completion, hover or error checking.")
             } else {
@@ -108,7 +111,7 @@ fn install_banner(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
                 {
                     bus.push(Command::ShowWindow(daedalus_core::WindowId::Plugins));
                 }
-                if recipe.is_automatic() {
+                if recipe.is_automatic() && blocker.is_none() {
                     let label = if failed { "Retry" } else { "Install" };
                     if widgets::button_sized(ui, widgets::ButtonKind::Accent, label, None, 24.0)
                         .on_hover_text(format!(

@@ -230,6 +230,15 @@ fn plugin_row(ui: &mut Ui, def: &'static PluginDef, state: &AppState, cmds: &mut
             widgets::text(&mut b, "Installing…", theme::ui_font(12.0), theme::ACCENT);
             b.add(egui::Spinner::new().size(14.0).color(theme::ACCENT));
         }
+        Some(Detected::Missing) if auto_recipe(def).is_some() && install_blocker(def).is_some() => {
+            widgets::text(
+                &mut b,
+                "Can't install yet",
+                theme::ui_font(12.0),
+                theme::TEXT_DIM,
+            )
+            .on_hover_text(install_blocker(def).unwrap_or_default());
+        }
         Some(Detected::Missing) if auto_recipe(def).is_some() => {
             let recipe = auto_recipe(def).unwrap_or(daedalus_core::servers::Recipe::Manual(""));
             if widgets::button_sized(&mut b, ButtonKind::Accent, "Install", None, 28.0)
@@ -357,10 +366,14 @@ fn meta_line(def: &PluginDef, status: Option<&Detected>, enabled: bool) -> (Stri
             }
             (s, theme::TEXT_DIM)
         }
-        Some(Detected::Missing) if def.install.is_empty() => {
+        Some(Detected::Missing) if def.install.is_empty() && auto_recipe(def).is_none() => {
             (format!("Not found · {}", def.note), theme::WARNING)
         }
         Some(Detected::Missing) => match auto_recipe(def) {
+            Some(_) if install_blocker(def).is_some() => (
+                format!("Not found · {}", install_blocker(def).unwrap_or_default()),
+                theme::WARNING,
+            ),
             Some(r) => (
                 format!("Not found · Install sets it up: {}", r.describe()),
                 theme::WARNING,
@@ -374,6 +387,14 @@ fn meta_line(def: &PluginDef, status: Option<&Detected>, enabled: bool) -> (Stri
 fn auto_recipe(def: &PluginDef) -> Option<daedalus_core::servers::Recipe> {
     match def.probe {
         Probe::Lsp(lang) => Some(daedalus_core::servers::recipe(lang)).filter(|r| r.is_automatic()),
+        _ => None,
+    }
+}
+
+/// Why Install cannot work here yet (its toolchain is missing).
+fn install_blocker(def: &PluginDef) -> Option<String> {
+    match def.probe {
+        Probe::Lsp(lang) => daedalus_core::servers::install_blocker(lang),
         _ => None,
     }
 }

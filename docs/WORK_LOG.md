@@ -127,6 +127,20 @@ the problems found along the way, and what is still left to do.
   - rust-analyzer still passes with snippets on.
   - The install path itself was run for real (npm into a scratch folder).
 
+### Why languages did not start, and the fix
+- **What was wrong.** Started from the file manager, the IDE sees only the desktop's `PATH` (not `.bashrc`). Apart from rust-analyzer and TypeScript 7, no language server was on this machine. Java, Kotlin, C/C++ and Markdown had no Install button, only "Copy steps". C/C++'s Install typed `sudo apt install clangd` into a terminal. Go offered Install even though Go itself is not installed, so it could only fail.
+- **One-click install for Java, Kotlin, C/C++ and Markdown:**
+  - A new "download" recipe fetches a release with curl (or wget) and unpacks it with tar or unzip into the IDE's server folder. Each folder is emptied first, so an update never mixes versions.
+  - **Java:** current jdtls (snapshot and milestone 1.63) needs Java 25, and this machine has Java 21, so jdtls stopped at once ("osgi.ee JavaSE 25"). Install also downloads an Eclipse Temurin 25 JRE, and jdtls is started with `--java-executable` pointing at it.
+  - **Kotlin:** kotlin-language-server (runs on the system Java).
+  - **Markdown:** marksman.
+  - **C/C++:** clangd from LLVM's PyPI builds, in the IDE's private venv, so no sudo.
+- **No dead Install buttons:** when the toolchain an install needs is missing, the bar and the Plugins window say what is missing ("Installing needs Go, which was not found").
+- **Checked for real**, on the desktop `PATH`:
+  - All four were installed into a scratch folder.
+  - Each answered completion: Java `wall.` gave 61 String methods, Kotlin `length`, clangd `printf`, marksman the heading `Doors`.
+  - The bars and the Plugins window were checked in the release build.
+
 ---
 
 ## 3. How the work was checked
@@ -174,6 +188,7 @@ Always build through `scripts/cargo-safe`, and never run two builds at once.
 
 ## 6. Dependencies
 
+- **No new crates** for the downloads: they use the system's curl/wget, tar and unzip.
 - **Original list:** eframe/egui, ropey, tree-sitter, git2, rusqlite, serde, toml.
 - **Approved during the work:**
   - tree-sitter-html and tree-sitter-css, for web highlighting.

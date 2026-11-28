@@ -100,10 +100,30 @@ above the editor offers **Install**. The IDE installs it in the
 background with the toolchain that ships it, then starts it; there is
 nothing to type. npm packages go into
 `~/.local/share/daedalusIDEA/servers/npm/<language>/` and pip packages
-into a private venv there; rust-analyzer uses `rustup component add`,
-gopls `go install`. Nothing is installed globally. jdtls, Kotlin, clangd
-and marksman still need a manual install; the bar says how. Plugins ›
-Install does the same.
+(basedpyright, and clangd from LLVM's PyPI builds, so no sudo) into a
+private venv there. jdtls, kotlin-language-server and marksman are
+downloaded from their releases with curl or wget and unpacked there;
+current jdtls needs Java 25, so its Install also downloads an Eclipse
+Temurin 25 runtime used only by jdtls. rust-analyzer uses `rustup
+component add`, gopls `go install`. Nothing is installed globally.
+Plugins › Install does the same.
+
+When the toolchain an install needs is missing (Go for gopls, Java for
+Kotlin, npm for the web servers), the bar and the Plugins window say so
+instead of offering Install.
+
+The IDE does not read your shell's `.bashrc`: started from a desktop
+launcher or file manager it sees only the desktop session's `PATH`.
+That is why it also looks in the toolchain folders and its own server
+folder.
+
+Real-server checks (network, slow, so ignored by default):
+
+```sh
+DAEDALUS_SERVERS_DIR=/tmp/srv DAEDALUS_INSTALL_LANGS="Java,Kotlin,Markdown,C++" \
+  cargo test -p daedalus-core -- --ignored real_install
+DAEDALUS_SERVERS_DIR=/tmp/srv cargo test -p daedalus-app -- --ignored downloaded
+```
 
 ## Code insight
 

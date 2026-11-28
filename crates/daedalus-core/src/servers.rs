@@ -2,7 +2,8 @@
 //! besides `PATH` (the project's `node_modules/.bin`, the IDE's own server
 //! folder) and how it installs a missing one in the background with the
 //! toolchain that ships it (npm or bun, pip in a private venv, rustup, go,
-//! cargo). Nothing is installed globally: npm and pip packages go into the
+//! cargo), or by downloading the server's release (jdtls, Kotlin,
+//! marksman) with curl or wget. Nothing is installed globally: npm and pip packages go into the
 //! IDE's folder (one npm folder per language, so Vue's TypeScript 6 and
 //! the TypeScript 7 server never overwrite each other), so removing that
 //! folder removes them.
@@ -24,8 +25,157 @@ pub enum Recipe {
     Go(&'static str),
     /// `cargo install …`.
     Cargo(&'static [&'static str]),
+    /// Release archives (or single programs) downloaded into the IDE's
+    /// folder and unpacked there, in order.
+    Download(&'static [Download]),
     /// No automatic install; the text says what to do.
     Manual(&'static str),
+}
+
+/// What a downloaded release looks like.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Archive {
+    TarGz,
+    Zip,
+    /// The download is the program itself.
+    Exe(&'static str),
+}
+
+/// A server (or the runtime it needs) shipped as a release download.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Download {
+    /// Shown to the user ("Eclipse JDT LS").
+    pub name: &'static str,
+    pub url: &'static str,
+    pub archive: Archive,
+    /// Folder inside the IDE's server folder it is unpacked into.
+    pub folder: &'static str,
+    /// Leading path parts dropped when unpacking (a versioned top folder).
+    pub strip: u8,
+    /// Where the server's programs are, relative to `folder`; `None` for
+    /// a runtime that is not searched for servers.
+    pub bin: Option<&'static str>,
+    /// Programs the server itself runs on, with a name for messages.
+    pub needs: &'static [(&'static str, &'static str)],
+}
+
+const JDTLS: Download = Download {
+    name: "Eclipse JDT LS",
+    url: "https://download.eclipse.org/jdtls/snapshots/jdt-language-server-latest.tar.gz",
+    archive: Archive::TarGz,
+    folder: "jdtls",
+    strip: 0,
+    bin: Some("bin"),
+    // The `jdtls` launcher is a Python script.
+    needs: &[("python3", "Python 3")],
+};
+
+/// Current jdtls runs on Java 25, newer than most installed JDKs, so it
+/// gets its own Eclipse Temurin runtime (`--java-executable`).
+const JDTLS_JRE_FOLDER: &str = "jdtls-jre";
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+const JRE_URL: Option<&str> =
+    Some("https://api.adoptium.net/v3/binary/latest/25/ga/linux/x64/jre/hotspot/normal/eclipse");
+#[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+const JRE_URL: Option<&str> = Some(
+    "https://api.adoptium.net/v3/binary/latest/25/ga/linux/aarch64/jre/hotspot/normal/eclipse",
+);
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+const JRE_URL: Option<&str> =
+    Some("https://api.adoptium.net/v3/binary/latest/25/ga/mac/aarch64/jre/hotspot/normal/eclipse");
+#[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+const JRE_URL: Option<&str> =
+    Some("https://api.adoptium.net/v3/binary/latest/25/ga/mac/x64/jre/hotspot/normal/eclipse");
+#[cfg(not(any(
+    all(
+        target_os = "linux",
+        any(target_arch = "x86_64", target_arch = "aarch64")
+    ),
+    target_os = "macos"
+)))]
+const JRE_URL: Option<&str> = None;
+
+const JDTLS_JRE: Download = Download {
+    name: "Java 25 runtime",
+    url: match JRE_URL {
+        Some(u) => u,
+        None => "",
+    },
+    archive: Archive::TarGz,
+    folder: JDTLS_JRE_FOLDER,
+    strip: 1,
+    bin: None,
+    needs: &[],
+};
+
+static JAVA_DOWNLOADS: [Download; 2] = [JDTLS, JDTLS_JRE];
+/// Without a runtime download for this platform, Java 25 must be installed.
+static JAVA_DOWNLOADS_SYSTEM: [Download; 1] = [Download {
+    needs: &[("java", "Java 25 or newer"), ("python3", "Python 3")],
+    ..JDTLS
+}];
+
+static KOTLIN_LS: [Download; 1] = [Download {
+    name: "kotlin-language-server",
+    url: "https://github.com/fwcd/kotlin-language-server/releases/latest/download/server.zip",
+    archive: Archive::Zip,
+    folder: "kotlin",
+    strip: 0,
+    bin: Some("server/bin"),
+    needs: &[("java", "Java")],
+}];
+
+/// marksman ships one self-contained program per platform.
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+const MARKSMAN_URL: Option<&str> =
+    Some("https://github.com/artempyanykh/marksman/releases/latest/download/marksman-linux-x64");
+#[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+const MARKSMAN_URL: Option<&str> =
+    Some("https://github.com/artempyanykh/marksman/releases/latest/download/marksman-linux-arm64");
+#[cfg(target_os = "macos")]
+const MARKSMAN_URL: Option<&str> =
+    Some("https://github.com/artempyanykh/marksman/releases/latest/download/marksman-macos");
+#[cfg(all(windows, target_arch = "x86_64"))]
+const MARKSMAN_URL: Option<&str> =
+    Some("https://github.com/artempyanykh/marksman/releases/latest/download/marksman.exe");
+#[cfg(not(any(
+    all(
+        target_os = "linux",
+        any(target_arch = "x86_64", target_arch = "aarch64")
+    ),
+    target_os = "macos",
+    all(windows, target_arch = "x86_64")
+)))]
+const MARKSMAN_URL: Option<&str> = None;
+
+static MARKSMAN: [Download; 1] = [Download {
+    name: "marksman",
+    url: match MARKSMAN_URL {
+        Some(u) => u,
+        None => "",
+    },
+    archive: Archive::Exe(if cfg!(windows) {
+        "marksman.exe"
+    } else {
+        "marksman"
+    }),
+    folder: "marksman",
+    strip: 0,
+    bin: Some("bin"),
+    needs: &[],
+}];
+
+/// The Java runtime the IDE downloaded for jdtls, if any.
+pub fn jdtls_java() -> Option<PathBuf> {
+    let java = managed_dir()?
+        .join(JDTLS_JRE_FOLDER)
+        .join(if cfg!(target_os = "macos") {
+            "Contents/Home/bin/java"
+        } else {
+            "bin/java"
+        });
+    java.is_file().then_some(java)
 }
 
 /// The install recipe for `lang`'s server family.
@@ -45,11 +195,12 @@ pub fn recipe(lang: Language) -> Recipe {
         Language::Vue => Recipe::Npm(&["typescript@6", "@vue/language-server@2"]),
         Language::Svelte => Recipe::Npm(&["typescript@6", "svelte-language-server"]),
         Language::Toml => Recipe::Cargo(&["taplo-cli", "--locked", "--features", "lsp"]),
-        Language::Kotlin => Recipe::Manual(
-            "Download kotlin-language-server from its GitHub releases and put it on PATH.",
-        ),
-        Language::Java => Recipe::Manual("Install Eclipse JDT LS and put jdtls on PATH."),
-        Language::Cpp => Recipe::Manual("Install clangd with your package manager."),
+        Language::Kotlin => Recipe::Download(&KOTLIN_LS),
+        Language::Java if JRE_URL.is_some() => Recipe::Download(&JAVA_DOWNLOADS),
+        Language::Java => Recipe::Download(&JAVA_DOWNLOADS_SYSTEM),
+        // LLVM's clangd builds are published on PyPI: no root needed.
+        Language::Cpp => Recipe::Pip(&["clangd"]),
+        Language::Markdown if MARKSMAN_URL.is_some() => Recipe::Download(&MARKSMAN),
         Language::Markdown => {
             Recipe::Manual("Download marksman from its GitHub releases and put it on PATH.")
         }
@@ -70,6 +221,13 @@ impl Recipe {
             Self::Rustup(c) => format!("rustup component add {c}"),
             Self::Go(m) => format!("go install {m}@latest"),
             Self::Cargo(a) => format!("cargo install {}", a.join(" ")),
+            Self::Download(d) => {
+                let parts: Vec<String> = d
+                    .iter()
+                    .map(|d| format!("{} from {}", d.name, host(d.url)))
+                    .collect();
+                format!("download {}", parts.join(" and "))
+            }
             Self::Manual(t) => t.to_owned(),
         }
     }
@@ -82,9 +240,25 @@ impl Recipe {
             Self::Rustup(_) => "rustup",
             Self::Go(_) => "Go",
             Self::Cargo(_) => "cargo",
+            Self::Download(_) => "curl or wget",
             Self::Manual(_) => "",
         }
     }
+}
+
+fn host(url: &str) -> &str {
+    let rest = url.split_once("://").map_or(url, |(_, r)| r);
+    rest.split('/').next().unwrap_or(rest)
+}
+
+/// Why `lang`'s server cannot be installed automatically on this machine
+/// (a toolchain is missing), or `None` when Install will work.
+pub fn install_blocker(lang: Language) -> Option<String> {
+    if !recipe(lang).is_automatic() {
+        return None;
+    }
+    let dir = managed_dir().unwrap_or_default();
+    plan(lang, &dir, crate::lsp::locate_exe).err()
 }
 
 /// One program run of an install.
@@ -141,6 +315,18 @@ pub fn bin_dirs_in(dir: &Path) -> Vec<PathBuf> {
         .unwrap_or_default();
     out.sort();
     out.push(venv_bin(&dir.join("python")));
+    for lang in Language::ALL {
+        if let Recipe::Download(list) = recipe(lang) {
+            for d in list {
+                let Some(bin) = d.bin.map(|b| dir.join(d.folder).join(b)) else {
+                    continue;
+                };
+                if !out.contains(&bin) {
+                    out.push(bin);
+                }
+            }
+        }
+    }
     out
 }
 
@@ -269,8 +455,108 @@ pub fn plan(
                 cwd: None,
             }]
         }
+        Recipe::Download(list) => {
+            let mut steps = Vec::new();
+            for d in list {
+                steps.extend(download_steps(d, dir, &locate)?);
+            }
+            steps
+        }
         Recipe::Manual(text) => return Err(text.to_owned()),
     })
+}
+
+/// Fetch `d` with curl (or wget) and unpack it into its folder.
+fn download_steps(
+    d: &Download,
+    dir: &Path,
+    locate: &impl Fn(&str) -> Option<PathBuf>,
+) -> Result<Vec<Step>, String> {
+    for (program, what) in d.needs {
+        if locate(program).is_none() {
+            return Err(format!("{} needs {what}, which was not found", d.name));
+        }
+    }
+    let need = |what: &str| format!("Installing needs {what}, which was not found");
+    let dest = dir.join(d.folder);
+    let s = |p: &Path| p.to_string_lossy().into_owned();
+    // Archives are fetched next to their folder, which is emptied before
+    // unpacking so an update never mixes old and new files.
+    let file = match d.archive {
+        Archive::TarGz => dir.join(format!("{}.download.tar.gz", d.folder)),
+        Archive::Zip => dir.join(format!("{}.download.zip", d.folder)),
+        Archive::Exe(exe) => dest.join(d.bin.unwrap_or("")).join(exe),
+    };
+    let fetch_cwd = file.parent().map(Path::to_path_buf);
+    let mut steps = vec![if let Some(curl) = locate("curl") {
+        Step {
+            program: curl,
+            args: vec![
+                "-fsSL".into(),
+                "--retry".into(),
+                "2".into(),
+                "-o".into(),
+                s(&file),
+                d.url.into(),
+            ],
+            cwd: fetch_cwd,
+        }
+    } else if let Some(wget) = locate("wget") {
+        Step {
+            program: wget,
+            args: vec!["-q".into(), "-O".into(), s(&file), d.url.into()],
+            cwd: fetch_cwd,
+        }
+    } else {
+        return Err(need("curl or wget"));
+    }];
+    if !matches!(d.archive, Archive::Exe(_)) {
+        let rm = locate("rm").ok_or_else(|| need("rm"))?;
+        steps.push(Step {
+            program: rm,
+            args: vec!["-rf".into(), s(&dest)],
+            cwd: Some(dir.to_path_buf()),
+        });
+    }
+    match d.archive {
+        Archive::TarGz => {
+            let mut args = vec!["-xzf".into(), s(&file), "-C".into(), s(&dest)];
+            if d.strip > 0 {
+                args.push(format!("--strip-components={}", d.strip));
+            }
+            steps.push(Step {
+                program: locate("tar").ok_or_else(|| need("tar"))?,
+                args,
+                cwd: Some(dest.clone()),
+            })
+        }
+        Archive::Zip => steps.push(Step {
+            program: locate("unzip").ok_or_else(|| need("unzip"))?,
+            args: vec!["-q".into(), "-o".into(), s(&file), "-d".into(), s(&dest)],
+            cwd: Some(dest.clone()),
+        }),
+        Archive::Exe(_) => {}
+    }
+    if !matches!(d.archive, Archive::Exe(_))
+        && let Some(rm) = locate("rm")
+    {
+        steps.push(Step {
+            program: rm,
+            args: vec!["-f".into(), s(&file)],
+            cwd: None,
+        });
+    }
+    if matches!(d.archive, Archive::Exe(_))
+        && !cfg!(windows)
+        && let Some(chmod) = locate("chmod")
+    {
+        steps.push(Step {
+            program: chmod,
+            args: vec!["+x".into(), s(&file)],
+            cwd: None,
+        });
+    }
+    Ok(steps)
 }
 
 /// Run `steps` one after another; the last lines of a failing step's
@@ -324,7 +610,7 @@ mod tests {
         );
         assert_eq!(recipe(Language::Html), recipe(Language::Css));
         assert!(recipe(Language::Vue).is_automatic());
-        assert!(!recipe(Language::Java).is_automatic());
+        assert!(recipe(Language::Java).is_automatic());
         assert_eq!(
             recipe(Language::JavaScript).describe(),
             "npm install typescript@7"
@@ -357,7 +643,43 @@ mod tests {
         let none = |_: &str| None;
         let e = plan(Language::Html, dir, none).unwrap_err();
         assert!(e.contains("Node.js"), "{e}");
-        assert!(plan(Language::Java, dir, found).is_err());
+        // jdtls is downloaded and unpacked into its own folder.
+        let steps = plan(Language::Java, dir, found).unwrap();
+        assert_eq!(steps[0].program, Path::new("/usr/bin/curl"));
+        assert!(
+            steps[0]
+                .args
+                .iter()
+                .any(|a| a.contains("jdt-language-server"))
+        );
+        assert_eq!(steps[1].args, ["-rf", "/srv/ide/jdtls"]);
+        assert_eq!(steps[2].program, Path::new("/usr/bin/tar"));
+        assert!(steps[2].args.contains(&"/srv/ide/jdtls".to_owned()));
+        assert!(bin_dirs_in(dir).contains(&dir.join("jdtls/bin")));
+        assert!(bin_dirs_in(dir).contains(&dir.join("kotlin/server/bin")));
+        // …with its own Java 25 runtime (version folder stripped).
+        let jre = steps.iter().find(|s| {
+            s.program.ends_with("tar") && s.args.contains(&"/srv/ide/jdtls-jre".to_owned())
+        });
+        assert!(
+            jre.is_some_and(|s| s.args.contains(&"--strip-components=1".to_owned())),
+            "{steps:?}"
+        );
+        // Kotlin runs on the system Java: without it, say so before downloading.
+        let no_java = |exe: &str| (exe != "java").then(|| PathBuf::from(format!("/usr/bin/{exe}")));
+        let e = plan(Language::Kotlin, dir, no_java).unwrap_err();
+        assert!(e.contains("needs Java"), "{e}");
+        // No curl: wget.
+        let no_curl = |exe: &str| (exe != "curl").then(|| PathBuf::from(format!("/usr/bin/{exe}")));
+        let steps = plan(Language::Kotlin, dir, no_curl).unwrap();
+        assert_eq!(steps[0].program, Path::new("/usr/bin/wget"));
+        assert_eq!(steps[2].program, Path::new("/usr/bin/unzip"));
+        // clangd comes from PyPI into the private venv (no sudo).
+        assert_eq!(recipe(Language::C), Recipe::Pip(&["clangd"]));
+        assert_eq!(
+            recipe(Language::Java).describe(),
+            "download Eclipse JDT LS from download.eclipse.org and Java 25 runtime from api.adoptium.net"
+        );
         // Each language installs into its own npm folder.
         assert_ne!(
             npm_folder(dir, Language::Vue),
@@ -402,16 +724,27 @@ mod install_tests {
             eprintln!("set DAEDALUS_SERVERS_DIR; skipping");
             return;
         };
-        for lang in [
-            Language::Html,
-            Language::TypeScript,
-            Language::Vue,
-            Language::Svelte,
-        ] {
+        let langs: Vec<Language> = match std::env::var("DAEDALUS_INSTALL_LANGS") {
+            Ok(v) => Language::ALL
+                .into_iter()
+                .filter(|l| {
+                    v.split(',')
+                        .any(|n| n.eq_ignore_ascii_case(l.display_name()))
+                })
+                .collect(),
+            Err(_) => vec![
+                Language::Html,
+                Language::TypeScript,
+                Language::Vue,
+                Language::Svelte,
+            ],
+        };
+        for lang in langs {
             let steps = plan(lang, &dir, crate::lsp::locate_exe).expect("plan");
             run_steps(&steps).expect("install");
             // Found: the one just installed, or one already on the machine.
             let spec = crate::lsp::find_server_in(lang, None).expect("installed server found");
+            assert!(install_blocker(lang).is_none());
             assert!(
                 bin_dirs_in(&dir).iter().any(|d| d.is_dir()),
                 "nothing installed"

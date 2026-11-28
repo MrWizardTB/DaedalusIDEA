@@ -118,7 +118,7 @@ pub fn catalog() -> &'static [PluginDef] {
             Language::Kotlin,
             "Completion and diagnostics for Kotlin and Gradle Kotlin scripts.",
             "",
-            "Download kotlin-language-server (or kotlin-lsp) from its GitHub releases and put its bin directory on PATH.",
+            "Install downloads kotlin-language-server (runs on Java). kotlin-lsp on PATH is used too.",
             "kotlin"
         ),
         lsp!(
@@ -127,7 +127,7 @@ pub fn catalog() -> &'static [PluginDef] {
             Language::Java,
             "Completion, navigation and compiler diagnostics for Maven and Gradle projects.",
             "",
-            "Install Eclipse JDT LS and put the jdtls launcher on PATH.",
+            "Install downloads Eclipse JDT LS (needs Java 21 and Python 3).",
             "java"
         ),
         lsp!(
@@ -162,8 +162,8 @@ pub fn catalog() -> &'static [PluginDef] {
             "C & C++ (clangd)",
             Language::Cpp,
             "clangd with background indexing; reads compile_commands.json.",
-            "sudo apt install clangd",
             "",
+            "Install puts LLVM's clangd build from PyPI into the IDE's folder (no root needed).",
             "cpp"
         ),
         lsp!(
@@ -235,7 +235,7 @@ pub fn catalog() -> &'static [PluginDef] {
             Language::Markdown,
             "Document outline, link completion and broken-link diagnostics.",
             "",
-            "Download marksman from its GitHub releases and put it on PATH.",
+            "Install downloads marksman from its GitHub releases.",
             "markdown"
         ),
         PluginDef {

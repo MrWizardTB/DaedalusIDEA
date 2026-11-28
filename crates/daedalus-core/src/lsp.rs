@@ -1117,9 +1117,16 @@ pub fn find_server_in(lang: Language, project: Option<&Path>) -> Option<ServerSp
             .chain(extra.iter().map(|d| d.join(&exe)))
             .filter(|p| p.is_file())
             .find(|p| c.accept.is_none_or(|ok| ok(p)))?;
+        let mut args: Vec<String> = c.args.iter().map(|a| (*a).to_owned()).collect();
+        // jdtls on the Java runtime the IDE downloaded for it.
+        if c.exe == "jdtls"
+            && let Some(java) = crate::servers::jdtls_java()
+        {
+            args.extend(["--java-executable".to_owned(), java.display().to_string()]);
+        }
         Some(ServerSpec {
             program: found,
-            args: c.args.iter().map(|a| (*a).to_owned()).collect(),
+            args,
         })
     })
 }
