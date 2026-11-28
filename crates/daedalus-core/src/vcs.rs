@@ -725,7 +725,9 @@ mod tests {
             stash_save(&d, "", false).unwrap_err(),
             "No local changes to stash"
         );
-        std::fs::write(d.join("a.txt"), "two\n").unwrap();
+        // A different length than "one\n": same-size rewrites in the same second
+        // can look unchanged to git ("racy git") and made this test flaky on CI.
+        std::fs::write(d.join("a.txt"), "two two\n").unwrap();
         std::fs::write(d.join("new.txt"), "n\n").unwrap();
         let summary = stash_save(&d, "half-done walls", false).unwrap();
         assert!(summary.contains("half-done walls"), "{summary}");
@@ -744,7 +746,7 @@ mod tests {
         assert_eq!(snapshot(&d, 5).unwrap().stashes.len(), 2);
         std::fs::remove_file(d.join("new.txt")).unwrap();
         stash_apply(&d, 1, true).unwrap();
-        assert_eq!(std::fs::read_to_string(d.join("a.txt")).unwrap(), "two\n");
+        assert_eq!(std::fs::read_to_string(d.join("a.txt")).unwrap(), "two two\n");
         assert_eq!(snapshot(&d, 5).unwrap().stashes.len(), 1);
         stash_drop(&d, 0).unwrap();
         assert!(snapshot(&d, 5).unwrap().stashes.is_empty());
