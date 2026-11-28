@@ -148,6 +148,16 @@ impl WindowId {
     }
 }
 
+/// Structure tool window controls.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StructureViewAction {
+    SetFilter(String),
+    ToggleSort,
+    ToggleFields,
+    /// Move the active editor's caret to this line.
+    Jump(usize),
+}
+
 /// Bookmarks: F11, Ctrl+Shift+digit, Ctrl+digit and the tool window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BookmarkAction {
@@ -452,6 +462,7 @@ pub enum Command {
     /// Show a folder in the system file manager (effect for the app layer).
     OpenExternally(PathBuf),
     Bookmark(BookmarkAction),
+    StructureView(StructureViewAction),
     // Code insight
     Insight(InsightAction),
     /// Ask the language server for completion / hover / definition /

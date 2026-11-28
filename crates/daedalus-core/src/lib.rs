@@ -14,6 +14,7 @@ pub mod intellisense;
 pub mod language;
 pub mod lsp;
 pub mod new_project;
+pub mod outline;
 pub mod placeholder;
 pub mod project;
 pub mod run;
@@ -29,8 +30,8 @@ pub mod welcome;
 pub use buffer::{LineCol, LineEnding, TextBuffer};
 pub use command::{
     BookmarkAction, BrowsePurpose, Command, CommandBus, DiffAction, EditorAction, FileAction,
-    InsightAction, Placement, RunConfigAction, StructureAction, StructurePage, VcsAction, WindowId,
-    WizardAction,
+    InsightAction, Placement, RunConfigAction, StructureAction, StructurePage, StructureViewAction,
+    VcsAction, WindowId, WizardAction,
 };
 pub use language::Language;
 pub use project::{NodeId, NodeKind, ProjectTree};

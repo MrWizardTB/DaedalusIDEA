@@ -452,6 +452,15 @@ impl FilePrompt {
     }
 }
 
+/// Structure tool window: filter text and display toggles.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct StructureView {
+    pub filter: String,
+    /// Alphabetical instead of source order.
+    pub sort_alpha: bool,
+    pub hide_fields: bool,
+}
+
 /// One language server, as the status bar and Problems window show it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ServerPhase {
@@ -548,6 +557,7 @@ pub struct AppState {
     pub clone_dialog: Option<crate::git_ui::CloneDialog>,
     /// The Diff window's content while it is open.
     pub diff: Option<crate::git_ui::DiffView>,
+    pub structure_view: StructureView,
     /// Bookmarks of the open project (`.daedalus/bookmarks.toml`).
     pub bookmarks: Vec<crate::bookmarks::Bookmark>,
     /// Code insight popups of the active editor.
@@ -1100,6 +1110,22 @@ impl AppState {
             Command::Vcs(a) => self.vcs_action(a),
             Command::Insight(a) => self.insight_action(a),
             Command::Bookmark(a) => self.bookmark_action(a),
+            Command::StructureView(a) => match a {
+                crate::command::StructureViewAction::SetFilter(f) => self.structure_view.filter = f,
+                crate::command::StructureViewAction::ToggleSort => {
+                    self.structure_view.sort_alpha = !self.structure_view.sort_alpha
+                }
+                crate::command::StructureViewAction::ToggleFields => {
+                    self.structure_view.hide_fields = !self.structure_view.hide_fields
+                }
+                crate::command::StructureViewAction::Jump(line) => {
+                    if let Some(tab) = self.active_tab_mut() {
+                        let line = line.min(tab.buffer.len_lines().saturating_sub(1));
+                        let idx = tab.buffer.char_idx(LineCol { line, col: 0 });
+                        tab.buffer.set_cursor(idx, false);
+                    }
+                }
+            },
             Command::InsightResult { seq, result } => self.insight_result(seq, result),
             Command::Diff(a) => self.diff_action(a),
             Command::CompareWithHead => {

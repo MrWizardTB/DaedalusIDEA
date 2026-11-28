@@ -14,6 +14,7 @@ pub mod project_structure;
 pub mod run_configurations;
 pub mod search_everywhere;
 pub mod settings;
+pub mod structure;
 pub mod stub;
 pub mod terminal;
 pub mod version_control;
