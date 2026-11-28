@@ -1093,7 +1093,13 @@ pub fn tool_path() -> &'static std::ffi::OsStr {
     static PATH: std::sync::OnceLock<std::ffi::OsString> = std::sync::OnceLock::new();
     PATH.get_or_init(|| {
         let own = std::env::var_os("PATH").unwrap_or_default();
-        let mut dirs: Vec<PathBuf> = std::env::split_paths(&own).collect();
+        // The edition's vault bins come first, so its own toolchains win.
+        let mut dirs: Vec<PathBuf> = crate::edition::current_child_env().1.clone();
+        for d in std::env::split_paths(&own) {
+            if !dirs.contains(&d) {
+                dirs.push(d);
+            }
+        }
         for d in extra_bin_dirs() {
             if d.is_dir() && !dirs.contains(&d) {
                 dirs.push(d);
@@ -1107,7 +1113,18 @@ pub fn tool_path() -> &'static std::ffi::OsStr {
 pub fn tool_command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
     let mut cmd = std::process::Command::new(program);
     cmd.env("PATH", tool_path());
+    cmd.envs(tool_env());
     cmd
+}
+
+/// Edition-scoped variables every child process gets (tool homes in the
+/// edition's vault, per-edition package caches); empty in the
+/// all-languages build.
+pub fn tool_env() -> impl Iterator<Item = (&'static str, &'static std::ffi::OsStr)> {
+    crate::edition::current_child_env()
+        .0
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_os_str()))
 }
 
 fn locate(exe: &str, extra: &[PathBuf]) -> Option<PathBuf> {

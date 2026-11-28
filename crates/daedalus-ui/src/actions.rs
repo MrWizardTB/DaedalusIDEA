@@ -92,7 +92,35 @@ pub fn window_shortcut(w: WindowId) -> Option<KeyboardShortcut> {
 }
 
 /// The menu bar, top to bottom. Every window is reachable from here.
+/// The menus, without tool windows this edition does not mount.
 pub fn menu_bar() -> Vec<(&'static str, Vec<MenuEntry>)> {
+    all_menus()
+        .into_iter()
+        .map(|(name, entries)| (name, for_edition(entries)))
+        .collect()
+}
+
+/// Drop `ShowWindow` entries for absent tool windows, then tidy separators.
+fn for_edition(entries: Vec<MenuEntry>) -> Vec<MenuEntry> {
+    let mut out: Vec<MenuEntry> = Vec::new();
+    for e in entries {
+        match e {
+            MenuEntry::Action(a)
+                if matches!(a.command, Command::ShowWindow(w)
+                    if !daedalus_core::edition::has_tool_window(w)) => {}
+            MenuEntry::Submenu(name, v) => out.push(MenuEntry::Submenu(name, for_edition(v))),
+            MenuEntry::Separator
+                if out.is_empty() || matches!(out.last(), Some(MenuEntry::Separator)) => {}
+            other => out.push(other),
+        }
+    }
+    if matches!(out.last(), Some(MenuEntry::Separator)) {
+        out.pop();
+    }
+    out
+}
+
+fn all_menus() -> Vec<(&'static str, Vec<MenuEntry>)> {
     use WindowId::*;
     let sc = window_shortcut;
     let tool_windows = vec![

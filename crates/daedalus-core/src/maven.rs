@@ -452,6 +452,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(edition_build, ignore = "tests the all-languages build")]
     fn running_a_phase_uses_the_run_pipeline() {
         let d = std::env::temp_dir().join(format!("daedalus-maven-run-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);

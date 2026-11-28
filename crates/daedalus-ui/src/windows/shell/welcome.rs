@@ -67,13 +67,14 @@ fn left_column(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
             ui.add_space(3.0);
             widgets::text(
                 ui,
-                "daedalusIDEA",
+                daedalus_core::edition::PRODUCT_NAME,
                 theme::semibold(20.0),
                 theme::TEXT_EMPHASIS,
             );
             widgets::text(
                 ui,
-                "Build your way out of any labyrinth",
+                daedalus_core::edition::current()
+                    .map_or("Build your way out of any labyrinth", |e| e.summary),
                 theme::ui_font(12.0),
                 theme::TEXT_SECONDARY,
             );

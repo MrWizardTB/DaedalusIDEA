@@ -31,5 +31,23 @@ tree-sitter-md.workspace = true
 tree-sitter-html.workspace = true
 tree-sitter-css.workspace = true
 
+[features]
+# One edition per build (packaging/editions.tsv); none = all-languages build.
+edition-web = []
+edition-java = []
+edition-cs = []
+edition-c = []
+edition-cpp = []
+edition-asm = []
+edition-rust = []
+edition-python = []
+edition-ruby = []
+edition-lua = []
+edition-go = []
+edition-embedded = []
+edition-functional = []
+edition-mobile = []
+edition-devops = []
+
 [lints]
 workspace = true

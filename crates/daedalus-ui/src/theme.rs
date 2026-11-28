@@ -22,8 +22,9 @@ pub const BG_CARD: Color32 = hex(0x232427);
 /// Secondary buttons and pills.
 pub const BG_BUTTON: Color32 = hex(0x393B40);
 
-/// Bronze, the daedalus accent.
-pub const ACCENT: Color32 = hex(0xE0A458);
+/// The edition's accent (bronze in the all-languages build); tints the
+/// stroke icons, focus rings and highlights.
+pub const ACCENT: Color32 = hex(daedalus_core::edition::ACCENT_RGB);
 pub const SUCCESS: Color32 = hex(0x6AAB73);
 pub const INFO: Color32 = hex(0x56A8F5);
 pub const ERROR: Color32 = hex(0xE06C75);

@@ -20,5 +20,22 @@ toml.workspace = true
 portable-pty.workspace = true
 serde_json.workspace = true
 
+[features]
+edition-web = ["daedalus-core/edition-web"]
+edition-java = ["daedalus-core/edition-java"]
+edition-cs = ["daedalus-core/edition-cs"]
+edition-c = ["daedalus-core/edition-c"]
+edition-cpp = ["daedalus-core/edition-cpp"]
+edition-asm = ["daedalus-core/edition-asm"]
+edition-rust = ["daedalus-core/edition-rust"]
+edition-python = ["daedalus-core/edition-python"]
+edition-ruby = ["daedalus-core/edition-ruby"]
+edition-lua = ["daedalus-core/edition-lua"]
+edition-go = ["daedalus-core/edition-go"]
+edition-embedded = ["daedalus-core/edition-embedded"]
+edition-functional = ["daedalus-core/edition-functional"]
+edition-mobile = ["daedalus-core/edition-mobile"]
+edition-devops = ["daedalus-core/edition-devops"]
+
 [lints]
 workspace = true

@@ -192,9 +192,12 @@ impl Processes {
         let mut cmd = CommandBuilder::new(shell);
         cmd.cwd(cwd);
         cmd.env("PATH", daedalus_core::lsp::tool_path());
+        for (k, v) in daedalus_core::lsp::tool_env() {
+            cmd.env(k, v);
+        }
         cmd.env("TERM", "xterm-256color");
         cmd.env("COLORTERM", "truecolor");
-        cmd.env("TERM_PROGRAM", "daedalusIDEA");
+        cmd.env("TERM_PROGRAM", daedalus_core::edition::PRODUCT_NAME);
         let child = pair
             .slave
             .spawn_command(cmd)

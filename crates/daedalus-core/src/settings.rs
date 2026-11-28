@@ -153,6 +153,13 @@ pub static DEFS: &[SettingDef] = &[
         Bool
     ),
     def!(
+        "editor.show_all_languages",
+        Editor,
+        "Languages",
+        "Show all languages in New Project and New File",
+        Bool
+    ),
+    def!(
         "build.tool",
         Labyrinth,
         "Build tool",
@@ -273,6 +280,7 @@ impl Config {
             "editor.minimap" => V::Bool(self.editor.show_minimap),
             "editor.current_line" => V::Bool(self.editor.highlight_current_line),
             "editor.auto_completion" => V::Bool(self.editor.auto_completion),
+            "editor.show_all_languages" => V::Bool(self.editor.show_all_languages),
             "build.tool" => V::Choice(tool_index(self.build.tool)),
             "build.cargo_args" => V::Text(self.build.cargo_args.clone()),
             "gradle.wrapper" => V::Bool(self.build.gradle_use_wrapper),
@@ -323,6 +331,7 @@ impl Config {
             "editor.minimap" => self.editor.show_minimap = flag(&value),
             "editor.current_line" => self.editor.highlight_current_line = flag(&value),
             "editor.auto_completion" => self.editor.auto_completion = flag(&value),
+            "editor.show_all_languages" => self.editor.show_all_languages = flag(&value),
             "build.tool" => {
                 self.build.tool = [
                     BuildTool::Gradle,

@@ -1289,6 +1289,7 @@ impl AppState {
                     _ => self.tree.toggle(id),
                 }
             }
+            Command::ShowWindow(w) if !crate::edition::has_tool_window(w) => {}
             Command::ShowWindow(w) => {
                 self.show_window(w);
                 if w == WindowId::Terminal && self.terminals.sessions.is_empty() {
@@ -2155,7 +2156,9 @@ impl AppState {
             WindowId::Settings => self.settings.draft = Some(self.config.clone()),
             WindowId::Welcome => self.welcome_ui.refresh(&self.config.recent_projects),
             WindowId::NewProject => {
-                self.wizard = Some(WizardState::new(self.default_project_parent()));
+                let mut w = WizardState::new(self.default_project_parent());
+                w.show_all_languages = self.config.editor.show_all_languages;
+                self.wizard = Some(w);
             }
             WindowId::RunConfigurations => {
                 self.run_dialog = Some(RunDialog {
@@ -2594,6 +2597,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[cfg_attr(edition_build, ignore = "tests the all-languages build")]
     fn show_and_toggle_windows_by_placement() {
         let mut s = AppState::default();
         s.apply(Command::ShowWindow(WindowId::Terminal));

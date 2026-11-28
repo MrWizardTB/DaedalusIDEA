@@ -278,25 +278,10 @@ pub struct Step {
     pub cwd: Option<PathBuf>,
 }
 
-/// The IDE's own server folder: `$DAEDALUS_SERVERS_DIR`, else the user
-/// data directory (`~/.local/share/daedalusIDEA/servers` on Linux).
+/// The IDE's own server folder: `$DAEDALUS_SERVERS_DIR`, else this
+/// edition's data directory (`~/.local/share/daedalusIDEA[-<slug>]/servers`).
 pub fn managed_dir() -> Option<PathBuf> {
-    if let Some(d) = std::env::var_os("DAEDALUS_SERVERS_DIR").filter(|d| !d.is_empty()) {
-        return Some(PathBuf::from(d));
-    }
-    let env = |k: &str| {
-        std::env::var_os(k)
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-    };
-    let base = if cfg!(target_os = "windows") {
-        env("LOCALAPPDATA")
-    } else if cfg!(target_os = "macos") {
-        env("HOME").map(|h| h.join("Library/Application Support"))
-    } else {
-        env("XDG_DATA_HOME").or_else(|| env("HOME").map(|h| h.join(".local/share")))
-    }?;
-    Some(base.join("daedalusIDEA").join("servers"))
+    crate::edition::Dirs::current().map(|d| d.servers)
 }
 
 fn venv_bin(venv: &Path) -> PathBuf {

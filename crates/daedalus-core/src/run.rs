@@ -472,8 +472,10 @@ pub struct RunFile {
     pub configs: Vec<RunConfig>,
 }
 
+/// Where this edition reads `run.toml` (its own `.daedalus/<slug>/`, else
+/// the shared `.daedalus/`).
 pub fn run_file_path(root: &Path) -> PathBuf {
-    root.join(".daedalus").join("run.toml")
+    crate::edition::project_file(root, "run.toml").0
 }
 
 /// Load stored configurations; `Ok(None)` when the project has none yet.
@@ -489,7 +491,7 @@ pub fn load(root: &Path) -> Result<Option<RunFile>, String> {
 }
 
 pub fn save(root: &Path, file: &RunFile) -> std::io::Result<()> {
-    let path = run_file_path(root);
+    let path = crate::edition::project_file(root, "run.toml").1;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }

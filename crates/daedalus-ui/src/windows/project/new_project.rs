@@ -208,11 +208,11 @@ fn info_card(ui: &mut Ui, text: &str) {
         });
 }
 
-fn languages() -> Vec<&'static str> {
+fn languages(w: &WizardState) -> Vec<&'static str> {
     let mut v: Vec<&'static str> = Vec::new();
     for t in Template::all() {
         let l = t.language();
-        if !l.is_empty() && !v.contains(&l) {
+        if !l.is_empty() && !v.contains(&l) && w.offers(l) {
             v.push(l);
         }
     }
@@ -220,7 +220,7 @@ fn languages() -> Vec<&'static str> {
     let mut rest: Vec<&'static str> = daedalus_core::language::Language::every()
         .filter(|l| *l != daedalus_core::language::Language::PlainText)
         .map(|l| l.display_name())
-        .filter(|l| !v.contains(l))
+        .filter(|l| !v.contains(l) && w.offers(l))
         .collect();
     rest.sort_unstable_by_key(|l| l.to_lowercase());
     v.extend(rest);
@@ -242,7 +242,7 @@ fn templates(ui: &mut Ui, w: &WizardState, cmds: &mut Vec<Command>) {
             act(cmds, WizardAction::SetFilter(f));
         }
         widgets::text(ui, "Language:", theme::ui_font(13.0), theme::TEXT_SECONDARY);
-        let langs = languages();
+        let langs = languages(w);
         let mut opts: Vec<(&str, bool)> = vec![("All", w.language.is_none())];
         opts.extend(langs.iter().map(|l| (*l, w.language == Some(*l))));
         if let Some(i) = widgets::dropdown(

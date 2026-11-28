@@ -344,7 +344,7 @@ impl crate::state::AppState {
                     self.report("Nothing recorded yet", true);
                     return;
                 }
-                let dir = root.join(".daedalus").join("profiles");
+                let dir = crate::edition::project_dir(&root).join("profiles");
                 let name = format!("profile-{}.txt", crate::config::unix_now());
                 let path = dir.join(name);
                 let written = std::fs::create_dir_all(&dir)

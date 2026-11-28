@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 pub const CONFIG_FILE: &str = "config.toml";
-const APP_DIR: &str = "daedalusIDEA";
 const MAX_RECENT: usize = 20;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -44,6 +43,9 @@ pub struct EditorConfig {
     pub highlight_current_line: bool,
     /// Completion pops up while typing (Ctrl+Space always works).
     pub auto_completion: bool,
+    /// Edition builds: offer every language in New Project / New File,
+    /// not just the edition's own.
+    pub show_all_languages: bool,
 }
 
 impl Default for EditorConfig {
@@ -54,6 +56,7 @@ impl Default for EditorConfig {
             show_minimap: true,
             highlight_current_line: true,
             auto_completion: true,
+            show_all_languages: false,
         }
     }
 }
@@ -252,23 +255,10 @@ impl Config {
 /// Per-user config directory, hand-rolled (no extra dependency):
 /// `$DAEDALUS_CONFIG_DIR`, else XDG / `~/Library/Application Support` /
 /// `%APPDATA%`, with an `daedalusIDEA` subdirectory.
+/// This edition's settings folder (`DAEDALUS_CONFIG_DIR` wins); see
+/// [`crate::edition::Dirs`].
 pub fn config_dir() -> Option<PathBuf> {
-    if let Some(dir) = std::env::var_os("DAEDALUS_CONFIG_DIR") {
-        return Some(PathBuf::from(dir));
-    }
-    let env = |k: &str| {
-        std::env::var_os(k)
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-    };
-    let base = if cfg!(target_os = "windows") {
-        env("APPDATA")
-    } else if cfg!(target_os = "macos") {
-        env("HOME").map(|h| h.join("Library/Application Support"))
-    } else {
-        env("XDG_CONFIG_HOME").or_else(|| env("HOME").map(|h| h.join(".config")))
-    }?;
-    Some(base.join(APP_DIR))
+    crate::edition::Dirs::current().map(|d| d.config)
 }
 
 pub fn config_path() -> Option<PathBuf> {

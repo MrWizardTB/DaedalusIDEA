@@ -292,7 +292,10 @@ fn left_strip(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
 fn right_strip(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
     ui.vertical_centered(|ui| {
         ui.spacing_mut().item_spacing.y = 6.0;
-        for w in [WindowId::Gradle, WindowId::Database, WindowId::Maven] {
+        for w in [WindowId::Gradle, WindowId::Database, WindowId::Maven]
+            .into_iter()
+            .filter(|w| daedalus_core::edition::has_tool_window(*w))
+        {
             if widgets::vertical_label(ui, w.title(), state.is_window_open(w)).clicked() {
                 bus.push(Command::ToggleWindow(w));
             }
@@ -493,9 +496,11 @@ fn tree_menu(ui: &mut Ui, state: &AppState, bus: &mut CommandBus, root: bool) {
             item(ui, kind.label(), "", FileAction::NewOfKind(*kind), true);
         }
         // Every other language the IDE knows, alphabetically.
+        let show_all = state.config.editor.show_all_languages;
         let mut rest: Vec<NewKind> = NewKind::all()
             .into_iter()
             .filter(|k| !shown.contains(k))
+            .filter(|k| daedalus_core::edition::offers_language(k.language().display_name(), show_all))
             .collect();
         rest.sort_by_key(|k| k.label().to_lowercase());
         ui.menu_button("More Languages", |ui| {

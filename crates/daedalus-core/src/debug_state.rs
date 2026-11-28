@@ -106,7 +106,7 @@ impl DebugSession {
 }
 
 fn file_path(root: &Path) -> PathBuf {
-    root.join(".daedalus").join("breakpoints.toml")
+    crate::edition::project_file(root, "breakpoints.toml").1
 }
 
 /// Cargo package (or [[bin]]) name for `cargo build` output.
@@ -209,7 +209,7 @@ pub fn debug_plan(
             ))
         }
         RunKind::Go => {
-            let out = root.join(".daedalus").join("debug").join("main");
+            let out = crate::edition::project_dir(root).join("debug").join("main");
             let prep = Launch {
                 name: "go build".into(),
                 program: "go".into(),
@@ -254,7 +254,7 @@ impl AppState {
         let root = self.project.root.clone();
         self.debug.breakpoints = root
             .as_deref()
-            .and_then(|r| std::fs::read_to_string(file_path(r)).ok())
+            .and_then(|r| std::fs::read_to_string(crate::edition::project_file(r, "breakpoints.toml").0).ok())
             .and_then(|t| toml::from_str::<BreakpointFile>(&t).ok())
             .map(|f| f.breakpoints)
             .unwrap_or_default();

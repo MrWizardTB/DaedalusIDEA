@@ -376,6 +376,8 @@ pub struct WizardState {
     pub filter: String,
     /// `None`: all languages.
     pub language: Option<&'static str>,
+    /// Settings › "Show all languages": ignore the edition's language list.
+    pub show_all_languages: bool,
     pub spec: ProjectSpec,
     /// Parent folder new projects go into by default.
     pub parent: PathBuf,
@@ -402,6 +404,7 @@ pub enum ProgressState {
 impl WizardState {
     pub fn new(parent: PathBuf) -> Self {
         Self {
+            show_all_languages: false,
             step: WizardStep::Template,
             filter: String::new(),
             language: None,
@@ -413,11 +416,17 @@ impl WizardState {
         }
     }
 
+    /// Whether this edition lists `language` (always, with "Show all languages").
+    pub fn offers(&self, language: &str) -> bool {
+        crate::edition::offers_language(language, self.show_all_languages)
+    }
+
     /// Templates passing the search box and language filter.
     pub fn visible_templates(&self) -> Vec<Template> {
         let f = self.filter.trim().to_lowercase();
         Template::all()
             .into_iter()
+            .filter(|t| self.offers(t.language()) || *t == Template::Empty)
             .filter(|t| {
                 self.language
                     .is_none_or(|l| t.language() == l || *t == Template::Empty)
@@ -1386,6 +1395,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(edition_build, ignore = "tests the all-languages build")]
     fn wizard_filters_and_keeps_typed_name() {
         let parent = tmp("wiz");
         let mut w = WizardState::new(parent.clone());
@@ -1437,6 +1447,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(edition_build, ignore = "tests the all-languages build")]
     fn any_language_and_base_files() {
         let parent = tmp("anylang");
         let mut w = WizardState::new(parent.clone());

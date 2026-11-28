@@ -10,6 +10,7 @@ pub mod database;
 pub mod db_ui;
 pub mod debug_state;
 pub mod diff;
+pub mod edition;
 pub mod file_ops;
 pub mod git_ui;
 pub mod gradle;

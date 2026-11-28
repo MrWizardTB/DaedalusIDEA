@@ -30,12 +30,13 @@ struct BookmarkFile {
     bookmarks: Vec<Bookmark>,
 }
 
+/// Where this edition writes its bookmarks.
 pub fn file_path(root: &Path) -> PathBuf {
-    root.join(".daedalus").join("bookmarks.toml")
+    crate::edition::project_file(root, "bookmarks.toml").1
 }
 
 pub fn load(root: &Path) -> Vec<Bookmark> {
-    std::fs::read_to_string(file_path(root))
+    std::fs::read_to_string(crate::edition::project_file(root, "bookmarks.toml").0)
         .ok()
         .and_then(|t| toml::from_str::<BookmarkFile>(&t).ok())
         .map(|f| f.bookmarks)
