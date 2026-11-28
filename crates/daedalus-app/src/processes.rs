@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::process::{Child, Command as Process, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -52,7 +52,7 @@ impl Processes {
         cfg: &Launch,
         repaint: impl Fn() + Send + Sync + 'static,
     ) -> Result<(), String> {
-        let mut cmd = Process::new(&cfg.program);
+        let mut cmd = daedalus_core::lsp::tool_command(&cfg.program);
         cmd.args(&cfg.args)
             .current_dir(&cfg.cwd)
             .envs(cfg.env.iter().map(|(k, v)| (k, v)))
@@ -188,6 +188,7 @@ impl Processes {
             .map_err(|e| format!("Cannot open a PTY: {e}"))?;
         let mut cmd = CommandBuilder::new(shell);
         cmd.cwd(cwd);
+        cmd.env("PATH", daedalus_core::lsp::tool_path());
         cmd.env("TERM", "xterm-256color");
         cmd.env("COLORTERM", "truecolor");
         cmd.env("TERM_PROGRAM", "daedalusIDEA");
@@ -308,7 +309,7 @@ impl Processes {
 /// Run `launch` to completion and return its combined output; Err when it
 /// cannot start, fails, or outlives `timeout` (then it is killed).
 pub fn capture(launch: &Launch, timeout: Duration) -> Result<String, String> {
-    let mut child = Process::new(&launch.program)
+    let mut child = daedalus_core::lsp::tool_command(&launch.program)
         .args(&launch.args)
         .current_dir(&launch.cwd)
         .envs(launch.env.iter().map(|(k, v)| (k, v)))
@@ -395,7 +396,7 @@ fn signal_group(pid: u32) {
     let Some(args) = group_kill_args(pid, process_group_of("self")) else {
         return;
     };
-    let _ = Process::new("kill")
+    let _ = daedalus_core::lsp::tool_command("kill")
         .args(args)
         .stdout(Stdio::null())
         .stderr(Stdio::null())

@@ -500,7 +500,7 @@ fn version_args(path: &Path) -> Option<&'static [&'static str]> {
 
 /// First non-empty output line of `program args`, or `None` on a timeout.
 fn version_line(program: &Path, args: &[&str], timeout: Duration) -> Option<String> {
-    let mut child = std::process::Command::new(program)
+    let mut child = crate::lsp::tool_command(program)
         .args(args)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())

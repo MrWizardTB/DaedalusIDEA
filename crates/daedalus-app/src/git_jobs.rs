@@ -2,14 +2,14 @@
 //! operations, the pre-commit hook, and commit-then-push.
 
 use std::path::Path;
-use std::process::{Command as Process, Stdio};
+use std::process::Stdio;
 
 use daedalus_core::vcs::{self, CommitRequest, GitCli};
 
 /// Run `git <args>` and collect its output. Never prompts: without a
 /// credential helper or SSH agent, authentication fails with a message.
 pub fn run_git(cli: &GitCli) -> (bool, String) {
-    let out = Process::new("git")
+    let out = daedalus_core::lsp::tool_command("git")
         .args(&cli.args)
         .current_dir(&cli.cwd)
         .env("GIT_TERMINAL_PROMPT", "0")
@@ -46,7 +46,7 @@ fn run_pre_commit(workdir: &Path) -> Result<(), String> {
     if !hook.is_file() {
         return Ok(());
     }
-    let out = Process::new(&hook)
+    let out = daedalus_core::lsp::tool_command(&hook)
         .current_dir(workdir)
         .stdin(Stdio::null())
         .output()

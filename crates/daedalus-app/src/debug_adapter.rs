@@ -3,7 +3,7 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
-use std::process::{Child, ChildStdin, Command as Process, Stdio};
+use std::process::{Child, ChildStdin, Stdio};
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -26,7 +26,7 @@ impl DebugAdapter {
         breakpoints: Vec<(PathBuf, Vec<SourceBreakpoint>)>,
         repaint: impl Fn() + Send + Sync + 'static,
     ) -> Result<Self, String> {
-        let mut child = Process::new(&launch.adapter)
+        let mut child = daedalus_core::lsp::tool_command(&launch.adapter)
             .args(&launch.adapter_args)
             .current_dir(&launch.cwd)
             .stdin(Stdio::piped())
@@ -167,7 +167,7 @@ mod tests {
             "#include <stdio.h>\nint carve(int width) {\n    int steps = width * 2;\n    return steps + 1;\n}\nint main(void) {\n    int w = 21;\n    int r = carve(w);\n    printf(\"%d\\n\", r);\n    return 0;\n}\n",
         )
         .unwrap();
-        let ok = Process::new("gcc")
+        let ok = daedalus_core::lsp::tool_command("gcc")
             .args(["-g", "-O0", "-o", "maze", "maze.c"])
             .current_dir(&dir)
             .status();
@@ -293,7 +293,7 @@ mod tests {
             "#include <stdio.h>\nint carve(int width) {\n    int steps = width * 2;\n    return steps + 1;\n}\nint main(void) {\n    int w = 21;\n    int r = carve(w);\n    printf(\"%d\\n\", r);\n    return 0;\n}\n",
         )
         .unwrap();
-        if !Process::new("gcc")
+        if !daedalus_core::lsp::tool_command("gcc")
             .args(["-g", "-O0", "-o", "maze", "maze.c"])
             .current_dir(&dir)
             .status()

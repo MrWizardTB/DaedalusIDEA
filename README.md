@@ -115,7 +115,8 @@ instead of offering Install.
 The IDE does not read your shell's `.bashrc`: started from a desktop
 launcher or file manager it sees only the desktop session's `PATH`.
 That is why it also looks in the toolchain folders and its own server
-folder.
+folder, and why everything it starts (Run, Terminal, servers) gets those
+folders added to `PATH`.
 
 Real-server checks (network, slow, so ignored by default):
 

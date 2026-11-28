@@ -707,7 +707,7 @@ mod tests {
                     s.apply(Command::VcsCommitted(vcs::commit(&root, &request)))
                 }
                 Command::RunGit(cli) => {
-                    let out = std::process::Command::new("git")
+                    let out = crate::lsp::tool_command("git")
                         .args(&cli.args)
                         .current_dir(&cli.cwd)
                         .env("GIT_TERMINAL_PROMPT", "0")

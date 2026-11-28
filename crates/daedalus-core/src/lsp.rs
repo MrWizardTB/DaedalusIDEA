@@ -1069,6 +1069,31 @@ fn extra_bin_dirs() -> Vec<PathBuf> {
     dirs
 }
 
+/// `PATH` for the programs the IDE starts and looks up: its own `PATH`,
+/// then the toolchain folders that exist. Started from a desktop launcher
+/// or file manager, the IDE does not get what `.bashrc` adds, so without
+/// this `cargo`, `go` or `node` would be "not found" in Run and Terminal.
+pub fn tool_path() -> &'static std::ffi::OsStr {
+    static PATH: std::sync::OnceLock<std::ffi::OsString> = std::sync::OnceLock::new();
+    PATH.get_or_init(|| {
+        let own = std::env::var_os("PATH").unwrap_or_default();
+        let mut dirs: Vec<PathBuf> = std::env::split_paths(&own).collect();
+        for d in extra_bin_dirs() {
+            if d.is_dir() && !dirs.contains(&d) {
+                dirs.push(d);
+            }
+        }
+        std::env::join_paths(dirs).unwrap_or(own)
+    })
+}
+
+/// A process for `program`, found and run with [`tool_path`].
+pub fn tool_command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
+    let mut cmd = std::process::Command::new(program);
+    cmd.env("PATH", tool_path());
+    cmd
+}
+
 fn locate(exe: &str, extra: &[PathBuf]) -> Option<PathBuf> {
     let exe = if cfg!(windows) {
         format!("{exe}.exe")
@@ -1134,6 +1159,24 @@ pub fn find_server_in(lang: Language, project: Option<&Path>) -> Option<ServerSp
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Programs started by the IDE find toolchains that are not on the
+    /// IDE's own PATH (a desktop launch): `cargo` from a rustup toolchain,
+    /// which in turn finds `rustc`.
+    #[test]
+    fn tool_path_reaches_rustup_toolchains() {
+        let has_toolchain = std::env::var_os("HOME")
+            .map(|h| PathBuf::from(h).join(".rustup/toolchains"))
+            .is_some_and(|d| d.is_dir());
+        if !has_toolchain {
+            return;
+        }
+        let out = tool_command("cargo").arg("--version").output();
+        assert!(out.is_ok_and(|o| o.status.success()));
+        let rustc = tool_command("rustc").arg("--version").output();
+        assert!(rustc.is_ok_and(|o| o.status.success()));
+        assert!(crate::state::which("cargo").is_some());
+    }
 
     #[test]
     fn framing_round_trip_across_chunks() {

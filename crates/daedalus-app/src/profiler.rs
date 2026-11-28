@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 use std::path::Path;
-use std::process::{Command as Process, Stdio};
+use std::process::Stdio;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -91,7 +91,7 @@ fn threads(pid: u32) -> Vec<(u32, String, u64)> {
 }
 
 fn jcmd(jcmd: &Path, pid: u32, what: &str) -> Option<String> {
-    let out = Process::new(jcmd)
+    let out = daedalus_core::lsp::tool_command(jcmd)
         .args([pid.to_string().as_str(), what])
         .stdin(Stdio::null())
         .stderr(Stdio::null())
@@ -231,14 +231,14 @@ mod tests {
         )
         .unwrap();
         assert!(
-            Process::new("javac")
+            daedalus_core::lsp::tool_command("javac")
                 .arg("Busy.java")
                 .current_dir(&dir)
                 .status()
                 .unwrap()
                 .success()
         );
-        let mut child = Process::new("java")
+        let mut child = daedalus_core::lsp::tool_command("java")
             .args(["-cp", ".", "Busy"])
             .current_dir(&dir)
             .stdout(Stdio::null())
@@ -273,7 +273,7 @@ mod tests {
 
     #[test]
     fn samples_a_native_process() {
-        let mut child = Process::new("sh")
+        let mut child = daedalus_core::lsp::tool_command("sh")
             .args(["-c", "i=0; while [ $i -lt 4000000 ]; do i=$((i+1)); done"])
             .spawn()
             .unwrap();

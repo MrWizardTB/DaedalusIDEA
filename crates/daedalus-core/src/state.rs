@@ -341,7 +341,7 @@ pub fn which(name: &str) -> Option<String> {
     if name.contains('/') {
         return Path::new(name).is_file().then(|| name.to_owned());
     }
-    std::env::split_paths(&std::env::var_os("PATH")?)
+    std::env::split_paths(crate::lsp::tool_path())
         .map(|d| d.join(name))
         .find(|p| p.is_file())
         .map(|p| p.display().to_string())
@@ -1332,6 +1332,28 @@ impl AppState {
                     let kind = run::classify(stream, &text);
                     self.run.push_line(ConsoleLine::new(kind, text));
                 }
+            }
+            Command::RunNotStarted(why) => {
+                self.run.pending_restart = false;
+                self.run
+                    .push_line(ConsoleLine::new(ConsoleKind::Error, why.clone()));
+                let program = why
+                    .strip_prefix("Cannot start ")
+                    .and_then(|r| r.split(':').next())
+                    .unwrap_or("");
+                if why.contains("No such file") || why.contains("not found") {
+                    self.run.push_line(ConsoleLine::new(
+                        ConsoleKind::Dim,
+                        format!(
+                            "`{program}` was not found on PATH or in the toolchain folders (~/.cargo/bin, ~/.rustup/toolchains, ~/go/bin, …)."
+                        ),
+                    ));
+                }
+                self.run.status = RunStatus::Finished {
+                    secs: 0.0,
+                    success: false,
+                };
+                self.report(why, true);
             }
             Command::RunFinished {
                 code,
@@ -2747,6 +2769,28 @@ mod tests {
         assert_eq!(s.run.console.last().unwrap().text, "Process stopped");
         assert!(s.apply(Command::Stop).is_empty());
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn run_that_cannot_start_says_so() {
+        let mut s = AppState::default();
+        s.apply(Command::RunNotStarted(
+            "Cannot start cargo: No such file or directory (os error 2)".into(),
+        ));
+        let text: Vec<&str> = s.run.console.iter().map(|l| l.text.as_str()).collect();
+        assert!(
+            text.iter().any(|t| t.contains("`cargo` was not found")),
+            "{text:?}"
+        );
+        assert!(!text.iter().any(|t| t.contains("signal")), "{text:?}");
+        assert_eq!(
+            s.run.status,
+            RunStatus::Finished {
+                secs: 0.0,
+                success: false
+            }
+        );
+        assert!(s.status.error);
     }
 
     #[test]

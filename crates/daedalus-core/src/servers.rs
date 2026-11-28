@@ -566,7 +566,7 @@ pub fn run_steps(steps: &[Step]) -> Result<(), String> {
         if let Some(cwd) = &s.cwd {
             std::fs::create_dir_all(cwd).map_err(|e| format!("{}: {e}", cwd.display()))?;
         }
-        let mut cmd = std::process::Command::new(&s.program);
+        let mut cmd = crate::lsp::tool_command(&s.program);
         cmd.args(&s.args)
             .stdin(std::process::Stdio::null())
             .env("NO_UPDATE_NOTIFIER", "1")

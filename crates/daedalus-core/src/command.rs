@@ -713,6 +713,8 @@ pub enum Command {
     /// Kill the running process (effect for the app layer).
     StopRun,
     RunOutput(Vec<(OutputStream, String)>),
+    /// The run's program could not be started (not found, not executable).
+    RunNotStarted(String),
     RunFinished {
         code: Option<i32>,
         millis: u64,

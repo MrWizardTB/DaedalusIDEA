@@ -141,6 +141,16 @@ the problems found along the way, and what is still left to do.
   - Each answered completion: Java `wall.` gave 61 String methods, Kotlin `length`, clangd `printf`, marksman the heading `Doors`.
   - The bars and the Plugins window were checked in the release build.
 
+### Run said "Cannot start cargo"
+- **Cause:** same as above. The desktop PATH has no `cargo`; it lives in `~/.rustup/toolchains/<toolchain>/bin`.
+- **Fix:** every program the IDE starts gets the IDE's PATH plus the toolchain folders that exist:
+  - `~/.cargo/bin` and the rustup toolchains (stable first).
+  - `~/go/bin`.
+  - n, nvm and bun.
+  - This covers Run, Debug, the Terminal, language servers, git hooks, installers and the SDK list.
+  - A toolchain `cargo` then also finds `rustc`.
+- **Clearer message:** a program that cannot start now says that it was not found and where the IDE looked, instead of "Process terminated by a signal".
+
 ---
 
 ## 3. How the work was checked

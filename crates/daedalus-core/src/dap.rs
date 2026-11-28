@@ -594,7 +594,7 @@ pub fn find_adapter(kind: AdapterKind) -> Option<(PathBuf, Vec<String>)> {
     match kind {
         AdapterKind::Gdb => {
             let gdb = which("gdb")?;
-            let out = std::process::Command::new(&gdb)
+            let out = crate::lsp::tool_command(&gdb)
                 .arg("--version")
                 .output()
                 .ok()?;
@@ -615,7 +615,7 @@ pub fn find_adapter(kind: AdapterKind) -> Option<(PathBuf, Vec<String>)> {
             .map(|p| (p, Vec::new())),
         AdapterKind::Debugpy => {
             let py = which("python3")?;
-            let ok = std::process::Command::new(&py)
+            let ok = crate::lsp::tool_command(&py)
                 .args(["-c", "import debugpy"])
                 .output()
                 .ok()?

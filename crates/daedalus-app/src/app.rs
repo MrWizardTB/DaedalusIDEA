@@ -485,15 +485,7 @@ impl DaedalusApp {
                     .processes
                     .start_run(&cfg, move || repaint_ctx.request_repaint())
                 {
-                    use daedalus_core::run::OutputStream;
-                    self.bus
-                        .push(Command::RunOutput(vec![(OutputStream::Stderr, e.clone())]));
-                    self.bus.push(Command::RunFinished {
-                        code: None,
-                        millis: 0,
-                        stopped: false,
-                    });
-                    self.state.report(e, true);
+                    self.bus.push(Command::RunNotStarted(e));
                 }
             }
             Command::StopRun => self.processes.stop_run(),
