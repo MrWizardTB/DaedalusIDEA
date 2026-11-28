@@ -143,7 +143,7 @@ pub fn catalog() -> &'static [PluginDef] {
             "lsp-typescript",
             "TypeScript & JavaScript",
             Language::TypeScript,
-            "typescript-language-server for .ts, .tsx, .js and .jsx files.",
+            "TypeScript 7's own server (tsc --lsp) for .ts, .tsx, .js and .jsx; typescript-language-server for older TypeScript.",
             "npm i -g typescript typescript-language-server",
             "",
             "typescript"
@@ -183,6 +183,42 @@ pub fn catalog() -> &'static [PluginDef] {
             "npm i -g vscode-langservers-extracted",
             "",
             "json"
+        ),
+        lsp!(
+            "lsp-html",
+            "HTML Language Server",
+            Language::Html,
+            "Tag and attribute completion, hover docs, formatting and the CSS/JS inside pages.",
+            "npm install vscode-langservers-extracted",
+            "",
+            "html"
+        ),
+        lsp!(
+            "lsp-css",
+            "CSS / SCSS / Less Language Server",
+            Language::Css,
+            "Property and value completion, colour and syntax checks, hover docs for CSS, SCSS and Less.",
+            "npm install vscode-langservers-extracted",
+            "",
+            "css"
+        ),
+        lsp!(
+            "lsp-vue",
+            "Vue (Volar)",
+            Language::Vue,
+            "Completion and checks for Vue single-file components: template, script and style.",
+            "npm install typescript @vue/language-server@2",
+            "",
+            "javascript"
+        ),
+        lsp!(
+            "lsp-svelte",
+            "Svelte Language Server",
+            Language::Svelte,
+            "Completion, hover and diagnostics for Svelte components.",
+            "npm install typescript svelte-language-server",
+            "",
+            "javascript"
         ),
         lsp!(
             "lsp-toml",
@@ -609,11 +645,22 @@ impl crate::state::AppState {
             }
             PluginAction::Install(id) => {
                 let Some(def) = find(&id) else { return };
+                // Language servers install in the background into the IDE's
+                // own folder, then start; nothing to type.
+                if let Probe::Lsp(lang) = def.probe
+                    && crate::servers::recipe(lang).is_automatic()
+                {
+                    if let Some(fx) = self.install_server_pub(lang) {
+                        self.effects.push(fx);
+                    }
+                    return;
+                }
                 if def.install.is_empty() {
                     self.report(def.note, false);
                     return;
                 }
-                // Typed, not run: the user reads it and presses Enter.
+                // Other tools (debuggers, build tools) are typed, not run:
+                // the user reads the command and presses Enter.
                 self.dialog = None;
                 self.new_terminal_pub(None);
                 let tid = self.terminals.sessions.last().map(|s| s.id);

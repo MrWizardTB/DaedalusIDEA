@@ -469,6 +469,8 @@ pub enum ServerPhase {
     Running(String),
     /// No server binary found; the text says what to install.
     Missing(String),
+    /// Being installed in the background; the text is the command.
+    Installing(String),
     /// Exited or failed to start.
     Stopped(String),
 }
@@ -478,6 +480,7 @@ pub struct ServerInfo {
     /// Binary name ("rust-analyzer"), empty until known.
     pub name: String,
     pub phase: ServerPhase,
+    pub caps: crate::lsp::ServerCaps,
 }
 
 impl ServerInfo {
@@ -495,6 +498,7 @@ impl ServerInfo {
             ServerPhase::Missing(hint) => {
                 format!("No {} language server ({hint})", lang.display_name())
             }
+            ServerPhase::Installing(what) => format!("Installing {what}…"),
             ServerPhase::Stopped(why) => format!("{who}: {why}"),
         }
     }
@@ -598,6 +602,8 @@ pub struct AppState {
     pub lsp_status: String,
     /// Language servers for the open project, by server family.
     pub servers: BTreeMap<Language, ServerInfo>,
+    /// Languages whose "install a server" banner was closed this session.
+    pub install_dismissed: BTreeSet<Language>,
     pub welcome_ui: WelcomeState,
     /// New Project wizard draft while it is open.
     pub wizard: Option<WizardState>,
@@ -856,12 +862,99 @@ impl AppState {
             ServerInfo {
                 name: String::new(),
                 phase: ServerPhase::Starting,
+                caps: Default::default(),
             },
         );
         self.effects.push(Command::StartLanguageServer {
             language: family,
             root,
         });
+    }
+
+    pub(crate) fn install_server_pub(&mut self, lang: Language) -> Option<Command> {
+        self.install_server(lang)
+    }
+
+    /// Start a background install of `lang`'s server, if it has an
+    /// automatic recipe; otherwise say what to do.
+    fn install_server(&mut self, lang: Language) -> Option<Command> {
+        let family = lang.server_family();
+        let recipe = crate::servers::recipe(family);
+        if !recipe.is_automatic() {
+            let hint = recipe.describe();
+            self.report(format!("{} support: {hint}", family.display_name()), true);
+            return None;
+        }
+        if matches!(
+            self.servers.get(&family).map(|i| &i.phase),
+            Some(ServerPhase::Installing(_) | ServerPhase::Running(_))
+        ) {
+            return None;
+        }
+        let what = recipe.describe();
+        self.servers.insert(
+            family,
+            ServerInfo {
+                name: String::new(),
+                phase: ServerPhase::Installing(what.clone()),
+                caps: Default::default(),
+            },
+        );
+        self.report(
+            format!("Installing {} support: {what}", family.display_name()),
+            false,
+        );
+        self.refresh_lsp_status();
+        Some(Command::InstallLanguageServer(family))
+    }
+
+    /// An install finished: start the server, or show why it failed.
+    fn server_installed(&mut self, language: Language, result: Result<(), String>) {
+        match result {
+            Ok(()) => {
+                self.servers.remove(&language);
+                self.report(
+                    format!("{} support installed", language.display_name()),
+                    false,
+                );
+                // Every language of the family gets its server back.
+                self.request_server(language);
+                if self.dialog == Some(WindowId::Plugins) {
+                    self.effects.push(Command::ScanPlugins);
+                }
+            }
+            Err(e) => {
+                self.report(
+                    format!("Installing {} support failed: {e}", language.display_name()),
+                    true,
+                );
+                self.servers.insert(
+                    language,
+                    ServerInfo {
+                        name: String::new(),
+                        phase: ServerPhase::Missing(format!("install failed: {e}")),
+                        caps: Default::default(),
+                    },
+                );
+            }
+        }
+        self.refresh_lsp_status();
+    }
+
+    /// The banner the editor shows for the active file's language: its
+    /// server is missing (with an automatic install) or being installed.
+    pub fn install_banner(&self) -> Option<(Language, &ServerPhase)> {
+        let tab = self.active_tab()?;
+        tab.path.as_ref()?;
+        let family = tab.language.server_family();
+        if self.install_dismissed.contains(&family) {
+            return None;
+        }
+        let info = self.servers.get(&family)?;
+        match &info.phase {
+            ServerPhase::Missing(_) | ServerPhase::Installing(_) => Some((family, &info.phase)),
+            _ => None,
+        }
     }
 
     /// Files opened from the project start their language's server.
@@ -887,7 +980,9 @@ impl AppState {
         let mut other = None;
         for (lang, info) in &self.servers {
             match &info.phase {
-                ServerPhase::Starting => busy = busy.or(Some(info.summary(*lang))),
+                ServerPhase::Starting | ServerPhase::Installing(_) => {
+                    busy = busy.or(Some(info.summary(*lang)))
+                }
                 ServerPhase::Running(p) if !p.is_empty() => {
                     busy = busy.or(Some(info.summary(*lang)))
                 }
@@ -1323,12 +1418,25 @@ impl AppState {
                 let info = self.servers.entry(language).or_insert(ServerInfo {
                     name: String::new(),
                     phase: ServerPhase::Starting,
+                    caps: Default::default(),
                 });
                 if !name.is_empty() {
                     info.name = name;
                 }
                 info.phase = phase;
                 self.refresh_lsp_status();
+            }
+            Command::ServerCaps { language, caps } => {
+                if let Some(info) = self.servers.get_mut(&language) {
+                    info.caps = caps;
+                }
+            }
+            Command::InstallServer(lang) => return self.install_server(lang),
+            Command::ServerInstalled { language, result } => {
+                self.server_installed(language, result)
+            }
+            Command::DismissInstall(lang) => {
+                self.install_dismissed.insert(lang.server_family());
             }
             Command::SetProblemsScope(scope) => self.problems.scope = scope,
             Command::JumpToDiagnostic {
@@ -1419,6 +1527,7 @@ impl AppState {
             | Command::ProfilerDetach
             | Command::DbRun { .. }
             | Command::LspInsight { .. }
+            | Command::InstallLanguageServer(_)
             | Command::VcsCommit { .. }
             | Command::RunGit(_) => return Some(cmd),
         }
@@ -1450,6 +1559,7 @@ impl AppState {
         let Some(tab) = self.active_tab_mut() else {
             return;
         };
+        let lang = tab.language;
         let b = &mut tab.buffer;
         const PAGE: isize = 30;
         match action {
@@ -1487,6 +1597,16 @@ impl AppState {
             EditorAction::Redo => {
                 b.redo();
             }
+            EditorAction::ToggleLineComment => match (lang.line_comment(), lang.block_comment()) {
+                (Some(prefix), _) => b.toggle_line_comment(prefix),
+                (None, Some((open, close))) => b.toggle_wrapped_lines(open, close),
+                (None, None) => {}
+            },
+            EditorAction::ToggleBlockComment => match (lang.block_comment(), lang.line_comment()) {
+                (Some((open, close)), _) => b.toggle_block_comment(open, close),
+                (None, Some(prefix)) => b.toggle_line_comment(prefix),
+                (None, None) => {}
+            },
         }
     }
 

@@ -635,6 +635,194 @@ fn detect_line_ending(rope: &Rope) -> LineEnding {
     LineEnding::Lf
 }
 
+/// Comment toggling (Code › Comment with Line / Block Comment).
+impl TextBuffer {
+    /// Lines the selection (or caret) covers; a selection ending at the
+    /// start of a line does not include that line.
+    fn covered_lines(&self) -> Range<usize> {
+        let (a, b) = match self.selection() {
+            Some(r) => (r.start, r.end),
+            None => (self.cursor, self.cursor),
+        };
+        let first = self.rope.char_to_line(a);
+        let mut last = self.rope.char_to_line(b);
+        if b > a && last > first && self.rope.line_to_char(last) == b {
+            last -= 1;
+        }
+        first..last + 1
+    }
+
+    /// Indentation width (chars) of a line.
+    fn indent_of(&self, line: usize) -> usize {
+        self.line_content(line)
+            .chars()
+            .take_while(|c| *c == ' ' || *c == '\t')
+            .count()
+    }
+
+    /// Re-select the covered lines after a toggle (or keep the caret on
+    /// its line, shifted by `delta` chars).
+    fn after_toggle(
+        &mut self,
+        lines: Range<usize>,
+        had_selection: bool,
+        caret: LineCol,
+        delta: isize,
+    ) {
+        if had_selection {
+            let start = self.rope.line_to_char(lines.start);
+            let last = lines.end - 1;
+            let end = self.rope.line_to_char(last) + self.line_content(last).len_chars();
+            self.place_cursor(start, false);
+            self.place_cursor(end, true);
+        } else {
+            let len = self.line_content(caret.line).len_chars();
+            let col = (caret.col as isize + delta).clamp(0, len as isize) as usize;
+            let at = self.char_idx(LineCol {
+                line: caret.line,
+                col,
+            });
+            self.place_cursor(at, false);
+        }
+    }
+
+    /// Comment or uncomment the covered lines with `prefix` (`//`, `#`):
+    /// uncomment when every non-blank line already has it, else comment
+    /// at the smallest indentation. One undo step.
+    pub fn toggle_line_comment(&mut self, prefix: &str) {
+        let lines = self.covered_lines();
+        let had_selection = self.selection().is_some();
+        let caret = self.cursor_line_col();
+        let content: Vec<(usize, String)> = lines
+            .clone()
+            .map(|l| (l, self.line_content(l).to_string()))
+            .filter(|(_, t)| !t.trim().is_empty())
+            .collect();
+        if content.is_empty() {
+            return;
+        }
+        let commented = content
+            .iter()
+            .all(|(_, t)| t.trim_start().starts_with(prefix));
+        let min_indent = content
+            .iter()
+            .map(|(l, _)| self.indent_of(*l))
+            .min()
+            .unwrap_or(0);
+        let mut caret_delta = 0isize;
+        self.transact(EditKind::Other, |b| {
+            for (line, text) in content.iter().rev() {
+                let start = b.rope.line_to_char(*line);
+                if commented {
+                    let indent = b.indent_of(*line);
+                    let after = &text[text.len() - text.trim_start().len() + prefix.len()..];
+                    let n = prefix.chars().count() + usize::from(after.starts_with(' '));
+                    b.remove(start + indent..start + indent + n);
+                    if *line == caret.line {
+                        caret_delta = -(n as isize);
+                    }
+                } else {
+                    b.insert(start + min_indent, &format!("{prefix} "));
+                    if *line == caret.line {
+                        caret_delta = prefix.chars().count() as isize + 1;
+                    }
+                }
+            }
+            b.after_toggle(lines.clone(), had_selection, caret, caret_delta);
+        });
+    }
+
+    /// Line-wise block comments for languages without a line form (HTML,
+    /// CSS): each non-blank line becomes `<!-- line -->` / `/* line */`,
+    /// or loses them when every line already has them.
+    pub fn toggle_wrapped_lines(&mut self, open: &str, close: &str) {
+        let lines = self.covered_lines();
+        let had_selection = self.selection().is_some();
+        let caret = self.cursor_line_col();
+        let content: Vec<(usize, String)> = lines
+            .clone()
+            .map(|l| (l, self.line_content(l).to_string()))
+            .filter(|(_, t)| !t.trim().is_empty())
+            .collect();
+        if content.is_empty() {
+            return;
+        }
+        let wrapped = content.iter().all(|(_, t)| {
+            let t = t.trim();
+            t.starts_with(open) && t.ends_with(close) && t.len() >= open.len() + close.len()
+        });
+        let mut caret_delta = 0isize;
+        self.transact(EditKind::Other, |b| {
+            for (line, text) in content.iter().rev() {
+                let start = b.rope.line_to_char(*line);
+                let indent = b.indent_of(*line);
+                let body_end = start + text.trim_end().chars().count();
+                if wrapped {
+                    let inner = text.trim();
+                    let inner = &inner[open.len()..inner.len() - close.len()];
+                    let lead = usize::from(inner.starts_with(' '));
+                    let trail = usize::from(inner.len() > lead && inner.ends_with(' '));
+                    let close_n = close.chars().count() + trail;
+                    b.remove(body_end - close_n..body_end);
+                    let open_n = open.chars().count() + lead;
+                    b.remove(start + indent..start + indent + open_n);
+                    if *line == caret.line {
+                        caret_delta = -(open_n as isize);
+                    }
+                } else {
+                    b.insert(body_end, &format!(" {close}"));
+                    b.insert(start + indent, &format!("{open} "));
+                    if *line == caret.line {
+                        caret_delta = open.chars().count() as isize + 1;
+                    }
+                }
+            }
+            b.after_toggle(lines.clone(), had_selection, caret, caret_delta);
+        });
+    }
+
+    /// Wrap the selection in `open`…`close`, or unwrap it when it already
+    /// is; with no selection insert both with the caret between.
+    pub fn toggle_block_comment(&mut self, open: &str, close: &str) {
+        let Some(range) = self.selection() else {
+            let at = self.cursor;
+            self.transact(EditKind::Other, |b| {
+                b.insert(at, &format!("{open}{close}"));
+                b.place_cursor(at + open.chars().count(), false);
+            });
+            return;
+        };
+        let text = self.rope.slice(range.clone()).to_string();
+        let trimmed = text.trim();
+        let lead = text.len() - text.trim_start().len();
+        if trimmed.starts_with(open)
+            && trimmed.ends_with(close)
+            && trimmed.len() >= open.len() + close.len()
+        {
+            let s = range.start + text[..lead].chars().count();
+            let e = s + trimmed.chars().count();
+            let close_n = close.chars().count();
+            let open_n = open.chars().count();
+            self.transact(EditKind::Other, |b| {
+                b.remove(e - close_n..e);
+                b.remove(s..s + open_n);
+                b.place_cursor(s, false);
+                b.place_cursor(e - close_n - open_n, true);
+            });
+        } else {
+            self.transact(EditKind::Other, |b| {
+                b.insert(range.end, close);
+                b.insert(range.start, open);
+                b.place_cursor(range.start, false);
+                b.place_cursor(
+                    range.end + open.chars().count() + close.chars().count(),
+                    true,
+                );
+            });
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -824,5 +1012,56 @@ mod tests {
         let b = TextBuffer::from_text(&text);
         assert_eq!(b.len_lines(), 10_001);
         assert_eq!(b.line_content(9_999).to_string(), "let x9999 = 9999;");
+    }
+
+    #[test]
+    fn line_comments_toggle_at_the_smallest_indent() {
+        let mut b = TextBuffer::from_text("fn a() {\n    let x = 1;\n\n    x\n}\n");
+        b.set_cursor(b.char_idx(LineCol { line: 1, col: 0 }), false);
+        b.set_cursor(b.char_idx(LineCol { line: 4, col: 0 }), true);
+        b.toggle_line_comment("//");
+        assert_eq!(
+            b.rope().to_string(),
+            "fn a() {\n    // let x = 1;\n\n    // x\n}\n"
+        );
+        b.toggle_line_comment("//");
+        assert_eq!(
+            b.rope().to_string(),
+            "fn a() {\n    let x = 1;\n\n    x\n}\n"
+        );
+        // One undo step each way.
+        b.toggle_line_comment("//");
+        assert!(b.undo());
+        assert_eq!(
+            b.rope().to_string(),
+            "fn a() {\n    let x = 1;\n\n    x\n}\n"
+        );
+        // No selection: the caret's line, caret kept on its text.
+        let mut b = TextBuffer::from_text("x = 1\n");
+        b.set_cursor(2, false);
+        b.toggle_line_comment("#");
+        assert_eq!(b.rope().to_string(), "# x = 1\n");
+        assert_eq!(b.cursor(), 4);
+    }
+
+    #[test]
+    fn markup_lines_and_block_comments_toggle() {
+        let mut b = TextBuffer::from_text("<ul>\n  <li>a</li>\n</ul>\n");
+        b.set_cursor(b.char_idx(LineCol { line: 1, col: 3 }), false);
+        b.toggle_wrapped_lines("<!--", "-->");
+        assert_eq!(b.rope().to_string(), "<ul>\n  <!-- <li>a</li> -->\n</ul>\n");
+        b.toggle_wrapped_lines("<!--", "-->");
+        assert_eq!(b.rope().to_string(), "<ul>\n  <li>a</li>\n</ul>\n");
+        let mut b = TextBuffer::from_text("a { color: red; }");
+        b.set_cursor(4, false);
+        b.set_cursor(15, true);
+        b.toggle_block_comment("/*", "*/");
+        assert_eq!(b.rope().to_string(), "a { /*color: red;*/ }");
+        b.toggle_block_comment("/*", "*/");
+        assert_eq!(b.rope().to_string(), "a { color: red; }");
+        let mut b = TextBuffer::from_text("x");
+        b.set_cursor(1, false);
+        b.toggle_block_comment("/*", "*/");
+        assert_eq!((b.rope().to_string().as_str(), b.cursor()), ("x/**/", 3));
     }
 }

@@ -222,7 +222,7 @@ impl InsightResult {
 }
 
 fn parse_completion(result: &Value, unit: ColumnUnit) -> Vec<crate::intellisense::CompletionItem> {
-    use crate::intellisense::{CompletionItem, ItemKind, strip_snippet};
+    use crate::intellisense::{CompletionItem, ItemKind, expand_snippet};
     let items = match result {
         Value::Array(a) => a.as_slice(),
         Value::Object(_) => result
@@ -243,10 +243,10 @@ fn parse_completion(result: &Value, unit: ColumnUnit) -> Vec<crate::intellisense
                 .and_then(Value::as_str)
                 .or_else(|| it.get("insertText").and_then(Value::as_str))
                 .unwrap_or(&label);
-            let insert = if snippet {
-                strip_snippet(new_text)
+            let (insert, caret) = if snippet {
+                expand_snippet(new_text)
             } else {
-                new_text.to_owned()
+                (new_text.to_owned(), None)
             };
             // TextEdit has `range`; InsertReplaceEdit has `insert`/`replace`.
             let edit_start = edit
@@ -282,6 +282,7 @@ fn parse_completion(result: &Value, unit: ColumnUnit) -> Vec<crate::intellisense
                     .to_owned(),
                 from_server: true,
                 edit_start,
+                caret,
                 label,
             })
         })
@@ -380,7 +381,7 @@ pub enum LspEvent {
     /// Write this message to the server.
     Send(Value),
     /// `initialize` completed; documents can be opened.
-    Ready,
+    Ready(ServerCaps),
     Diagnostics {
         path: PathBuf,
         items: Vec<Diagnostic>,
@@ -389,8 +390,20 @@ pub enum LspEvent {
     Status(String),
     /// Server error reply or log line worth showing.
     Error(String),
+    /// `initialize` was refused; the server is unusable.
+    Failed(String),
     /// Answer to a code-insight request, tagged with the caller's number.
     Insight { seq: u64, result: InsightResult },
+}
+
+/// What the server said it can do, as far as the editor cares.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ServerCaps {
+    /// Characters after which the server wants to be asked for completion
+    /// (`.` in TypeScript, `<` and `"` in HTML, `:` in CSS…).
+    pub completion_triggers: Vec<char>,
+    /// Characters that open parameter info (`(` and `,` mostly).
+    pub signature_triggers: Vec<char>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -469,7 +482,7 @@ impl LspClient {
                         "synchronization": {"didSave": true, "dynamicRegistration": false},
                         "completion": {
                             "completionItem": {
-                                "snippetSupport": false,
+                                "snippetSupport": true,
                                 "labelDetailsSupport": true,
                                 "documentationFormat": ["plaintext", "markdown"]
                             },
@@ -492,16 +505,94 @@ impl LspClient {
         )
     }
 
-    /// Server-specific options; only rust-analyzer needs any today.
+    /// Server-specific start-up options.
     fn initialization_options(&self) -> Value {
+        let tsdk = || {
+            crate::servers::typescript_sdk(&self.root, self.language)
+                .map(|p| Value::String(p.display().to_string()))
+                .unwrap_or(Value::Null)
+        };
         match self.language {
             Language::Rust => json!({
                 "checkOnSave": true,
                 "check": {"command": "check"},
                 "diagnostics": {"enable": true}
             }),
+            // vscode-html-language-server: CSS and JS inside the page too.
+            Language::Html => json!({
+                "provideFormatter": true,
+                "embeddedLanguages": {"css": true, "javascript": true},
+                "configurationSection": ["html", "css", "javascript"]
+            }),
+            Language::Css => json!({"provideFormatter": true}),
+            // The project's TypeScript, else the one installed beside the
+            // server in the IDE's folder.
+            Language::TypeScript => match crate::servers::typescript_sdk(&self.root, self.language)
+            {
+                Some(lib) => json!({"tsserver": {"path": lib.join("tsserver.js")}}),
+                None => Value::Null,
+            },
+            Language::Vue => json!({
+                "typescript": {"tsdk": tsdk()},
+                "vue": {"hybridMode": false}
+            }),
+            Language::Svelte => json!({
+                "configuration": {"typescript": {"tsdk": tsdk()}}
+            }),
             _ => Value::Null,
         }
+    }
+
+    /// Answer to `workspace/configuration` for one section (a dotted
+    /// path such as `html.customData`): the value at that path in the
+    /// settings below, or null ("use your default") for anything else, so
+    /// servers keep their start-up options.
+    fn configuration(&self, section: Option<&str>) -> Value {
+        let css = json!({
+            "validate": true,
+            "completion": {
+                "triggerPropertyValueCompletion": true,
+                "completePropertyWithSemicolon": true
+            },
+            "hover": {"documentation": true, "references": true},
+            "lint": {}
+        });
+        let settings = json!({
+            "html": {
+                "validate": {"scripts": true, "styles": true},
+                "suggest": {"html5": true},
+                "hover": {"documentation": true, "references": true},
+                "autoClosingTags": true,
+                "format": {"enable": true}
+            },
+            "css": css,
+            "scss": css,
+            "less": css,
+            "javascript": {},
+            "typescript": {},
+            "js/ts": {},
+            "editor": {}
+        });
+        let Some(section) = section.filter(|s| !s.is_empty()) else {
+            return Value::Null;
+        };
+        // "js/ts" contains no dot; split the rest on dots.
+        let mut node = &settings;
+        let (head, rest) = match section.strip_prefix("js/ts") {
+            Some(r) => ("js/ts", r.trim_start_matches('.')),
+            None => section.split_once('.').unwrap_or((section, "")),
+        };
+        node = match node.get(head) {
+            Some(n) => n,
+            None => return Value::Null,
+        };
+        for key in rest.split('.').filter(|k| !k.is_empty()) {
+            node = match node.get(key) {
+                Some(n) => n,
+                None => return Value::Null,
+            };
+        }
+        node.clone()
     }
 
     /// A completion / hover / definition / signature request at a position
@@ -513,6 +604,7 @@ impl LspClient {
         path: &Path,
         line: usize,
         col: usize,
+        trigger: Option<char>,
     ) -> Value {
         let id = self.next_id;
         self.next_id += 1;
@@ -522,7 +614,11 @@ impl LspClient {
             "position": {"line": line, "character": col}
         });
         if kind == InsightKind::Completion {
-            params["context"] = json!({"triggerKind": 1});
+            // 2: typed a trigger character the server asked for; 1: invoked.
+            params["context"] = match trigger {
+                Some(c) => json!({"triggerKind": 2, "triggerCharacter": c.to_string()}),
+                None => json!({"triggerKind": 1}),
+            };
         }
         json!({"jsonrpc": "2.0", "id": id, "method": kind.method(), "params": params})
     }
@@ -634,6 +730,11 @@ impl LspClient {
                         .get("message")
                         .and_then(Value::as_str)
                         .unwrap_or("unknown error");
+                    if method.as_deref() == Some("initialize") {
+                        // The server will not work at all: say why.
+                        out.push(LspEvent::Failed(text.to_owned()));
+                        return out;
+                    }
                     out.push(LspEvent::Error(format!(
                         "{}: {text}",
                         method.as_deref().unwrap_or("request")
@@ -648,19 +749,47 @@ impl LspClient {
                         ColumnUnit::Utf16
                     };
                     self.state = ServerState::Ready;
+                    let chars = |ptr: &str| -> Vec<char> {
+                        msg.pointer(ptr)
+                            .and_then(Value::as_array)
+                            .map(|a| {
+                                a.iter()
+                                    .filter_map(Value::as_str)
+                                    .filter_map(|t| t.chars().next())
+                                    .filter(|c| !c.is_whitespace())
+                                    .collect()
+                            })
+                            .unwrap_or_default()
+                    };
+                    let caps = ServerCaps {
+                        completion_triggers: chars(
+                            "/result/capabilities/completionProvider/triggerCharacters",
+                        ),
+                        signature_triggers: chars(
+                            "/result/capabilities/signatureHelpProvider/triggerCharacters",
+                        ),
+                    };
                     out.push(LspEvent::Send(Self::notification("initialized", json!({}))));
-                    out.push(LspEvent::Ready);
+                    out.push(LspEvent::Ready(caps));
                 }
             }
             // Request from the server: answer so it never waits on us.
             (Some(method), Some(id)) => {
                 let result = match method.as_str() {
                     "workspace/configuration" => {
-                        let n = msg
+                        let items = msg
                             .pointer("/params/items")
                             .and_then(Value::as_array)
-                            .map_or(0, Vec::len);
-                        Value::Array(vec![Value::Null; n])
+                            .cloned()
+                            .unwrap_or_default();
+                        Value::Array(
+                            items
+                                .iter()
+                                .map(|i| {
+                                    self.configuration(i.get("section").and_then(Value::as_str))
+                                })
+                                .collect(),
+                        )
                     }
                     _ => Value::Null,
                 };
@@ -777,6 +906,8 @@ pub struct ServerSpec {
 pub struct ServerCandidate {
     pub exe: &'static str,
     pub args: &'static [&'static str],
+    /// Extra check on a found program (`tsc` serves LSP only from v7).
+    pub accept: Option<fn(&Path) -> bool>,
 }
 
 /// Known servers per language family, most capable first.
@@ -785,87 +916,127 @@ pub fn candidates(lang: Language) -> &'static [ServerCandidate] {
         Language::Rust => &[ServerCandidate {
             exe: "rust-analyzer",
             args: &[],
+            accept: None,
         }],
         Language::Kotlin => &[
             ServerCandidate {
                 exe: "kotlin-language-server",
                 args: &[],
+                accept: None,
             },
             ServerCandidate {
                 exe: "kotlin-lsp",
                 args: &["--stdio"],
+                accept: None,
             },
         ],
         Language::Java => &[ServerCandidate {
             exe: "jdtls",
             args: &[],
+            accept: None,
         }],
         Language::Python => &[
             ServerCandidate {
                 exe: "basedpyright-langserver",
                 args: &["--stdio"],
+                accept: None,
             },
             ServerCandidate {
                 exe: "pyright-langserver",
                 args: &["--stdio"],
+                accept: None,
             },
             ServerCandidate {
                 exe: "pylsp",
                 args: &[],
+                accept: None,
             },
             ServerCandidate {
                 exe: "ruff",
                 args: &["server"],
+                accept: None,
             },
         ],
-        Language::TypeScript => &[ServerCandidate {
-            exe: "typescript-language-server",
-            args: &["--stdio"],
-        }],
+        Language::TypeScript => &[
+            // TypeScript 7 (the native compiler) serves LSP itself.
+            ServerCandidate {
+                exe: "tsc",
+                args: &["--lsp", "--stdio"],
+                accept: Some(|p| crate::servers::npm_package_major(p).is_some_and(|v| v >= 7)),
+            },
+            ServerCandidate {
+                exe: "tsgo",
+                args: &["--lsp", "--stdio"],
+                accept: None,
+            },
+            // TypeScript 6 and older, through tsserver.
+            ServerCandidate {
+                exe: "typescript-language-server",
+                args: &["--stdio"],
+                accept: None,
+            },
+        ],
         Language::Go => &[ServerCandidate {
             exe: "gopls",
             args: &[],
+            accept: None,
         }],
         Language::Cpp => &[ServerCandidate {
             exe: "clangd",
             args: &["--background-index"],
+            accept: None,
         }],
         Language::Shell => &[ServerCandidate {
             exe: "bash-language-server",
             args: &["start"],
+            accept: None,
         }],
         Language::Json => &[ServerCandidate {
             exe: "vscode-json-language-server",
             args: &["--stdio"],
+            accept: None,
         }],
         Language::Toml => &[ServerCandidate {
             exe: "taplo",
             args: &["lsp", "stdio"],
+            accept: None,
         }],
         Language::Markdown => &[ServerCandidate {
             exe: "marksman",
             args: &["server"],
+            accept: None,
         }],
-        Language::JavaScript | Language::C | Language::PlainText => &[],
+        Language::Html => &[ServerCandidate {
+            exe: "vscode-html-language-server",
+            args: &["--stdio"],
+            accept: None,
+        }],
+        Language::Css => &[ServerCandidate {
+            exe: "vscode-css-language-server",
+            args: &["--stdio"],
+            accept: None,
+        }],
+        Language::Vue => &[ServerCandidate {
+            exe: "vue-language-server",
+            args: &["--stdio"],
+            accept: None,
+        }],
+        Language::Svelte => &[ServerCandidate {
+            exe: "svelteserver",
+            args: &["--stdio"],
+            accept: None,
+        }],
+        Language::JavaScript
+        | Language::C
+        | Language::Scss
+        | Language::Less
+        | Language::PlainText => &[],
     }
 }
 
 /// What to install when no server for `lang` is found.
-pub fn install_hint(lang: Language) -> &'static str {
-    match lang.server_family() {
-        Language::Rust => "rustup component add rust-analyzer",
-        Language::Kotlin => "install kotlin-language-server",
-        Language::Java => "install Eclipse JDT LS (jdtls)",
-        Language::Python => "pip install basedpyright  (or: npm i -g pyright)",
-        Language::TypeScript => "npm i -g typescript typescript-language-server",
-        Language::Go => "go install golang.org/x/tools/gopls@latest",
-        Language::Cpp => "install clangd (apt install clangd)",
-        Language::Shell => "npm i -g bash-language-server",
-        Language::Json => "npm i -g vscode-langservers-extracted",
-        Language::Toml => "cargo install taplo-cli --features lsp",
-        Language::Markdown => "install marksman",
-        Language::JavaScript | Language::C | Language::PlainText => "",
-    }
+pub fn install_hint(lang: Language) -> String {
+    crate::servers::recipe(lang).describe()
 }
 
 /// Directories searched after `PATH`: where language toolchains put binaries.
@@ -912,15 +1083,42 @@ fn locate(exe: &str, extra: &[PathBuf]) -> Option<PathBuf> {
 
 /// Find `exe` on PATH or in a toolchain bin directory (~/.cargo/bin, …).
 pub fn locate_exe(exe: &str) -> Option<PathBuf> {
-    locate(exe, &extra_bin_dirs())
+    let mut extra = extra_bin_dirs();
+    extra.extend(crate::servers::search_dirs(None));
+    locate(exe, &extra)
 }
 
 /// Locate a language server for `lang`.
 pub fn find_server(lang: Language) -> Option<ServerSpec> {
-    let extra = extra_bin_dirs();
+    find_server_in(lang, None)
+}
+
+/// Locate a language server for `lang`: on PATH, in toolchain folders,
+/// in `project`'s `node_modules/.bin` and in the IDE's server folder.
+pub fn find_server_in(lang: Language, project: Option<&Path>) -> Option<ServerSpec> {
+    // The project's own node_modules first (its pinned versions), then
+    // PATH, toolchain folders and the IDE's server folder.
+    let local: Vec<PathBuf> = project
+        .map(|r| vec![r.join("node_modules").join(".bin")])
+        .unwrap_or_default();
+    let mut extra = extra_bin_dirs();
+    extra.extend(crate::servers::search_dirs(None));
     candidates(lang).iter().find_map(|c| {
-        locate(c.exe, &extra).map(|program| ServerSpec {
-            program,
+        let exe = if cfg!(windows) {
+            format!("{}.exe", c.exe)
+        } else {
+            c.exe.to_owned()
+        };
+        let on_path = crate::state::which(&exe).map(PathBuf::from);
+        let found = local
+            .iter()
+            .map(|d| d.join(&exe))
+            .chain(on_path)
+            .chain(extra.iter().map(|d| d.join(&exe)))
+            .filter(|p| p.is_file())
+            .find(|p| c.accept.is_none_or(|ok| ok(p)))?;
+        Some(ServerSpec {
+            program: found,
             args: c.args.iter().map(|a| (*a).to_owned()).collect(),
         })
     })
@@ -972,7 +1170,7 @@ mod tests {
         assert_eq!(c.state, ServerState::Ready);
         assert_eq!(c.unit, ColumnUnit::Utf8);
         assert!(matches!(&ev[0], LspEvent::Send(m) if m["method"] == "initialized"));
-        assert_eq!(ev[1], LspEvent::Ready);
+        assert_eq!(ev[1], LspEvent::Ready(ServerCaps::default()));
 
         let ev = c.handle(
             json!({"jsonrpc": "2.0", "id": 7, "method": "workspace/configuration",
@@ -1047,6 +1245,18 @@ mod tests {
     }
 
     #[test]
+    fn configuration_answers_by_dotted_path() {
+        let c = LspClient::new(Language::Html, Path::new("/p"));
+        assert_eq!(c.configuration(Some("html.suggest.html5")), json!(true));
+        // Unknown keys are null, so `customData ?? []` style defaults apply.
+        assert_eq!(c.configuration(Some("html.customData")), Value::Null);
+        assert_eq!(c.configuration(Some("scss"))["validate"], json!(true));
+        assert_eq!(c.configuration(Some("js/ts")), json!({}));
+        assert_eq!(c.configuration(Some("rust-analyzer")), Value::Null);
+        assert_eq!(c.configuration(None), Value::Null);
+    }
+
+    #[test]
     fn insight_responses_parse() {
         let mut c = LspClient::new(Language::Rust, Path::new("/p"));
         let req = c.insight_request(
@@ -1055,6 +1265,7 @@ mod tests {
             Path::new("/p/src/main.rs"),
             3,
             6,
+            None,
         );
         assert_eq!(req["method"], "textDocument/completion");
         assert_eq!(req["params"]["position"]["character"], 6);
@@ -1085,7 +1296,7 @@ mod tests {
             ("width", "usize")
         );
 
-        let req = c.insight_request(InsightKind::Hover, 8, Path::new("/p/a.rs"), 0, 0);
+        let req = c.insight_request(InsightKind::Hover, 8, Path::new("/p/a.rs"), 0, 0, None);
         let ev = c.handle(json!({"jsonrpc": "2.0", "id": req["id"], "result": {
             "contents": {"kind": "markdown", "value": "```rust\nfn carve(seed: u64)\n```\n---\nCarves."}}}));
         assert_eq!(
@@ -1096,7 +1307,7 @@ mod tests {
             }]
         );
 
-        let req = c.insight_request(InsightKind::Definition, 9, Path::new("/p/a.rs"), 0, 0);
+        let req = c.insight_request(InsightKind::Definition, 9, Path::new("/p/a.rs"), 0, 0, None);
         let ev = c.handle(json!({"jsonrpc": "2.0", "id": req["id"], "result": [{
             "targetUri": "file:///p/src/maze.rs",
             "targetRange": {"start": {"line": 1, "character": 0}, "end": {"line": 9, "character": 1}},
@@ -1115,7 +1326,7 @@ mod tests {
             (Path::new("/p/src/maze.rs"), 1, 7)
         );
 
-        let req = c.insight_request(InsightKind::Signature, 10, Path::new("/p/a.rs"), 0, 0);
+        let req = c.insight_request(InsightKind::Signature, 10, Path::new("/p/a.rs"), 0, 0, None);
         let ev = c.handle(json!({"jsonrpc": "2.0", "id": req["id"], "result": {
             "signatures": [{"label": "fn carve(seed: u64, size: usize)",
                             "parameters": [{"label": [9, 18]}, {"label": "size: usize"}]}],
@@ -1133,7 +1344,7 @@ mod tests {
         assert_eq!(sig.active, 1);
 
         // Errors answer "nothing" so the editor stops waiting.
-        let req = c.insight_request(InsightKind::Hover, 11, Path::new("/p/a.rs"), 0, 0);
+        let req = c.insight_request(InsightKind::Hover, 11, Path::new("/p/a.rs"), 0, 0, None);
         let ev = c.handle(json!({"jsonrpc": "2.0", "id": req["id"], "error": {"code": -32801, "message": "content modified"}}));
         assert_eq!(
             ev,

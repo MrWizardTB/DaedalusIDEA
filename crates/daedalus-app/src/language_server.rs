@@ -148,8 +148,12 @@ impl LanguageServer {
                     for ev in self.client.handle(msg) {
                         match ev {
                             LspEvent::Send(m) => self.send(&m),
-                            LspEvent::Ready => {
-                                out.push(self.phase(ServerPhase::Running(String::new())))
+                            LspEvent::Ready(caps) => {
+                                out.push(self.phase(ServerPhase::Running(String::new())));
+                                out.push(Command::ServerCaps {
+                                    language: self.client.language,
+                                    caps,
+                                });
                             }
                             LspEvent::Diagnostics { path, items } => {
                                 out.push(Command::Diagnostics { path, items })
@@ -158,6 +162,7 @@ impl LanguageServer {
                             LspEvent::Insight { seq, result } => {
                                 out.push(Command::InsightResult { seq, result })
                             }
+                            LspEvent::Failed(e) => out.push(self.phase(ServerPhase::Stopped(e))),
                             LspEvent::Error(e) => {
                                 out.push(Command::LspStatus(format!("{}: {e}", self.name)))
                             }
@@ -266,6 +271,7 @@ impl LanguageServer {
         line: usize,
         col: usize,
         line_text: &str,
+        trigger: Option<char>,
     ) -> bool {
         if self.client.state != ServerState::Ready {
             return false;
@@ -292,7 +298,9 @@ impl LanguageServer {
             }
         }
         let unit_col = lsp::unit_col(line_text, col, self.client.unit);
-        let msg = self.client.insight_request(kind, seq, path, line, unit_col);
+        let msg = self
+            .client
+            .insight_request(kind, seq, path, line, unit_col, trigger);
         self.send(&msg);
         true
     }
@@ -400,7 +408,7 @@ mod tests {
 
         let ask = |server: &mut LanguageServer, kind, seq, line, col: usize| {
             let line_text = src.lines().nth(line).unwrap().to_owned();
-            server.insight(&state, kind, seq, &main, line, col, &line_text)
+            server.insight(&state, kind, seq, &main, line, col, &line_text, None)
         };
         let deadline = Instant::now() + Duration::from_secs(180);
         let (mut labels, mut hover, mut def) = (Vec::<String>::new(), String::new(), None);
@@ -456,5 +464,152 @@ mod tests {
         assert!(labels.iter().any(|l| l == "width"), "{labels:?}");
         assert!(hover.contains("struct Maze"), "{hover:?}");
         assert_eq!(def.map(|d| d.line), Some(0));
+    }
+
+    /// Real web servers (vscode-langservers-extracted): HTML tags after
+    /// `<`, CSS properties and values, and the trigger characters each
+    /// server announces. Finds them on PATH or in the IDE's server folder
+    /// (`DAEDALUS_SERVERS_DIR`). `cargo test -p daedalus-app -- --ignored`
+    #[test]
+    #[ignore]
+    fn web_servers_complete_html_and_css() {
+        let root = std::env::temp_dir().join(format!("daedalus-web-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let html_src = "<!DOCTYPE html>\n<html>\n<body>\n  <di\n  <\n</body>\n</html>\n";
+        let css_src = ".wall {\n  col\n}\n";
+        let value_src = ".door {\n  display: \n}\n";
+        let js_src = "const maze = 'walls';\nmaze.\n";
+        let vue_src = "<script setup lang=\"ts\">\nconst walls = 3\n</script>\n<template>\n  <di\n</template>\n";
+        std::fs::write(root.join("index.html"), html_src).unwrap();
+        std::fs::write(root.join("site.css"), css_src).unwrap();
+        std::fs::write(root.join("door.css"), value_src).unwrap();
+        std::fs::write(root.join("app.js"), js_src).unwrap();
+        std::fs::write(root.join("Maze.vue"), vue_src).unwrap();
+        let svelte_src = "<script>\n  let walls = 3;\n</script>\n\n<di\n";
+        std::fs::write(root.join("Maze.svelte"), svelte_src).unwrap();
+        let root = root.canonicalize().unwrap();
+        let mut ran = 0;
+        // (language, file, source, line, col, trigger, expected label)
+        type Case<'a> = (
+            Language,
+            &'a str,
+            &'a str,
+            usize,
+            usize,
+            Option<char>,
+            &'a str,
+        );
+        let cases: [Case; 7] = [
+            (Language::Html, "index.html", html_src, 3, 5, None, "div"),
+            // Typing `<` (a trigger the server announced) lists the tags.
+            (
+                Language::Html,
+                "index.html",
+                html_src,
+                4,
+                3,
+                Some('<'),
+                "section",
+            ),
+            (Language::Css, "site.css", css_src, 1, 5, None, "color"),
+            // After `display: ` the values, not the properties.
+            (
+                Language::Css,
+                "door.css",
+                value_src,
+                1,
+                11,
+                None,
+                "inline-block",
+            ),
+            // JavaScript goes to typescript-language-server: string methods.
+            (
+                Language::TypeScript,
+                "app.js",
+                js_src,
+                1,
+                5,
+                Some('.'),
+                "toUpperCase",
+            ),
+            // Vue templates know HTML tags.
+            (Language::Vue, "Maze.vue", vue_src, 4, 5, None, "div"),
+            (
+                Language::Svelte,
+                "Maze.svelte",
+                svelte_src,
+                4,
+                3,
+                None,
+                "div",
+            ),
+        ];
+        for (lang, file, src, line, col, trigger, want) in cases {
+            let Some(spec) = lsp::find_server_in(lang, Some(&root)) else {
+                eprintln!("{lang:?} server not installed; skipping");
+                continue;
+            };
+            let path = root.join(file);
+            let mut state = AppState::default();
+            state.project.root = Some(root.clone());
+            state.open_tab(EditorTab::open(&path).unwrap());
+            let mut server = LanguageServer::start(lang, &spec, root.clone(), || {}).unwrap();
+            let deadline = Instant::now() + Duration::from_secs(60);
+            let (mut labels, mut caps) = (Vec::<String>::new(), None);
+            let mut tick = 0u64;
+            // Servers may answer early with a partial list while they load
+            // the project; keep asking until the expected item shows up.
+            while Instant::now() < deadline && !labels.iter().any(|l| l == want) {
+                let mut out = Vec::new();
+                assert!(server.poll(&mut out), "server exited: {out:?}");
+                server.sync(&state);
+                for c in out {
+                    match c {
+                        Command::InsightResult {
+                            result: lsp::InsightResult::Completion(items),
+                            ..
+                        } => labels = items.into_iter().map(|i| i.label).collect(),
+                        Command::ServerCaps { caps: c, .. } => caps = Some(c),
+                        _ => {}
+                    }
+                }
+                if caps.is_some() && tick.is_multiple_of(20) {
+                    let line_text = src.lines().nth(line).unwrap().to_owned();
+                    server.insight(
+                        &state,
+                        lsp::InsightKind::Completion,
+                        tick + 1,
+                        &path,
+                        line,
+                        col,
+                        &line_text,
+                        trigger,
+                    );
+                }
+                tick += 1;
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            server.shutdown();
+            let caps = caps.expect("server announced its capabilities");
+            eprintln!(
+                "{lang:?}: triggers {:?}, {} items, e.g. {:?}",
+                caps.completion_triggers,
+                labels.len(),
+                &labels[..labels.len().min(8)]
+            );
+            assert!(
+                labels.iter().any(|l| l == want),
+                "{want:?} not in {:?}",
+                &labels[..labels.len().min(20)]
+            );
+            assert!(
+                !caps.completion_triggers.is_empty(),
+                "{lang:?} gave no triggers"
+            );
+            ran += 1;
+        }
+        let _ = std::fs::remove_dir_all(&root);
+        eprintln!("{ran} web cases ran");
     }
 }

@@ -429,11 +429,12 @@ fn plugins_lists_detects_installs_and_disables() {
         "Debugging",
         "Maze & Daedalus",
         "Rust (rust-analyzer)",
-        "Not found · $ rustup component add rust-analyzer",
+        "Not found · Install sets it up: rustup component add rust-analyzer",
+        "HTML Language Server",
     ] {
         assert!(h.has(s), "{s:?} missing: {:?}", h.texts);
     }
-    assert!(h.has("installed · Install types the command"));
+    assert!(h.has("installed · Install sets language servers up in the background"));
 
     h.click("Debugging");
     assert!(!h.has("Rust (rust-analyzer)"));
@@ -485,23 +486,38 @@ fn plugins_lists_detects_installs_and_disables() {
 }
 
 #[test]
-fn plugin_install_types_without_enter_and_disabled_server_is_skipped() {
+fn plugin_install_runs_in_background_and_disabled_server_is_skipped() {
     use daedalus_core::PluginAction;
+    use daedalus_core::state::ServerPhase;
     let mut state = AppState::default();
     state.welcome = false;
+    // A language server installs in the background: nothing is typed.
     let fx = state.apply(Command::Plugin(PluginAction::Install("lsp-go".into())));
-    let typed = fx.iter().find_map(|c| match c {
-        Command::TerminalInput { bytes, .. } => Some(String::from_utf8_lossy(bytes).into_owned()),
-        _ => None,
-    });
-    assert_eq!(
-        typed.as_deref(),
-        Some("go install golang.org/x/tools/gopls@latest")
+    assert!(
+        fx.iter().any(|c| matches!(
+            c,
+            Command::InstallLanguageServer(daedalus_core::Language::Go)
+        )),
+        "{fx:?}"
     );
     assert!(
-        fx.iter()
-            .any(|c| matches!(c, Command::SpawnTerminal { .. }))
+        !fx.iter()
+            .any(|c| matches!(c, Command::TerminalInput { .. }))
     );
+    assert!(matches!(
+        state.servers[&daedalus_core::Language::Go].phase,
+        ServerPhase::Installing(ref w) if w == "go install golang.org/x/tools/gopls@latest"
+    ));
+    // A failed install says why and can be retried.
+    state.apply(Command::ServerInstalled {
+        language: daedalus_core::Language::Go,
+        result: Err("go failed: no network".into()),
+    });
+    assert!(matches!(
+        state.servers[&daedalus_core::Language::Go].phase,
+        ServerPhase::Missing(ref w) if w.contains("no network")
+    ));
+    assert!(state.status.error);
 
     // Copy steps for a plugin without a one-line installer.
     state.apply(Command::Plugin(PluginAction::CopyInstall(
@@ -605,4 +621,78 @@ fn maven_window_shows_pom_and_runs_a_phase() {
     assert_eq!(h.state.maven.selected.as_deref(), Some("package"));
     assert!(h.has("$ mvn -B package"), "{:?}", h.texts);
     let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn web_file_offers_one_click_server_install_and_comments() {
+    use daedalus_core::Language;
+    use daedalus_core::state::ServerPhase;
+    let root = tmp("web");
+    std::fs::write(root.join("index.html"), "<body>\n  <p>maze</p>\n</body>\n").unwrap();
+    let mut state = AppState::default();
+    state.welcome = false;
+    state.apply(Command::OpenProject(root.clone()));
+    let fx = state.apply(Command::OpenFile(root.join("index.html")));
+    assert!(
+        fx.iter().any(|c| matches!(
+            c,
+            Command::StartLanguageServer {
+                language: Language::Html,
+                ..
+            }
+        )),
+        "{fx:?}"
+    );
+    // The app found no server.
+    state.apply(Command::ServerState {
+        language: Language::Html,
+        name: String::new(),
+        phase: ServerPhase::Missing(daedalus_core::lsp::install_hint(Language::Html)),
+    });
+    let mut h = Harness::new(state);
+    h.settle();
+    assert!(
+        h.has("HTML: no language server, so no completion, hover or error checking."),
+        "{:?}",
+        h.texts
+    );
+    // Install: runs in the background, nothing to type.
+    h.click("Install");
+    assert!(matches!(
+        h.state.servers[&Language::Html].phase,
+        ServerPhase::Installing(_)
+    ));
+    assert!(h.has("Installing HTML support (npm install vscode-langservers-extracted)…"));
+    // Done: the server starts and the bar goes away.
+    let fx = h.state.apply(Command::ServerInstalled {
+        language: Language::Html,
+        result: Ok(()),
+    });
+    assert!(fx.iter().any(|c| matches!(
+        c,
+        Command::StartLanguageServer {
+            language: Language::Html,
+            ..
+        }
+    )));
+    h.settle();
+    assert!(!h.has("no language server"));
+    assert!(h.state.status.activity.contains("HTML support installed"));
+
+    // Ctrl+/ comments the caret's line the HTML way.
+    let line_comment = daedalus_ui::actions::keymap()
+        .into_iter()
+        .find(|(k, _)| k.logical_key == Key::Slash && !k.modifiers.shift)
+        .map(|(_, c)| c)
+        .expect("Ctrl+/");
+    h.state
+        .apply(Command::Edit(daedalus_core::EditorAction::Down {
+            extend: false,
+        }));
+    h.state.apply(line_comment.clone());
+    let text = |h: &Harness| h.state.active_tab().unwrap().buffer.rope().to_string();
+    assert_eq!(text(&h), "<body>\n  <!-- <p>maze</p> -->\n</body>\n");
+    h.state.apply(line_comment);
+    assert_eq!(text(&h), "<body>\n  <p>maze</p>\n</body>\n");
+    let _ = std::fs::remove_dir_all(root);
 }

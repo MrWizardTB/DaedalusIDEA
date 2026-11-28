@@ -19,6 +19,7 @@ use ropey::RopeSlice;
 
 use crate::icons::{self, Icon};
 use crate::theme::{self, EDITOR_FONT_SIZE as FONT_SIZE, EDITOR_LINE_HEIGHT as LH};
+use crate::widgets;
 
 const PAD_TOP: f32 = 12.0;
 const PAD_LEFT: f32 = 16.0;
@@ -36,6 +37,7 @@ pub fn show(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
         return;
     };
     let tab = &state.editors[active];
+    install_banner(ui, state, bus);
     let modal_open = state.dialog.is_some()
         || state.search_open
         || state.open_dialog.is_some()
@@ -52,6 +54,86 @@ pub fn show(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
         .and_then(|p| state.problems.by_file.get(p))
         .map_or(&[], Vec::as_slice);
     code_area(ui, active, tab, diags, opts, state, bus);
+}
+
+/// Bar above the code when the file's language server is missing: one
+/// click installs it in the background (as IntelliJ's "plugin supporting
+/// this file type" bar does), then IntelliSense starts by itself.
+fn install_banner(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
+    use daedalus_core::state::ServerPhase;
+    let Some((lang, phase)) = state.install_banner() else {
+        return;
+    };
+    let recipe = daedalus_core::servers::recipe(lang);
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::hover());
+    let p = ui.painter_at(rect);
+    p.rect_filled(rect, 0.0, theme::BG_CARD);
+    p.hline(
+        rect.x_range(),
+        rect.bottom() - 0.5,
+        egui::Stroke::new(1.0, theme::BORDER),
+    );
+    let mut b = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect.shrink2(vec2(12.0, 0.0)))
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    b.spacing_mut().item_spacing.x = 10.0;
+    let name = lang.display_name();
+    match phase {
+        ServerPhase::Installing(what) => {
+            b.add(egui::Spinner::new().size(13.0).color(theme::ACCENT));
+            let text = format!("Installing {name} support ({what})…");
+            let w = b.available_width();
+            let text = widgets::elide(&b, &text, theme::ui_font(12.5), w);
+            widgets::text(&mut b, text, theme::ui_font(12.5), theme::TEXT);
+        }
+        ServerPhase::Missing(why) => {
+            let failed = why.starts_with("install failed");
+            let text = if failed {
+                format!("{name} support: {why}")
+            } else if recipe.is_automatic() {
+                format!("{name}: no language server, so no completion, hover or error checking.")
+            } else {
+                format!("{name}: no language server. {}", recipe.describe())
+            };
+            let color = if failed { theme::ERROR } else { theme::TEXT };
+            b.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                if widgets::icon_button(ui, Icon::Close, theme::TEXT_SECONDARY, "Hide").clicked() {
+                    bus.push(Command::DismissInstall(lang));
+                }
+                if widgets::button_sized(ui, widgets::ButtonKind::Secondary, "Plugins…", None, 24.0)
+                    .clicked()
+                {
+                    bus.push(Command::ShowWindow(daedalus_core::WindowId::Plugins));
+                }
+                if recipe.is_automatic() {
+                    let label = if failed { "Retry" } else { "Install" };
+                    if widgets::button_sized(ui, widgets::ButtonKind::Accent, label, None, 24.0)
+                        .on_hover_text(format!(
+                            "Download and set it up in the background:\n{}",
+                            recipe.describe()
+                        ))
+                        .clicked()
+                    {
+                        bus.push(Command::InstallServer(lang));
+                    }
+                }
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    let w = ui.available_width();
+                    widgets::text(
+                        ui,
+                        widgets::elide(ui, &text, theme::ui_font(12.5), w),
+                        theme::ui_font(12.5),
+                        color,
+                    )
+                    .on_hover_text(why);
+                });
+            });
+        }
+        _ => {}
+    }
 }
 
 fn tab_strip(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {

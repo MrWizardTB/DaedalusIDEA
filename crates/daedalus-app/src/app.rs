@@ -528,13 +528,11 @@ impl DaedalusApp {
                 if self.lsp.contains_key(&language) {
                     return;
                 }
-                let Some(spec) = daedalus_core::lsp::find_server(language) else {
+                let Some(spec) = daedalus_core::lsp::find_server_in(language, Some(&root)) else {
                     self.bus.push(Command::ServerState {
                         language,
                         name: String::new(),
-                        phase: ServerPhase::Missing(
-                            daedalus_core::lsp::install_hint(language).into(),
-                        ),
+                        phase: ServerPhase::Missing(daedalus_core::lsp::install_hint(language)),
                     });
                     return;
                 };
@@ -558,6 +556,25 @@ impl DaedalusApp {
                 }
             }
             Command::StopLanguageServer => self.stop_servers(),
+            Command::InstallLanguageServer(language) => {
+                let started = self.spawn_job(ctx, "install-server", move |send| {
+                    use daedalus_core::servers;
+                    let result = servers::managed_dir()
+                        .ok_or_else(|| "no user data folder to install into".to_owned())
+                        .and_then(|dir| {
+                            let steps =
+                                servers::plan(language, &dir, daedalus_core::lsp::locate_exe)?;
+                            servers::run_steps(&steps)
+                        });
+                    send(Command::ServerInstalled { language, result })
+                });
+                if let Err(e) = started {
+                    self.bus.push(Command::ServerInstalled {
+                        language,
+                        result: Err(e),
+                    });
+                }
+            }
             Command::LspInsight {
                 language,
                 kind,
@@ -566,9 +583,19 @@ impl DaedalusApp {
                 line,
                 col,
                 line_text,
+                trigger,
             } => {
                 let sent = self.lsp.get_mut(&language).is_some_and(|server| {
-                    server.insight(&self.state, kind, seq, &path, line, col, &line_text)
+                    server.insight(
+                        &self.state,
+                        kind,
+                        seq,
+                        &path,
+                        line,
+                        col,
+                        &line_text,
+                        trigger,
+                    )
                 });
                 if !sent {
                     // No ready server: answer "nothing" so the editor stops waiting.

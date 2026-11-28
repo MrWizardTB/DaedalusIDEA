@@ -27,6 +27,7 @@ pub mod profiler;
 pub mod project;
 pub mod run;
 pub mod search;
+pub mod servers;
 pub mod settings;
 pub mod state;
 pub mod structure;

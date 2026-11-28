@@ -32,6 +32,17 @@ impl AppState {
 
     /// Ask the server about the caret (or `at`) of the active tab.
     fn request_insight(&mut self, kind: InsightKind, at: Option<usize>) -> Option<u64> {
+        self.request_insight_with(kind, at, None)
+    }
+
+    /// As [`Self::request_insight`]; `trigger` is the server trigger
+    /// character that opened a completion.
+    fn request_insight_with(
+        &mut self,
+        kind: InsightKind,
+        at: Option<usize>,
+        trigger: Option<char>,
+    ) -> Option<u64> {
         let lang = self.server_ready()?;
         let tab = self.active_tab()?;
         let path = tab.path.clone()?;
@@ -47,17 +58,31 @@ impl AppState {
             line,
             col,
             line_text,
+            trigger,
         });
         Some(seq)
     }
 
+    /// Word characters of the active tab's language (`-` in CSS and HTML).
+    fn word_char(&self) -> impl Fn(char) -> bool + use<> {
+        let lang = self.active_tab().map(|t| t.language).unwrap_or_default();
+        move |c| lang.word_char(c)
+    }
+
+    /// The ready server's capabilities for the active tab.
+    fn server_caps(&self) -> Option<&lsp::ServerCaps> {
+        let lang = self.server_ready()?;
+        self.servers.get(&lang).map(|i| &i.caps)
+    }
+
     /// Start of the identifier ending at the caret, and the typed prefix.
     fn word_before_caret(&self) -> Option<(usize, String)> {
+        let word = self.word_char();
         let b = &self.active_tab()?.buffer;
         let cursor = b.cursor();
         let rope = b.rope();
         let mut start = cursor;
-        while start > 0 && intellisense::is_ident_char(rope.char(start - 1)) {
+        while start > 0 && word(rope.char(start - 1)) {
             start -= 1;
         }
         Some((start, rope.slice(start..cursor).to_string()))
@@ -72,20 +97,21 @@ impl AppState {
         b.line_content(lc.line).chars().take(lc.col).collect()
     }
 
-    fn open_completion(&mut self, explicit: bool) {
+    fn open_completion(&mut self, explicit: bool, trigger: Option<char>) {
         let Some((anchor, prefix)) = self.word_before_caret() else {
             return;
         };
+        let word = self.word_char();
+        let server = self.server_ready().is_some();
         let Some(tab) = self.active_tab() else { return };
         let lang = tab.language;
         let path = tab.path.clone();
-        let member = member_trigger(
-            self.line_before_caret()
-                .trim_end_matches(intellisense::is_ident_char),
-        );
-        // After `.` / `::` only the server knows the members; locally offer
-        // words once something is typed.
-        let items = if member && prefix.is_empty() {
+        let member = member_trigger(self.line_before_caret().trim_end_matches(word));
+        // With a running server every suggestion comes from it: what the
+        // language really offers here, not a built-in keyword list. Without
+        // one, after `.` / `::` nothing is known; otherwise offer words,
+        // keywords and project symbols once something is typed.
+        let items = if server || (member && prefix.is_empty()) {
             Vec::new()
         } else {
             let text = tab.buffer.rope().to_string();
@@ -99,7 +125,7 @@ impl AppState {
             ..Default::default()
         };
         c.refilter(&prefix);
-        c.waiting = self.request_insight(InsightKind::Completion, None);
+        c.waiting = self.request_insight_with(InsightKind::Completion, None, trigger);
         if c.visible.is_empty() && c.waiting.is_none() && !explicit {
             self.completion = None;
             return;
@@ -119,12 +145,16 @@ impl AppState {
             // The caret left the word: start over.
             self.completion = None;
             if !prefix.is_empty() {
-                self.open_completion(false);
+                self.open_completion(false, None);
             }
             return;
         }
-        // No server items yet: local items follow the typed prefix.
-        if !c.items.iter().any(|i| i.from_server) && c.items.is_empty() && !prefix.is_empty() {
+        // No server: local items follow the typed prefix.
+        let server = self.server_ready().is_some();
+        let Some(c) = &mut self.completion else {
+            return;
+        };
+        if !server && c.items.is_empty() && !prefix.is_empty() {
             let tab = self.editors.get(self.active_editor.unwrap_or(0));
             if let Some(tab) = tab {
                 let text = tab.buffer.rope().to_string();
@@ -149,20 +179,41 @@ impl AppState {
             EditorAction::Insert(text) => {
                 let last = text.chars().last().unwrap_or(' ');
                 let before = self.line_before_caret();
-                if text.chars().all(intellisense::is_ident_char) {
+                let word = self.word_char();
+                // The server says which characters open completion (`<` and
+                // `"` in HTML, `:` in CSS, `.` in TypeScript…).
+                let caps = self.server_caps().cloned();
+                let server_trigger = caps
+                    .as_ref()
+                    .is_some_and(|c| c.completion_triggers.contains(&last));
+                let auto = self.config.editor.auto_completion;
+                if text.chars().all(&word) {
                     if self.completion.is_some() {
                         self.refilter_completion();
-                    } else if self.config.editor.auto_completion {
-                        self.open_completion(false);
+                    } else if auto {
+                        self.open_completion(false, None);
                     }
-                } else if member_trigger(&before) {
+                } else if server_trigger && auto {
                     self.completion = None;
-                    self.open_completion(false);
+                    self.open_completion(false, Some(last));
+                } else if caps
+                    .as_ref()
+                    .is_none_or(|c| c.completion_triggers.is_empty())
+                    && member_trigger(&before)
+                {
+                    self.completion = None;
+                    self.open_completion(false, None);
                 } else {
                     self.completion = None;
                 }
+                let signature_trigger = match caps.as_ref() {
+                    Some(c) if !c.signature_triggers.is_empty() => {
+                        c.signature_triggers.contains(&last)
+                    }
+                    _ => matches!(last, '(' | ','),
+                };
                 match last {
-                    '(' | ',' => {
+                    _ if signature_trigger => {
                         let seq = self.request_insight(InsightKind::Signature, None);
                         if let Some(seq) = seq {
                             let path = self.active_tab().and_then(|t| t.path.clone());
@@ -192,7 +243,7 @@ impl AppState {
 
     pub(crate) fn insight_action(&mut self, action: InsightAction) {
         match action {
-            InsightAction::Complete => self.open_completion(true),
+            InsightAction::Complete => self.open_completion(true, None),
             InsightAction::Nav(d) => {
                 if let Some(c) = &mut self.completion {
                     let n = c.visible.len() as i32;
@@ -255,14 +306,26 @@ impl AppState {
         };
         b.set_cursor(start.min(cursor), false);
         b.set_cursor(cursor, true);
+        let insert_at = start.min(cursor);
         b.insert_at_cursor(&item.insert);
+        // Snippet: caret on (and selecting) the first placeholder.
+        if let Some((a, z)) = item.caret {
+            b.set_cursor(insert_at + a, false);
+            if z > a {
+                b.set_cursor(insert_at + z, true);
+            }
+        }
         // `name()` for a call: put the caret between the parentheses.
         let call = matches!(
             item.kind,
             ItemKind::Function | ItemKind::Method | ItemKind::Constructor
         );
-        if call && item.insert.ends_with("()") {
-            b.move_left(false);
+        let in_parens = item.caret.is_some() && item.insert.contains('(');
+        let empty_call = item.caret.is_none() && item.insert.ends_with("()");
+        if call && (empty_call || in_parens) {
+            if empty_call {
+                b.move_left(false);
+            }
             if let Some(seq) = self.request_insight(InsightKind::Signature, None) {
                 self.signature = Some(SignatureState {
                     waiting: Some(seq),
@@ -277,16 +340,17 @@ impl AppState {
 
     /// Identifier range under a char index of the active tab.
     fn word_at(&self, idx: usize) -> Option<(usize, usize, String)> {
+        let word = self.word_char();
         let rope = self.active_tab()?.buffer.rope();
-        if idx >= rope.len_chars() || !intellisense::is_ident_char(rope.char(idx)) {
+        if idx >= rope.len_chars() || !word(rope.char(idx)) {
             return None;
         }
         let mut s = idx;
-        while s > 0 && intellisense::is_ident_char(rope.char(s - 1)) {
+        while s > 0 && word(rope.char(s - 1)) {
             s -= 1;
         }
         let mut e = idx;
-        while e < rope.len_chars() && intellisense::is_ident_char(rope.char(e)) {
+        while e < rope.len_chars() && word(rope.char(e)) {
             e += 1;
         }
         Some((s, e, rope.slice(s..e).to_string()))
@@ -482,6 +546,69 @@ mod tests {
     }
 
     #[test]
+    fn server_trigger_characters_and_snippets_drive_web_completion() {
+        let mut s = state_with(".wall {\n  ", "site.css");
+        s.servers.insert(
+            crate::Language::Css,
+            ServerInfo {
+                name: "vscode-css-language-server".into(),
+                phase: ServerPhase::Running(String::new()),
+                caps: lsp::ServerCaps {
+                    completion_triggers: vec!['/', '-', ':'],
+                    signature_triggers: Vec::new(),
+                },
+            },
+        );
+        // A word with `-` is one word in CSS; with a server, no built-in
+        // keyword list is offered: only the server's answer.
+        let fx = typed(&mut s, "border-c");
+        assert!(
+            fx.iter().any(|c| matches!(c, Command::LspInsight { .. })),
+            "{fx:?}"
+        );
+        let c = s.completion.as_ref().expect("waiting for the server");
+        assert!(c.items.is_empty() && c.waiting.is_some());
+        assert_eq!(c.anchor, ".wall {\n  ".chars().count());
+        let seq = c.waiting.unwrap();
+        let mut item = intellisense::CompletionItem::local("border-color", ItemKind::Property, "");
+        item.from_server = true;
+        (item.insert, item.caret) = intellisense::expand_snippet("border-color: $0;");
+        s.apply(Command::InsightResult {
+            seq,
+            result: InsightResult::Completion(vec![item]),
+        });
+        s.apply(Command::Insight(InsightAction::Accept));
+        let t = s.active_tab().unwrap();
+        assert_eq!(t.buffer.rope().to_string(), ".wall {\n  border-color: ;");
+        // The caret sits where the value goes.
+        assert_eq!(t.buffer.cursor(), t.buffer.len_chars() - 1);
+        // Typing `:` (a trigger the server announced) asks it again, saying so.
+        let mut s = state_with("a { color", "x.css");
+        s.servers.insert(
+            crate::Language::Css,
+            ServerInfo {
+                name: String::new(),
+                phase: ServerPhase::Running(String::new()),
+                caps: lsp::ServerCaps {
+                    completion_triggers: vec![':'],
+                    signature_triggers: Vec::new(),
+                },
+            },
+        );
+        let fx = typed(&mut s, ":");
+        assert!(
+            fx.iter().any(|c| matches!(
+                c,
+                Command::LspInsight {
+                    trigger: Some(':'),
+                    ..
+                }
+            )),
+            "{fx:?}"
+        );
+    }
+
+    #[test]
     fn local_completion_opens_filters_and_inserts() {
         let mut s = state_with("fn carve_maze() {}\nfn main() {\n    ", "main.rs");
         typed(&mut s, "car");
@@ -525,6 +652,7 @@ mod tests {
             ServerInfo {
                 name: "rust-analyzer".into(),
                 phase: ServerPhase::Running(String::new()),
+                caps: Default::default(),
             },
         );
         let fx = typed(&mut s, ".");

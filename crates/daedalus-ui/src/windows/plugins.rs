@@ -4,7 +4,7 @@
 //! category list on the left and a search box.
 
 use daedalus_core::plugins::{
-    Detected, PluginCategory, PluginDef, PluginTab, PluginsView, catalog,
+    Detected, PluginCategory, PluginDef, PluginTab, PluginsView, Probe, catalog,
 };
 use daedalus_core::{AppState, Command, CommandBus, PluginAction, WindowId};
 use egui::{Align, Align2, Color32, Layout, Rect, ScrollArea, Sense, Stroke, Ui, pos2, vec2};
@@ -226,6 +226,22 @@ fn plugin_row(ui: &mut Ui, def: &'static PluginDef, state: &AppState, cmds: &mut
         None => {
             widgets::text(&mut b, "Checking…", theme::ui_font(12.0), theme::TEXT_DIM);
         }
+        Some(Detected::Missing) if installing(def, state) => {
+            widgets::text(&mut b, "Installing…", theme::ui_font(12.0), theme::ACCENT);
+            b.add(egui::Spinner::new().size(14.0).color(theme::ACCENT));
+        }
+        Some(Detected::Missing) if auto_recipe(def).is_some() => {
+            let recipe = auto_recipe(def).unwrap_or(daedalus_core::servers::Recipe::Manual(""));
+            if widgets::button_sized(&mut b, ButtonKind::Accent, "Install", None, 28.0)
+                .on_hover_text(format!(
+                    "Download and set up in the background, then start it:\n{}",
+                    recipe.describe()
+                ))
+                .clicked()
+            {
+                cmds.push(Command::Plugin(PluginAction::Install(def.id.to_owned())));
+            }
+        }
         Some(Detected::Missing) => {
             if def.install.is_empty() {
                 if widgets::button_sized(&mut b, ButtonKind::Secondary, "Copy steps", None, 28.0)
@@ -311,7 +327,13 @@ fn plugin_row(ui: &mut Ui, def: &'static PluginDef, state: &AppState, cmds: &mut
         theme::ui_font(12.0),
         theme::TEXT_SECONDARY,
     );
-    let (meta, color) = meta_line(def, status, enabled);
+    let (mut meta, mut color) = meta_line(def, status, enabled);
+    if let Some(daedalus_core::state::ServerPhase::Missing(why)) = lsp_phase(def, state)
+        && why.starts_with("install failed")
+    {
+        meta = why.clone();
+        color = theme::ERROR;
+    }
     painter.text(
         pos2(left, rect.top() + 54.0),
         Align2::LEFT_TOP,
@@ -338,8 +360,39 @@ fn meta_line(def: &PluginDef, status: Option<&Detected>, enabled: bool) -> (Stri
         Some(Detected::Missing) if def.install.is_empty() => {
             (format!("Not found · {}", def.note), theme::WARNING)
         }
-        Some(Detected::Missing) => (format!("Not found · $ {}", def.install), theme::WARNING),
+        Some(Detected::Missing) => match auto_recipe(def) {
+            Some(r) => (
+                format!("Not found · Install sets it up: {}", r.describe()),
+                theme::WARNING,
+            ),
+            None => (format!("Not found · $ {}", def.install), theme::WARNING),
+        },
     }
+}
+
+/// The automatic install of a language-server plugin, if it has one.
+fn auto_recipe(def: &PluginDef) -> Option<daedalus_core::servers::Recipe> {
+    match def.probe {
+        Probe::Lsp(lang) => Some(daedalus_core::servers::recipe(lang)).filter(|r| r.is_automatic()),
+        _ => None,
+    }
+}
+
+fn lsp_phase<'a>(
+    def: &PluginDef,
+    state: &'a AppState,
+) -> Option<&'a daedalus_core::state::ServerPhase> {
+    match def.probe {
+        Probe::Lsp(lang) => state.servers.get(&lang.server_family()).map(|i| &i.phase),
+        _ => None,
+    }
+}
+
+fn installing(def: &PluginDef, state: &AppState) -> bool {
+    matches!(
+        lsp_phase(def, state),
+        Some(daedalus_core::state::ServerPhase::Installing(_))
+    )
 }
 
 fn footer_row(ui: &mut Ui, rect: Rect, view: &PluginsView) {
@@ -347,7 +400,7 @@ fn footer_row(ui: &mut Ui, rect: Rect, view: &PluginsView) {
         _ if view.scanning => "Scanning PATH and toolchain directories…".to_owned(),
         None => String::new(),
         Some(_) => format!(
-            "{} of {} installed · Install types the command into a Terminal tab — press Enter there to run it",
+            "{} of {} installed · Install sets language servers up in the background; other tools' commands are typed into a Terminal tab for you to run",
             view.count(PluginTab::Installed),
             catalog().len()
         ),

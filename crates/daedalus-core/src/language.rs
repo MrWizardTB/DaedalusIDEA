@@ -17,12 +17,18 @@ pub enum Language {
     Json,
     Toml,
     Markdown,
+    Html,
+    Css,
+    Scss,
+    Less,
+    Vue,
+    Svelte,
     #[default]
     PlainText,
 }
 
 impl Language {
-    pub const ALL: [Language; 14] = [
+    pub const ALL: [Language; 20] = [
         Self::Rust,
         Self::Kotlin,
         Self::Java,
@@ -36,6 +42,12 @@ impl Language {
         Self::Json,
         Self::Toml,
         Self::Markdown,
+        Self::Html,
+        Self::Css,
+        Self::Scss,
+        Self::Less,
+        Self::Vue,
+        Self::Svelte,
         Self::PlainText,
     ];
 
@@ -71,6 +83,12 @@ impl Language {
             "json" | "jsonc" | "json5" | "geojson" => Self::Json,
             "toml" => Self::Toml,
             "md" | "markdown" | "mdx" => Self::Markdown,
+            "html" | "htm" | "xhtml" | "shtml" => Self::Html,
+            "css" | "pcss" | "postcss" => Self::Css,
+            "scss" => Self::Scss,
+            "less" => Self::Less,
+            "vue" => Self::Vue,
+            "svelte" => Self::Svelte,
             _ => Self::PlainText,
         }
     }
@@ -108,6 +126,12 @@ impl Language {
             Self::Json => "JSON",
             Self::Toml => "TOML",
             Self::Markdown => "Markdown",
+            Self::Html => "HTML",
+            Self::Css => "CSS",
+            Self::Scss => "SCSS",
+            Self::Less => "Less",
+            Self::Vue => "Vue",
+            Self::Svelte => "Svelte",
             Self::PlainText => "Plain text",
         }
     }
@@ -131,11 +155,17 @@ impl Language {
             Self::Json => "json",
             Self::Toml => "toml",
             Self::Markdown => "markdown",
+            Self::Html => "html",
+            Self::Css => "css",
+            Self::Scss => "scss",
+            Self::Less => "less",
+            Self::Vue => "vue",
+            Self::Svelte => "svelte",
             Self::PlainText => "plaintext",
         }
     }
 
-    /// Line-comment prefix, for Toggle Line Comment.
+    /// Line-comment prefix, for Comment with Line Comment (Ctrl+/).
     pub fn line_comment(self) -> Option<&'static str> {
         match self {
             Self::Rust
@@ -145,10 +175,54 @@ impl Language {
             | Self::JavaScript
             | Self::Go
             | Self::C
-            | Self::Cpp => Some("//"),
+            | Self::Cpp
+            | Self::Scss
+            | Self::Less => Some("//"),
             Self::Python | Self::Shell | Self::Toml => Some("#"),
-            Self::Json | Self::Markdown | Self::PlainText => None,
+            Self::Json
+            | Self::Markdown
+            | Self::Html
+            | Self::Css
+            | Self::Vue
+            | Self::Svelte
+            | Self::PlainText => None,
         }
+    }
+
+    /// Block-comment delimiters, for Comment with Block Comment
+    /// (Ctrl+Shift+/), and for line comments where there is no line form.
+    pub fn block_comment(self) -> Option<(&'static str, &'static str)> {
+        match self {
+            Self::Rust
+            | Self::Kotlin
+            | Self::Java
+            | Self::TypeScript
+            | Self::JavaScript
+            | Self::Go
+            | Self::C
+            | Self::Cpp
+            | Self::Css
+            | Self::Scss
+            | Self::Less => Some(("/*", "*/")),
+            Self::Html | Self::Markdown | Self::Vue | Self::Svelte => Some(("<!--", "-->")),
+            Self::Python => Some(("\"\"\"", "\"\"\"")),
+            Self::Shell | Self::Toml | Self::Json | Self::PlainText => None,
+        }
+    }
+
+    /// Characters that belong to a word here, beyond letters, digits and
+    /// `_`: CSS properties and HTML tags/attributes contain `-`.
+    pub fn word_char(self, c: char) -> bool {
+        c.is_alphanumeric()
+            || c == '_'
+            || match self {
+                Self::Html | Self::Css | Self::Scss | Self::Less | Self::Vue | Self::Svelte => {
+                    c == '-'
+                }
+                Self::Shell => c == '-',
+                Self::JavaScript | Self::TypeScript => c == '$',
+                _ => false,
+            }
     }
 
     /// Languages that share one language server (one process serves both).
@@ -156,6 +230,8 @@ impl Language {
         match self {
             Self::JavaScript => Self::TypeScript,
             Self::C => Self::Cpp,
+            // vscode-css-language-server serves all three.
+            Self::Scss | Self::Less => Self::Css,
             other => other,
         }
     }
@@ -181,6 +257,14 @@ mod tests {
         assert_eq!(l("Cargo.lock"), Language::Toml);
         assert_eq!(l("gradlew"), Language::Shell);
         assert_eq!(l("run.sh"), Language::Shell);
+        assert_eq!(l("index.html"), Language::Html);
+        assert_eq!(l("site.css"), Language::Css);
+        assert_eq!(l("theme.scss"), Language::Scss);
+        assert_eq!(l("vars.less"), Language::Less);
+        assert_eq!(l("App.vue"), Language::Vue);
+        assert_eq!(l("Page.svelte"), Language::Svelte);
+        assert_eq!(Language::Scss.server_family(), Language::Css);
+        assert!(Language::Css.word_char('-') && !Language::Rust.word_char('-'));
     }
 
     #[test]

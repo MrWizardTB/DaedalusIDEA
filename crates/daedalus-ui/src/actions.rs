@@ -252,6 +252,17 @@ pub fn menu_bar() -> Vec<(&'static str, Vec<MenuEntry>)> {
                     "Ctrl+B · Ctrl+Click",
                 ),
                 MenuEntry::Separator,
+                act(
+                    "Comment with Line Comment",
+                    Command::Edit(EditorAction::ToggleLineComment),
+                    ks(CTRL, Key::Slash),
+                ),
+                act(
+                    "Comment with Block Comment",
+                    Command::Edit(EditorAction::ToggleBlockComment),
+                    ks(or(CTRL, SHIFT), Key::Slash),
+                ),
+                MenuEntry::Separator,
                 window("File Structure", Structure, None),
                 window("Inspect Code (Problems)", Problems, None),
             ],
@@ -421,6 +432,11 @@ pub fn keymap() -> Vec<(KeyboardShortcut, Command)> {
             out.push((s, Command::ShowWindow(w)));
         }
     }
+    // Shift+/ arrives as `?` on US-style layouts.
+    out.push((
+        KeyboardShortcut::new(or(CTRL, SHIFT), Key::Questionmark),
+        Command::Edit(EditorAction::ToggleBlockComment),
+    ));
     let weight = |m: Modifiers| m.alt as u8 + m.shift as u8 + (m.command || m.ctrl) as u8;
     out.sort_by_key(|(k, _)| std::cmp::Reverse(weight(k.modifiers)));
     out
@@ -450,6 +466,12 @@ mod tests {
         assert!(
             map.iter()
                 .any(|(_, c)| *c == Command::ShowWindow(WindowId::Settings))
+        );
+        // Ctrl+Shift+/ is checked before Ctrl+/ (egui ignores extra Shift).
+        let pos = |c: &Command| map.iter().position(|(_, x)| x == c).unwrap();
+        assert!(
+            pos(&Command::Edit(EditorAction::ToggleBlockComment))
+                < pos(&Command::Edit(EditorAction::ToggleLineComment))
         );
     }
 }

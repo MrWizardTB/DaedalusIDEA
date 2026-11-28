@@ -70,26 +70,66 @@ detected from Cargo, Gradle, Maven, npm, Go or uv.
 ## Languages
 
 Highlighting (tree-sitter) for Rust, Kotlin, Java, Python, TypeScript,
-JavaScript, Go, C, C++, Shell, JSON, TOML and Markdown. Each language
-starts its language server when the project or an opened file needs it:
-rust-analyzer, kotlin-language-server, jdtls, basedpyright / pyright /
-pylsp / ruff, typescript-language-server, gopls, clangd,
-bash-language-server, vscode-json-language-server, taplo and marksman.
-A missing server is reported once in the status bar with an install hint.
+JavaScript (JSX/TSX), Go, C, C++, Shell, JSON, TOML, Markdown, HTML,
+CSS, SCSS, Less, Vue and Svelte. In HTML, Vue and Svelte files the
+`<script>` and `<style>` blocks are highlighted with their own grammar
+(`lang="ts"` → TypeScript, `lang="scss"` → SCSS). SCSS and Less use the
+CSS grammar, so their own syntax (`$vars`, mixins) is not coloured.
+
+Each language starts its language server when the project or an opened
+file needs it:
+
+| Language | Server |
+|---|---|
+| Rust | rust-analyzer |
+| Kotlin / Java | kotlin-language-server or kotlin-lsp / jdtls |
+| Python | basedpyright, pyright, pylsp or ruff |
+| TypeScript, JavaScript | TypeScript 7's own server (`tsc --lsp`), else typescript-language-server for TypeScript 6 and older |
+| HTML (with its CSS and JS) | vscode-html-language-server |
+| CSS, SCSS, Less | vscode-css-language-server |
+| Vue | @vue/language-server 2 (Volar) |
+| Svelte | svelte-language-server |
+| Go / C, C++ / Shell / JSON / TOML / Markdown | gopls / clangd / bash-language-server / vscode-json-language-server / taplo / marksman |
+
+Servers are looked for in the project's `node_modules/.bin` first, then
+on PATH, in toolchain folders (`~/.cargo/bin`, `~/go/bin`, nvm, n, bun)
+and in the IDE's own server folder.
+
+**Missing server → one click.** When a file's server is missing, a bar
+above the editor offers **Install**. The IDE installs it in the
+background with the toolchain that ships it, then starts it; there is
+nothing to type. npm packages go into
+`~/.local/share/daedalusIDEA/servers/npm/<language>/` and pip packages
+into a private venv there; rust-analyzer uses `rustup component add`,
+gopls `go install`. Nothing is installed globally. jdtls, Kotlin, clangd
+and marksman still need a manual install; the bar says how. Plugins ›
+Install does the same.
 
 ## Code insight
 
 * Completion pops up while typing (Settings › Editor › Code Completion)
   and on Ctrl+Space; ↑/↓ choose, Enter/Tab insert, Esc closes.
+* With a running server, every suggestion comes from it. There is no
+  built-in keyword list, so you get what the language really offers at
+  that spot (tags after `<`, values after `color:`, string methods after
+  `name.`). The server's own trigger characters open the popup.
+  Snippets are expanded: the caret lands on the first placeholder, with
+  it selected.
 * Ctrl+P parameter info, mouse hover for documentation, Ctrl+B or
   Ctrl+click to go to the declaration.
-* With a language server the answers come from it; without one, from
-  keywords, the project's symbol index and words in the file.
+* Without a server: keywords, the project's symbol index and words in
+  the file.
+* Ctrl+/ comments the selected lines with the language's line comment
+  (`//`, `#`, or `<!-- … -->` / `/* … */` per line in HTML and CSS);
+  Ctrl+Shift+/ wraps the selection in a block comment.
 
 ## Version control
 
-The Git tool window (Alt+9, Ctrl+K) shows the log of all branches, the
-changed files and the commit form (Amend, Sign off, pre-commit hook).
+The Git tool window (Alt+9, Ctrl+K) sits in the left sidebar (the
+branch icon under the Project icon), in place of the Project tree. Its
+tabs: **Changes** (the changed files and the commit form: Amend, Sign
+off, pre-commit checks), **Log** (all branches), **Stash** and
+**Remotes**.
 Status, log and commit use libgit2; Pull, Push, Fetch and Clone run the
 `git` command so your credential helper and SSH agent are used (it never
 prompts for a password). Ctrl+D compares the current file with HEAD.
@@ -121,7 +161,7 @@ jumps to it. Saved in `<project>/.daedalus/bookmarks.toml`.
 | Maven | Ctrl+Alt+M | What `pom.xml` declares (coordinates, Java release, dependencies, plugins, modules) and the lifecycle phases; double-click runs one with `./mvnw` or `mvn` |
 | Profiler | Alt+8, Run › Profile | Samples the running program from `/proc` (CPU, memory, threads); JVM programs also get `jcmd` thread dumps and heap usage |
 | Debugger | Alt+5, Shift+F9 | Debug Adapter Protocol: `gdb -i=dap` (gdb 14+) or `lldb-dap` for Rust/C/C++/Go, `debugpy` for Python. F9 resume, F8/F7/Shift+F8 step, Ctrl+F8 or a gutter click toggles a breakpoint |
-| Plugins | Ctrl+Alt+Shift+P, Tools › Plugins… | Every integration above with what was found on this machine (path and version). Missing ones show their install command: **Install** types it into a new Terminal tab (press Enter to run it), **Copy** copies it. Language servers and debug adapters can be disabled; the choice is saved in `config.toml` (`[plugins] disabled = [...]`). |
+| Plugins | Ctrl+Alt+Shift+P, Tools › Plugins… | Every integration above with what was found on this machine (path and version). Missing language servers: **Install** sets them up in the background (see Languages). Other missing tools show their install command: **Install** types it into a new Terminal tab (press Enter to run it), **Copy** copies it. Language servers and debug adapters can be disabled; the choice is saved in `config.toml` (`[plugins] disabled = [...]`). |
 
 ## Icons
 

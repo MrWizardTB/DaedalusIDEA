@@ -49,6 +49,11 @@ impl Highlight {
                 Self::Annotation
             }
             ("constant", _) => Self::Constant,
+            // HTML tags and CSS selectors; CSS at-rules.
+            ("tag", _) => Self::Keyword,
+            ("charset" | "import" | "keyframes" | "media" | "namespace" | "supports", _) => {
+                Self::Keyword
+            }
             // Markdown block structure.
             ("text", "text.title") => Self::Keyword,
             ("text", "text.literal") => Self::String,
@@ -163,8 +168,63 @@ fn make_config(lang: Language) -> Option<LangConfig> {
             tree_sitter_md::LANGUAGE.into(),
             &[tree_sitter_md::HIGHLIGHT_QUERY_BLOCK],
         ),
+        // Vue and Svelte components are HTML with <script>/<style> blocks.
+        Language::Html | Language::Vue | Language::Svelte => build(
+            tree_sitter_html::LANGUAGE.into(),
+            &[tree_sitter_html::HIGHLIGHTS_QUERY],
+        ),
+        // SCSS and Less extend CSS; the CSS grammar covers their common part.
+        Language::Css | Language::Scss | Language::Less => build(
+            tree_sitter_css::LANGUAGE.into(),
+            // Property names first, so they win over the grammar's own
+            // `@property` (plain in other languages' fields).
+            &[
+                "(property_name) @constant",
+                tree_sitter_css::HIGHLIGHTS_QUERY,
+            ],
+        ),
         Language::PlainText => return None,
     })
+}
+
+/// Whether `lang` is HTML-like, with embedded scripts and styles.
+fn hosts_injections(lang: Language) -> bool {
+    matches!(lang, Language::Html | Language::Vue | Language::Svelte)
+}
+
+/// Language of a `<script>` / `<style>` block, from its `lang` / `type`
+/// attribute (`<script lang="ts">`, `<style lang="scss">`); `None` for
+/// blocks that are not code (`<script type="text/template">`).
+fn block_language(
+    element: &str,
+    lang_attr: Option<&str>,
+    type_attr: Option<&str>,
+) -> Option<Language> {
+    let lang = lang_attr.map(str::to_ascii_lowercase);
+    let ty = type_attr.map(str::to_ascii_lowercase);
+    if element == "style_element" {
+        return Some(match lang.as_deref() {
+            Some("scss" | "sass") => Language::Scss,
+            Some("less") => Language::Less,
+            _ => Language::Css,
+        });
+    }
+    match (lang.as_deref(), ty.as_deref()) {
+        (Some("ts" | "tsx" | "typescript"), _) => Some(Language::TypeScript),
+        (_, Some(t)) if t.contains("typescript") => Some(Language::TypeScript),
+        (_, Some(t)) if t.contains("json") => Some(Language::Json),
+        (
+            _,
+            None | Some("module" | "text/javascript" | "application/javascript" | "text/babel"),
+        ) => Some(Language::JavaScript),
+        _ => None,
+    }
+}
+
+/// An embedded language parsed over the byte ranges of its blocks.
+struct Injection {
+    language: Language,
+    tree: Tree,
 }
 
 /// Feeds query predicates (`#eq?`, `#match?`) text straight from the rope.
@@ -185,6 +245,8 @@ pub struct Syntax {
     language: Language,
     parser: Parser,
     tree: Option<Tree>,
+    /// `<script>` / `<style>` contents of HTML, Vue and Svelte files.
+    injections: Vec<Injection>,
 }
 
 impl std::fmt::Debug for Syntax {
@@ -192,6 +254,7 @@ impl std::fmt::Debug for Syntax {
         f.debug_struct("Syntax")
             .field("language", &self.language)
             .field("parsed", &self.tree.is_some())
+            .field("injections", &self.injections.len())
             .finish()
     }
 }
@@ -210,6 +273,7 @@ impl Syntax {
             language,
             parser,
             tree: None,
+            injections: Vec::new(),
         };
         buffer.take_edits();
         s.reparse(buffer.rope());
@@ -250,6 +314,108 @@ impl Syntax {
         self.tree = self
             .parser
             .parse_with_options(&mut read, self.tree.as_ref(), None);
+        if hosts_injections(self.language) {
+            self.injections = self.parse_injections(rope);
+        }
+    }
+
+    /// Languages embedded in the host tree, as (language, byte ranges).
+    pub fn embedded_blocks(&self, rope: &Rope) -> Vec<(Language, Vec<tree_sitter::Range>)> {
+        let Some(tree) = &self.tree else {
+            return Vec::new();
+        };
+        let text = |n: Node| {
+            let r = n.byte_range();
+            rope.byte_slice(r.start.min(rope.len_bytes())..r.end.min(rope.len_bytes()))
+                .to_string()
+        };
+        let mut groups: Vec<(Language, Vec<tree_sitter::Range>)> = Vec::new();
+        let mut cursor = tree.walk();
+        let mut stack = vec![tree.root_node()];
+        while let Some(node) = stack.pop() {
+            let kind = node.kind();
+            if kind == "script_element" || kind == "style_element" {
+                let mut lang_attr = None;
+                let mut type_attr = None;
+                let mut content = None;
+                for child in node.children(&mut cursor) {
+                    match child.kind() {
+                        "start_tag" => {
+                            let mut c2 = child.walk();
+                            for attr in child.children(&mut c2).filter(|a| a.kind() == "attribute")
+                            {
+                                let mut c3 = attr.walk();
+                                let parts: Vec<Node> = attr.children(&mut c3).collect();
+                                let name = parts
+                                    .iter()
+                                    .find(|p| p.kind() == "attribute_name")
+                                    .map(|p| text(*p).to_ascii_lowercase());
+                                let value = parts.iter().find_map(|p| match p.kind() {
+                                    "attribute_value" => Some(text(*p)),
+                                    "quoted_attribute_value" => {
+                                        Some(text(*p).trim_matches(['"', '\'']).to_owned())
+                                    }
+                                    _ => None,
+                                });
+                                match name.as_deref() {
+                                    Some("lang") => lang_attr = value,
+                                    Some("type") => type_attr = value,
+                                    _ => {}
+                                }
+                            }
+                        }
+                        "raw_text" => content = Some(child.range()),
+                        _ => {}
+                    }
+                }
+                if let (Some(range), Some(lang)) = (
+                    content,
+                    block_language(kind, lang_attr.as_deref(), type_attr.as_deref()),
+                ) {
+                    match groups.iter_mut().find(|(l, _)| *l == lang) {
+                        Some((_, ranges)) => ranges.push(range),
+                        None => groups.push((lang, vec![range])),
+                    }
+                }
+                continue;
+            }
+            for i in (0..node.child_count()).rev() {
+                if let Some(c) = node.child(i) {
+                    stack.push(c);
+                }
+            }
+        }
+        for (_, ranges) in &mut groups {
+            ranges.sort_by_key(|r| r.start_byte);
+        }
+        groups
+    }
+
+    fn parse_injections(&self, rope: &Rope) -> Vec<Injection> {
+        let len = rope.len_bytes();
+        let mut out = Vec::new();
+        for (language, ranges) in self.embedded_blocks(rope) {
+            let Some(cfg) = config(language) else {
+                continue;
+            };
+            let mut parser = Parser::new();
+            if parser.set_language(&cfg.language).is_err()
+                || parser.set_included_ranges(&ranges).is_err()
+            {
+                continue;
+            }
+            let mut read = |byte: usize, _: Point| -> &[u8] {
+                if byte >= len {
+                    return &[];
+                }
+                let (chunk, chunk_start, _, _) = rope.chunk_at_byte(byte);
+                &chunk.as_bytes()[byte - chunk_start..]
+            };
+            if let Some(tree) = parser.parse_with_options(&mut read, None, None) {
+                out.push(Injection { language, tree });
+            }
+        }
+        out
     }
 
     /// Highlight classes for `lines` of `buffer`: one entry per line, holding
@@ -280,40 +446,71 @@ impl Syntax {
             rope.len_bytes()
         };
 
-        let mut cursor = QueryCursor::new();
-        cursor.set_byte_range(range_start..range_end);
-        let mut captures = cursor.captures(&cfg.query, tree.root_node(), RopeText(rope));
-        while let Some((m, idx)) = captures.next() {
-            let cap = m.captures()[*idx];
-            let kind = cfg.kinds[cap.index as usize];
-            if kind == Highlight::Plain {
-                continue;
-            }
-            let r = cap.node.byte_range();
-            let key = (r.len(), m.pattern_index);
-            let (s, e) = (r.start.max(range_start), r.end.min(range_end));
-            if s >= e {
-                continue;
-            }
-            // Walk the lines this capture covers.
-            let first = line_start.partition_point(|&b| b <= s).saturating_sub(1);
-            for li in first..out.len() {
-                let ls = line_start[li];
-                if ls >= e {
-                    break;
-                }
-                let le = ls + out[li].len();
-                let a = s.max(ls) - ls;
-                let b = e.min(le) - ls;
-                for byte in a..b {
-                    if key < rank[li][byte] {
-                        rank[li][byte] = key;
-                        out[li][byte] = kind;
-                    }
-                }
+        let mut paint = |cfg: &LangConfig, tree: &Tree| {
+            paint_captures(
+                cfg,
+                tree,
+                rope,
+                range_start..range_end,
+                &line_start,
+                &mut out,
+                &mut rank,
+            )
+        };
+        paint(cfg, tree);
+        for inj in &self.injections {
+            if let Some(icfg) = config(inj.language) {
+                paint(icfg, &inj.tree);
             }
         }
         out
+    }
+}
+
+/// Write the winning highlight of `cfg`'s captures over `range` into `out`
+/// (one class per byte of each line), smallest node first.
+fn paint_captures(
+    cfg: &LangConfig,
+    tree: &Tree,
+    rope: &Rope,
+    range: Range<usize>,
+    line_start: &[usize],
+    out: &mut [Vec<Highlight>],
+    rank: &mut [Vec<(usize, usize)>],
+) {
+    let (range_start, range_end) = (range.start, range.end);
+    let mut cursor = QueryCursor::new();
+    cursor.set_byte_range(range_start..range_end);
+    let mut captures = cursor.captures(&cfg.query, tree.root_node(), RopeText(rope));
+    while let Some((m, idx)) = captures.next() {
+        let cap = m.captures()[*idx];
+        let kind = cfg.kinds[cap.index as usize];
+        if kind == Highlight::Plain {
+            continue;
+        }
+        let r = cap.node.byte_range();
+        let key = (r.len(), m.pattern_index);
+        let (s, e) = (r.start.max(range_start), r.end.min(range_end));
+        if s >= e {
+            continue;
+        }
+        // Walk the lines this capture covers.
+        let first = line_start.partition_point(|&b| b <= s).saturating_sub(1);
+        for li in first..out.len() {
+            let ls = line_start[li];
+            if ls >= e {
+                break;
+            }
+            let le = ls + out[li].len();
+            let a = s.max(ls) - ls;
+            let b = e.min(le) - ls;
+            for byte in a..b {
+                if key < rank[li][byte] {
+                    rank[li][byte] = key;
+                    out[li][byte] = kind;
+                }
+            }
+        }
     }
 }
 
@@ -390,6 +587,52 @@ mod tests {
         assert_eq!(kind_of(&runs, "if"), Highlight::Keyword);
         let runs = kinds_of(Language::Markdown, "# Title\n", 0);
         assert_ne!(kind_of(&runs, "Title"), Highlight::Plain);
+    }
+
+    #[test]
+    fn web_languages_highlight() {
+        let runs = kinds_of(Language::Html, "<div class=\"maze\"><!-- c --></div>\n", 0);
+        assert_eq!(kind_of(&runs, "div"), Highlight::Keyword);
+        assert_eq!(kind_of(&runs, "class"), Highlight::Annotation);
+        assert_eq!(kind_of(&runs, "maze"), Highlight::String);
+        assert_eq!(kind_of(&runs, "<!-- c -->"), Highlight::Comment);
+        let runs = kinds_of(Language::Css, ".wall { color: #fff; width: 10px; }\n", 0);
+        assert_eq!(kind_of(&runs, "color"), Highlight::Constant);
+        assert_eq!(kind_of(&runs, "10"), Highlight::Number);
+        let runs = kinds_of(Language::Scss, "@media screen { a { margin: 0; } }\n", 0);
+        assert_eq!(kind_of(&runs, "@media"), Highlight::Keyword);
+    }
+
+    #[test]
+    fn script_and_style_blocks_use_their_own_grammar() {
+        let src = "<template><p>hi</p></template>\n\
+                   <script setup lang=\"ts\">\n\
+                   const n: number = carve(1);\n\
+                   </script>\n\
+                   <style lang=\"scss\">\n\
+                   .wall { color: red; }\n\
+                   </style>\n";
+        let runs = kinds_of(Language::Vue, src, 2);
+        assert_eq!(kind_of(&runs, "const"), Highlight::Keyword);
+        assert_eq!(kind_of(&runs, "carve"), Highlight::Function);
+        assert_eq!(kind_of(&runs, "1"), Highlight::Number);
+        let runs = kinds_of(Language::Vue, src, 5);
+        assert_eq!(kind_of(&runs, "color"), Highlight::Constant);
+        // The host still highlights its own tags.
+        let runs = kinds_of(Language::Vue, src, 1);
+        assert_eq!(kind_of(&runs, "script"), Highlight::Keyword);
+        // A template script is not code.
+        let mut buf = TextBuffer::from_text(
+            "<script type=\"text/template\"><b></b></script><script>let a</script>",
+        );
+        let syn = Syntax::new(Language::Html, &mut buf).unwrap();
+        let blocks = syn.embedded_blocks(buf.rope());
+        assert_eq!(blocks.len(), 1);
+        assert_eq!(blocks[0].0, Language::JavaScript);
+        assert_eq!(
+            block_language("style_element", Some("less"), None),
+            Some(Language::Less)
+        );
     }
 
     #[test]

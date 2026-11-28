@@ -103,6 +103,30 @@ the problems found along the way, and what is still left to do.
 - **Memory in the status bar** on macOS (`ps`, `sysctl`) and Windows (`tasklist`, PowerShell). The parsing is tested on Linux. The real platforms are not tested, because only the Linux build target is installed.
 - **Maven tool window** (Ctrl+Alt+M): reads `pom.xml` with a small built-in XML reader (no new dependency) and shows coordinates, Java release, dependencies, plugins and modules. The lifecycle phases run through Run with `./mvnw` or `mvn`. It replaces the dimmed "Maven" label.
 
+### Git in the sidebar, web languages, real IntelliSense
+- **Git moved to the left sidebar** (`bd152e1`). It opens in place of the Project tree, with the tabs Changes / Log / Stash / Remotes. Forms and rows were reflowed for the narrower width.
+- **Web languages:** HTML, CSS, SCSS, Less, Vue and Svelte.
+  - Highlighting needs two new grammar crates, tree-sitter-html and tree-sitter-css, which you approved.
+  - `<script>`/`<style>` blocks are parsed with their own grammar (`lang="ts"`, `lang="scss"`).
+  - Servers: vscode-html/css-language-server, Vue (Volar 2), Svelte.
+- **TypeScript 7:** npm's current TypeScript is version 7, the native compiler, which has its own language server (`tsc --lsp --stdio`). The IDE uses it for JS/TS. A TypeScript 7 was already on this machine at `/usr/local/bin/tsc`, so JS/TS support works without installing anything. typescript-language-server stays as the fallback for TypeScript 6 and older.
+- **One-click server install:** a bar above the editor (and Plugins › Install) installs a missing server in the background with npm/bun, pip (private venv), rustup, go or cargo, then starts it. Each language gets its own npm folder under the IDE's data folder, so nothing is installed globally.
+- **IntelliSense comes from the language:**
+  - With a running server, suggestions come only from it, not from a built-in keyword list.
+  - The server's own trigger characters open completion, and the request tells the server which character it was.
+  - Snippet support is on: the caret lands on the first placeholder.
+  - Settings requests (`workspace/configuration`) are answered by exact path. Vue crashed when `html.customData` got the wrong type.
+  - A server that refuses `initialize` is shown as stopped, with its reason, instead of "starting" forever.
+- **Comment with Line / Block Comment** (Ctrl+/, Ctrl+Shift+/), each one undo step.
+- **Checked against real servers** (an ignored test, run by hand):
+  - HTML tags (116), and the tag list after typing `<`.
+  - CSS properties (888), and values after `display:`.
+  - JavaScript string methods from TypeScript 7.
+  - HTML tags inside a Vue template.
+  - Svelte.
+  - rust-analyzer still passes with snippets on.
+  - The install path itself was run for real (npm into a scratch folder).
+
 ---
 
 ## 3. How the work was checked
@@ -152,6 +176,7 @@ Always build through `scripts/cargo-safe`, and never run two builds at once.
 
 - **Original list:** eframe/egui, ropey, tree-sitter, git2, rusqlite, serde, toml.
 - **Approved during the work:**
+  - tree-sitter-html and tree-sitter-css, for web highlighting.
   - serde_json and lsp-types, for language servers.
   - portable-pty, for the terminal.
   - 13 tree-sitter grammars: the "Common set" you chose, plus grammars for the languages from the start (Rust, Python, TypeScript, Kotlin).

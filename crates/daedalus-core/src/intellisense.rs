@@ -89,6 +89,9 @@ pub struct CompletionItem {
     /// Server text edit: column on the caret's line where the replaced
     /// text starts, in the server's units (else: the typed word).
     pub edit_start: Option<(usize, crate::lsp::ColumnUnit)>,
+    /// Snippet: chars of `insert` the caret selects afterwards (the first
+    /// placeholder); `None` puts it at the end.
+    pub caret: Option<(usize, usize)>,
 }
 
 impl CompletionItem {
@@ -103,6 +106,7 @@ impl CompletionItem {
             kind,
             from_server: false,
             edit_start: None,
+            caret: None,
         }
     }
 }
@@ -465,7 +469,17 @@ pub fn keywords(lang: Language) -> &'static [&'static str] {
             "if", "then", "else", "elif", "fi", "for", "in", "do", "done", "while", "case", "esac",
             "function", "return", "local", "export", "echo", "printf", "set", "shift",
         ],
-        Language::Json | Language::Toml | Language::Markdown | Language::PlainText => &[],
+        // Markup and style sheets: everything comes from their servers.
+        Language::Json
+        | Language::Toml
+        | Language::Markdown
+        | Language::Html
+        | Language::Css
+        | Language::Scss
+        | Language::Less
+        | Language::Vue
+        | Language::Svelte
+        | Language::PlainText => &[],
     }
 }
 
@@ -586,30 +600,57 @@ pub struct SignatureState {
     pub waiting: Option<u64>,
 }
 
-/// Strip LSP snippet syntax (`${1:name}`, `$0`) to plain text.
+/// LSP snippet → plain text (placeholders keep their default text).
 pub fn strip_snippet(s: &str) -> String {
+    expand_snippet(s).0
+}
+
+/// LSP snippet → (plain text, where the caret goes): the first tab stop
+/// (`$1` / `${1:default}`, its default selected), else the final `$0`.
+/// The range is in chars of the returned text.
+pub fn expand_snippet(s: &str) -> (String, Option<(usize, usize)>) {
     let mut out = String::new();
+    let mut len = 0usize; // chars in `out`
+    // (tab-stop number, start, end); 0 sorts last.
+    let mut stops: Vec<(usize, usize, usize)> = Vec::new();
     let mut chars = s.chars().peekable();
+    let number = |chars: &mut std::iter::Peekable<std::str::Chars>| {
+        let mut n = String::new();
+        while let Some(c) = chars.peek().copied().filter(char::is_ascii_digit) {
+            n.push(c);
+            chars.next();
+        }
+        n.parse::<usize>().ok()
+    };
     while let Some(c) = chars.next() {
         match c {
             '\\' => {
                 if let Some(n) = chars.next() {
                     out.push(n);
+                    len += 1;
                 }
             }
             '$' => match chars.peek() {
                 Some('{') => {
                     chars.next();
-                    // Skip the tab-stop number and ':'; keep the default.
-                    while chars.peek().is_some_and(|c| c.is_ascii_digit()) {
+                    let n = number(&mut chars);
+                    // `${1:default}` / `${1|a,b|}` (first choice) / `${name}`.
+                    let choice = chars.peek() == Some(&'|');
+                    if matches!(chars.peek(), Some(':' | '|')) {
                         chars.next();
                     }
-                    if chars.peek() == Some(&':') {
-                        chars.next();
-                    }
+                    let begin = len;
                     let mut depth = 1;
-                    for c in chars.by_ref() {
+                    let in_choice = choice;
+                    while let Some(c) = chars.next() {
                         match c {
+                            '\\' => {
+                                if let Some(n) = chars.next() {
+                                    out.push(n);
+                                    len += 1;
+                                }
+                                continue;
+                            }
                             '{' => depth += 1,
                             '}' => {
                                 depth -= 1;
@@ -617,24 +658,51 @@ pub fn strip_snippet(s: &str) -> String {
                                     break;
                                 }
                             }
+                            ',' | '|' if in_choice => {
+                                // Keep the first choice; skip the others.
+                                for c in chars.by_ref() {
+                                    if c == '}' {
+                                        break;
+                                    }
+                                }
+                                break;
+                            }
+                            '$' if chars.peek().is_some_and(|c| c.is_ascii_digit()) => {
+                                number(&mut chars);
+                                continue;
+                            }
                             _ => {}
                         }
-                        if depth > 0 {
-                            out.push(c);
-                        }
+                        out.push(c);
+                        len += 1;
+                    }
+                    if let Some(n) = n {
+                        stops.push((n, begin, len));
                     }
                 }
                 Some(d) if d.is_ascii_digit() => {
-                    while chars.peek().is_some_and(|c| c.is_ascii_digit()) {
-                        chars.next();
+                    if let Some(n) = number(&mut chars) {
+                        stops.push((n, len, len));
                     }
                 }
-                _ => out.push('$'),
+                _ => {
+                    out.push('$');
+                    len += 1;
+                }
             },
-            _ => out.push(c),
+            _ => {
+                out.push(c);
+                len += 1;
+            }
         }
     }
-    out
+    let caret = stops
+        .iter()
+        .min_by_key(|(n, ..)| if *n == 0 { usize::MAX } else { *n })
+        .map(|&(_, a, b)| (a, b));
+    // A lone `$0` at the very end is where the caret lands anyway.
+    let caret = caret.filter(|&(a, b)| !(a == len && b == len));
+    (out, caret)
 }
 
 /// Markdown hover text → plain lines (code fences dropped, emphasis kept).
@@ -722,6 +790,21 @@ mod tests {
         assert_eq!(strip_snippet("push(${1:value})$0"), "push(value)");
         assert_eq!(strip_snippet("fn ${1:name}(${2})"), "fn name()");
         assert_eq!(strip_snippet("cost \\$5"), "cost $5");
+        // The caret goes to the first tab stop, its default selected.
+        assert_eq!(
+            expand_snippet("color: $0;"),
+            ("color: ;".into(), Some((7, 7)))
+        );
+        assert_eq!(
+            expand_snippet("<div class=\"$1\">$0</div>"),
+            ("<div class=\"\"></div>".into(), Some((12, 12)))
+        );
+        assert_eq!(
+            expand_snippet("push(${1:value})$0"),
+            ("push(value)".into(), Some((5, 10)))
+        );
+        assert_eq!(expand_snippet("${1|a,b|}x").0, "ax");
+        assert_eq!(expand_snippet("div$0"), ("div".into(), None));
         assert_eq!(
             plain_markdown("```rust\nfn carve(seed: u64)\n```\n---\nCarves a **maze**.\n"),
             "fn carve(seed: u64)\n\nCarves a maze."

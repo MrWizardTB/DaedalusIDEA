@@ -540,6 +540,11 @@ pub enum EditorAction {
     },
     Undo,
     Redo,
+    /// Code › Comment with Line Comment (Ctrl+/): the language's own
+    /// marker (`//`, `#`, or `<!-- -->` per line in HTML).
+    ToggleLineComment,
+    /// Code › Comment with Block Comment (Ctrl+Shift+/).
+    ToggleBlockComment,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -659,6 +664,8 @@ pub enum Command {
         line: usize,
         col: usize,
         line_text: String,
+        /// Completion opened by typing this server trigger character.
+        trigger: Option<char>,
     },
     InsightResult {
         seq: u64,
@@ -782,6 +789,23 @@ pub enum Command {
         name: String,
         phase: crate::state::ServerPhase,
     },
+    /// Trigger characters and the like, from a server's `initialize` reply.
+    ServerCaps {
+        language: Language,
+        caps: crate::lsp::ServerCaps,
+    },
+    /// Install the missing server for this language (the editor's banner,
+    /// the Plugins window). Runs in the background, then starts it.
+    InstallServer(Language),
+    /// Effect: run the install for this language family.
+    InstallLanguageServer(Language),
+    /// The background install finished.
+    ServerInstalled {
+        language: Language,
+        result: Result<(), String>,
+    },
+    /// Hide the "install a server" banner for this language this session.
+    DismissInstall(Language),
     SetProblemsScope(ProblemsScope),
     /// Open a file at a diagnostic's position (column in server units).
     JumpToDiagnostic {
