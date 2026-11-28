@@ -22,6 +22,8 @@ lsp-types = "0.97"
 tree-sitter = "0.27"
 # Network (fetch/push/clone) goes through the git CLI, so libgit2 builds without TLS/SSH.
 git2 = { version = "0.20", default-features = false }
+# SQLite is compiled in: no system libsqlite3 needed.
+rusqlite = { version = "0.32", features = ["bundled"] }
 tree-sitter-rust = "0.24"
 tree-sitter-python = "0.25"
 tree-sitter-typescript = "0.23"

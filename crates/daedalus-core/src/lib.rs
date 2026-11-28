@@ -5,6 +5,8 @@ pub mod bookmarks;
 pub mod buffer;
 pub mod command;
 pub mod config;
+pub mod database;
+pub mod db_ui;
 pub mod diff;
 pub mod file_ops;
 pub mod git_ui;
@@ -29,9 +31,9 @@ pub mod welcome;
 
 pub use buffer::{LineCol, LineEnding, TextBuffer};
 pub use command::{
-    BookmarkAction, BrowsePurpose, Command, CommandBus, DiffAction, EditorAction, FileAction,
-    InsightAction, Placement, RunConfigAction, StructureAction, StructurePage, StructureViewAction,
-    VcsAction, WindowId, WizardAction,
+    BookmarkAction, BrowsePurpose, Command, CommandBus, DbAction, DiffAction, EditorAction,
+    FileAction, InsightAction, Placement, RunConfigAction, StructureAction, StructurePage,
+    StructureViewAction, VcsAction, WindowId, WizardAction,
 };
 pub use language::Language;
 pub use project::{NodeId, NodeKind, ProjectTree};

@@ -539,6 +539,38 @@ impl DaedalusApp {
                     self.bus.push(Command::VcsLoaded(Box::new(Err(e))));
                 }
             }
+            Command::DbLoad(path) => {
+                let p = path.clone();
+                let started = self.spawn_job(ctx, "db-schema", move |send| {
+                    let schema = daedalus_core::database::schema(&p);
+                    send(Command::DbLoaded {
+                        path: p,
+                        schema: Box::new(schema),
+                    });
+                });
+                if let Err(e) = started {
+                    self.bus.push(Command::DbLoaded {
+                        path,
+                        schema: Box::new(Err(e)),
+                    });
+                }
+            }
+            Command::DbRun { path, sql } => {
+                let p = path.clone();
+                let started = self.spawn_job(ctx, "db-query", move |send| {
+                    let result = daedalus_core::database::run(&p, &sql);
+                    send(Command::DbRan {
+                        path: p,
+                        result: Box::new(result),
+                    });
+                });
+                if let Err(e) = started {
+                    self.bus.push(Command::DbRan {
+                        path,
+                        result: Box::new(Err(e)),
+                    });
+                }
+            }
             Command::VcsCommit {
                 root,
                 request,

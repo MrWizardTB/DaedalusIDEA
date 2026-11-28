@@ -105,12 +105,21 @@ pub fn show(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
     }
 
     if let Some(w) = state.layout.right {
-        Panel::right("right_tool")
-            .default_size(380.0)
-            .size_range(220.0..=900.0)
+        // Each right-hand window keeps its own width; Database opens wide.
+        let (id, width) = match w {
+            WindowId::Database => ("right_tool_database", 640.0),
+            WindowId::Gradle => ("right_tool_gradle", 460.0),
+            _ => ("right_tool", 380.0),
+        };
+        Panel::right(id)
+            .default_size(width)
+            .size_range(220.0..=1100.0)
             .resizable(true)
             .frame(Frame::new().fill(theme::BG_EDITOR))
-            .show(ui, |ui| windows::stub::tool_window(ui, w, bus));
+            .show(ui, |ui| match w {
+                WindowId::Database => windows::database::show(ui, state, bus),
+                other => windows::stub::tool_window(ui, other, bus),
+            });
     }
 
     egui::CentralPanel::default()

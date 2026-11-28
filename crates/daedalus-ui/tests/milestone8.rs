@@ -53,10 +53,7 @@ impl Harness {
         for c in cmds {
             // Run the repository read inline; other effects are not needed.
             for fx in self.state.apply(c) {
-                if let Command::VcsRefresh(root) = fx {
-                    let snap = daedalus_core::vcs::snapshot(&root, 100);
-                    self.state.apply(Command::VcsLoaded(Box::new(snap)));
-                }
+                run_effect(&mut self.state, fx);
             }
         }
     }
@@ -122,6 +119,28 @@ impl Harness {
     }
 }
 
+/// Run the background jobs these windows start, inline.
+fn run_effect(state: &mut AppState, fx: Command) {
+    let next = match fx {
+        Command::VcsRefresh(root) => {
+            let snap = daedalus_core::vcs::snapshot(&root, 100);
+            state.apply(Command::VcsLoaded(Box::new(snap)))
+        }
+        Command::DbLoad(path) => {
+            let schema = Box::new(daedalus_core::database::schema(&path));
+            state.apply(Command::DbLoaded { path, schema })
+        }
+        Command::DbRun { path, sql } => {
+            let result = Box::new(daedalus_core::database::run(&path, &sql));
+            state.apply(Command::DbRan { path, result })
+        }
+        _ => Vec::new(),
+    };
+    for c in next {
+        run_effect(state, c);
+    }
+}
+
 fn tmp(name: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("daedalus-ui-m8-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
@@ -166,5 +185,53 @@ fn structure_lists_members_and_jumps() {
     ));
     h.settle();
     assert!(h.exact("cells: Array<BooleanArray>") && !h.exact("carve(seed: Long): Maze"));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn database_shows_tables_and_runs_sql() {
+    let dir = tmp("db");
+    std::fs::create_dir_all(dir.join("data")).unwrap();
+    let db = dir.join("data/maze.sqlite");
+    std::fs::write(&db, "").unwrap();
+    daedalus_core::database::run(
+        &db,
+        "create table mazes (id integer primary key, width int, height int, seed int);
+         create table runs (id integer primary key, seed int, steps int, duration text);
+         insert into runs (seed, steps, duration) values (42, 187, '1.4 s'), (7, 164, '1.1 s'), (3, 99, '0.5 s');",
+    )
+    .unwrap();
+    let mut state = AppState::default();
+    state.apply(Command::OpenProject(dir.clone()));
+    let mut h = Harness::new(state);
+    for fx in h.state.apply(Command::ShowWindow(WindowId::Database)) {
+        run_effect(&mut h.state, fx);
+    }
+    h.settle();
+    for s in [
+        "Database",
+        "maze.sqlite ▾",
+        "● Connected",
+        "▶ Run",
+        "↻ Refresh",
+        "Tables",
+        "mazes",
+        "runs",
+        "3 rows",
+    ] {
+        assert!(h.has(s), "{s:?} missing: {:?}", h.texts);
+    }
+    h.click("mazes");
+    assert!(h.has("width") && h.has("seed"), "columns of mazes");
+    h.state.apply(Command::Db(daedalus_core::DbAction::SetSql(
+        "SELECT id, seed, steps, duration FROM runs WHERE steps > 100 ORDER BY steps DESC;".into(),
+    )));
+    h.click("▶ Run");
+    for s in [
+        "id", "seed", "steps", "duration", "187", "164", "1.4 s", "2 rows",
+    ] {
+        assert!(h.has(s), "{s:?} missing in results: {:?}", h.texts);
+    }
+    assert!(!h.exact("99"));
     let _ = std::fs::remove_dir_all(dir);
 }

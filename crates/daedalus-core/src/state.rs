@@ -558,6 +558,8 @@ pub struct AppState {
     /// The Diff window's content while it is open.
     pub diff: Option<crate::git_ui::DiffView>,
     pub structure_view: StructureView,
+    /// Database tool window.
+    pub db: crate::db_ui::DatabaseState,
     /// Bookmarks of the open project (`.daedalus/bookmarks.toml`).
     pub bookmarks: Vec<crate::bookmarks::Bookmark>,
     /// Code insight popups of the active editor.
@@ -698,6 +700,7 @@ impl AppState {
         self.vcs = Default::default();
         self.diff = None;
         self.load_bookmarks();
+        self.db = Default::default();
         self.refresh_vcs();
         if let Some(root) = self.project.root.clone() {
             self.effects.push(Command::StopLanguageServer);
@@ -744,6 +747,7 @@ impl AppState {
         self.vcs = Default::default();
         self.diff = None;
         self.bookmarks.clear();
+        self.db = Default::default();
         self.index = ProjectIndex::default();
         self.indexing = false;
         self.status.branch.clear();
@@ -1110,6 +1114,9 @@ impl AppState {
             Command::Vcs(a) => self.vcs_action(a),
             Command::Insight(a) => self.insight_action(a),
             Command::Bookmark(a) => self.bookmark_action(a),
+            Command::Db(a) => self.db_action(a),
+            Command::DbLoaded { path, schema } => self.db_loaded(path, *schema),
+            Command::DbRan { path, result } => self.db_ran(path, *result),
             Command::StructureView(a) => match a {
                 crate::command::StructureViewAction::SetFilter(f) => self.structure_view.filter = f,
                 crate::command::StructureViewAction::ToggleSort => {
@@ -1358,6 +1365,8 @@ impl AppState {
             | Command::ProbeSdks
             | Command::OpenExternally(_)
             | Command::VcsRefresh(_)
+            | Command::DbLoad(_)
+            | Command::DbRun { .. }
             | Command::LspInsight { .. }
             | Command::VcsCommit { .. }
             | Command::RunGit(_) => return Some(cmd),
@@ -1890,6 +1899,7 @@ impl AppState {
                 }
             }
             WindowId::VersionControl => self.refresh_vcs(),
+            WindowId::Database => self.refresh_databases(),
             _ => {}
         }
         match w.placement() {

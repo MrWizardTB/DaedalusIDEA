@@ -148,6 +148,18 @@ impl WindowId {
     }
 }
 
+/// Database tool window actions.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DbAction {
+    Select(PathBuf),
+    Refresh,
+    ToggleTable(String),
+    SetSql(String),
+    /// Double-click a table: SELECT * FROM it.
+    QueryTable(String),
+    Run,
+}
+
 /// Structure tool window controls.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum StructureViewAction {
@@ -463,6 +475,22 @@ pub enum Command {
     OpenExternally(PathBuf),
     Bookmark(BookmarkAction),
     StructureView(StructureViewAction),
+    Db(DbAction),
+    /// Read a database's schema (effect for the app layer).
+    DbLoad(PathBuf),
+    DbLoaded {
+        path: PathBuf,
+        schema: Box<Result<crate::database::Schema, String>>,
+    },
+    /// Run SQL on a background thread (effect for the app layer).
+    DbRun {
+        path: PathBuf,
+        sql: String,
+    },
+    DbRan {
+        path: PathBuf,
+        result: Box<Result<crate::database::QueryResult, String>>,
+    },
     // Code insight
     Insight(InsightAction),
     /// Ask the language server for completion / hover / definition /
