@@ -210,7 +210,7 @@ fn info_card(ui: &mut Ui, text: &str) {
 
 fn languages() -> Vec<&'static str> {
     let mut v: Vec<&'static str> = Vec::new();
-    for t in Template::ALL {
+    for t in Template::all() {
         let l = t.language();
         if !l.is_empty() && !v.contains(&l) {
             v.push(l);
@@ -261,66 +261,72 @@ fn templates(ui: &mut Ui, w: &WizardState, cmds: &mut Vec<Command>) {
         );
         return;
     }
-    let gap = 12.0;
-    let cols = 3;
-    let cw = (ui.available_width() - gap * (cols - 1) as f32) / cols as f32;
-    let ch = 66.0;
-    let top = ui.cursor().top();
-    let left = ui.max_rect().left();
-    for (i, t) in visible.iter().enumerate() {
-        let (row, col) = (i / cols, i % cols);
-        let rect = Rect::from_min_size(
-            pos2(
-                left + col as f32 * (cw + gap),
-                top + row as f32 * (ch + gap),
-            ),
-            vec2(cw, ch),
-        );
-        let resp = ui.interact(rect, ui.scope_id().with(("tpl", *t)), Sense::click());
-        let selected = *t == w.spec.template;
-        let p = ui.painter();
-        p.rect_filled(
-            rect,
-            8.0,
-            if resp.hovered() {
-                theme::HOVER
-            } else {
-                theme::BG_CARD
-            },
-        );
-        let border = if selected {
-            theme::ACCENT
-        } else {
-            theme::BORDER_INPUT
-        };
-        if *t == Template::Empty && !selected {
-            dashed_rect(p, rect.shrink(0.5), border);
-        } else {
-            p.rect_stroke(rect, 8.0, Stroke::new(1.0, border), StrokeKind::Inside);
-        }
-        p.text(
-            pos2(rect.left() + 14.0, rect.top() + 23.0),
-            Align2::LEFT_CENTER,
-            t.title(),
-            theme::semibold(13.0),
-            theme::TEXT_EMPHASIS,
-        );
-        p.text(
-            pos2(rect.left() + 14.0, rect.top() + 44.0),
-            Align2::LEFT_CENTER,
-            t.subtitle(),
-            theme::ui_font(12.0),
-            theme::TEXT_SECONDARY,
-        );
-        if resp.clicked() {
-            act(cmds, WizardAction::SelectTemplate(*t));
-        }
-        if resp.double_clicked() {
-            act(cmds, WizardAction::Next);
-        }
-    }
-    let rows = visible.len().div_ceil(cols);
-    ui.allocate_space(vec2(ui.available_width(), rows as f32 * (ch + gap)));
+    // About 40 templates: the grid scrolls inside the dialog.
+    egui::ScrollArea::vertical()
+        .id_salt("np_templates")
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            let gap = 12.0;
+            let cols = 3;
+            let cw = (ui.available_width() - gap * (cols - 1) as f32) / cols as f32;
+            let ch = 66.0;
+            let top = ui.cursor().top();
+            let left = ui.max_rect().left();
+            for (i, t) in visible.iter().enumerate() {
+                let (row, col) = (i / cols, i % cols);
+                let rect = Rect::from_min_size(
+                    pos2(
+                        left + col as f32 * (cw + gap),
+                        top + row as f32 * (ch + gap),
+                    ),
+                    vec2(cw, ch),
+                );
+                let resp = ui.interact(rect, ui.scope_id().with(("tpl", *t)), Sense::click());
+                let selected = *t == w.spec.template;
+                let p = ui.painter();
+                p.rect_filled(
+                    rect,
+                    8.0,
+                    if resp.hovered() {
+                        theme::HOVER
+                    } else {
+                        theme::BG_CARD
+                    },
+                );
+                let border = if selected {
+                    theme::ACCENT
+                } else {
+                    theme::BORDER_INPUT
+                };
+                if *t == Template::Empty && !selected {
+                    dashed_rect(p, rect.shrink(0.5), border);
+                } else {
+                    p.rect_stroke(rect, 8.0, Stroke::new(1.0, border), StrokeKind::Inside);
+                }
+                p.text(
+                    pos2(rect.left() + 14.0, rect.top() + 23.0),
+                    Align2::LEFT_CENTER,
+                    t.title(),
+                    theme::semibold(13.0),
+                    theme::TEXT_EMPHASIS,
+                );
+                p.text(
+                    pos2(rect.left() + 14.0, rect.top() + 44.0),
+                    Align2::LEFT_CENTER,
+                    t.subtitle(),
+                    theme::ui_font(12.0),
+                    theme::TEXT_SECONDARY,
+                );
+                if resp.clicked() {
+                    act(cmds, WizardAction::SelectTemplate(*t));
+                }
+                if resp.double_clicked() {
+                    act(cmds, WizardAction::Next);
+                }
+            }
+            let rows = visible.len().div_ceil(cols);
+            ui.allocate_space(vec2(ui.available_width(), rows as f32 * (ch + gap)));
+        });
 }
 
 fn dashed_rect(p: &egui::Painter, r: Rect, color: egui::Color32) {

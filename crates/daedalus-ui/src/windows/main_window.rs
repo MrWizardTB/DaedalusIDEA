@@ -488,9 +488,26 @@ fn tree_menu(ui: &mut Ui, state: &AppState, bus: &mut CommandBus, root: bool) {
             .unwrap_or_default();
         langs.extend(state.servers.keys().copied());
         langs.extend(state.editors.iter().map(|t| t.language));
-        for kind in NewKind::for_project(&langs) {
-            item(ui, kind.label(), "", FileAction::NewOfKind(kind), true);
+        let shown = NewKind::for_project(&langs);
+        for kind in &shown {
+            item(ui, kind.label(), "", FileAction::NewOfKind(*kind), true);
         }
+        // Every other language the IDE knows, alphabetically.
+        let mut rest: Vec<NewKind> = NewKind::all()
+            .into_iter()
+            .filter(|k| !shown.contains(k))
+            .collect();
+        rest.sort_by_key(|k| k.label().to_lowercase());
+        ui.menu_button("More Languages", |ui| {
+            ui.set_min_width(200.0);
+            egui::ScrollArea::vertical()
+                .max_height(420.0)
+                .show(ui, |ui| {
+                    for kind in rest {
+                        item(ui, kind.label(), "", FileAction::NewOfKind(kind), true);
+                    }
+                });
+        });
     });
     ui.separator();
     item(ui, "Cut", "Ctrl+X", FileAction::Cut, editable);

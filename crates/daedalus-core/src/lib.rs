@@ -30,6 +30,7 @@ pub mod run;
 pub mod search;
 pub mod servers;
 pub mod settings;
+pub mod starters;
 pub mod state;
 pub mod structure;
 pub mod syntax;

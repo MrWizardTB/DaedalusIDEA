@@ -61,6 +61,33 @@ default `~/.config`), `~/Library/Application Support/daedalusIDEA` (macOS) or
 `%APPDATA%\daedalusIDEA` (Windows). An unreadable file is moved to
 `config.toml.bak` and defaults are used.
 
+## Templates
+
+**File › New Project** offers about 40 templates. The language filter and the
+search box narrow the list, which scrolls.
+- **Built in:** Maze Solver, Kotlin, Java, Python, TypeScript, Go, Rust and C++.
+- **Web:** Static Website, Node.js App, React, Vue and Svelte (Vite).
+- **C and Shell:** C Make and Shell Script.
+- **Other languages:** C#, F#, Ruby, PHP, Zig, Haskell (Cabal), Elixir (Mix),
+  Dart, Scala (scala-cli), Lua, Perl, Julia, R, OCaml (dune), Clojure, Swift,
+  Nim, Crystal, D (dub), Gleam, Odin, V, Fortran and LaTeX.
+
+Each new template writes a working Hello program, plus a sample test when
+"Sample tests" is on. It also writes its run (and test) configuration to
+`.daedalus/run.toml`. npm projects are detected from `package.json`
+instead. The templates are data, in `crates/daedalus-core/src/starters.rs`.
+
+**New File:** the project tree's **New** menu lists the project's languages
+first, and every other language the IDE knows under **More Languages**.
+Each file starts with that language's usual opening: an HTML skeleton,
+`<?php`, `defmodule`, `module … where`, `(ns …)` and so on.
+
+Created and run for real on a test machine:
+- **Ran and checked the greeting:** Node, C Make, Shell, Ruby, PHP and Perl.
+- **Installed and built:** React, Vue and Svelte.
+
+The others need their toolchain to be installed, and have not been run.
+
 ## Run configurations
 
 Stored per project in `<project>/.daedalus/run.toml` and edited in

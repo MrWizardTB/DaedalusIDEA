@@ -17,6 +17,8 @@ pub enum Template {
     GoService,
     RustCli,
     CppCmake,
+    /// A data-driven starter: an index into [`crate::starters::STARTERS`].
+    Starter(u8),
     Empty,
 }
 
@@ -33,8 +35,28 @@ impl Template {
         Self::Empty,
     ];
 
+    /// Every template in display order: the built-in ones, the starters,
+    /// then Empty.
+    pub fn all() -> Vec<Self> {
+        let n = Self::ALL.len();
+        Self::ALL[..n - 1]
+            .iter()
+            .copied()
+            .chain((0..crate::starters::STARTERS.len()).map(|i| Self::Starter(i as u8)))
+            .chain([Self::Empty])
+            .collect()
+    }
+
+    pub fn starter(self) -> Option<&'static crate::starters::Starter> {
+        match self {
+            Self::Starter(i) => crate::starters::STARTERS.get(i as usize),
+            _ => None,
+        }
+    }
+
     pub fn title(self) -> &'static str {
         match self {
+            Self::Starter(_) => self.starter().map_or("", |s| s.title),
             Self::MazeSolver => "Maze Solver",
             Self::KotlinConsole => "Kotlin Console",
             Self::JavaApplication => "Java Application",
@@ -49,6 +71,7 @@ impl Template {
 
     pub fn subtitle(self) -> &'static str {
         match self {
+            Self::Starter(_) => self.starter().map_or("", |s| s.subtitle),
             Self::MazeSolver => "Kotlin · Gradle · Daedalus starter",
             Self::KotlinConsole => "Kotlin · Gradle",
             Self::JavaApplication => "Java 21 · Maven",
@@ -64,6 +87,7 @@ impl Template {
     /// Language used by the "Language:" filter ("" for Empty).
     pub fn language(self) -> &'static str {
         match self {
+            Self::Starter(_) => self.starter().map_or("", |s| s.language),
             Self::MazeSolver | Self::KotlinConsole => "Kotlin",
             Self::JavaApplication => "Java",
             Self::PythonPackage => "Python",
@@ -77,6 +101,9 @@ impl Template {
 
     pub fn build_options(self) -> &'static [&'static str] {
         match self {
+            Self::Starter(_) => self
+                .starter()
+                .map_or(&["None"], |s| std::slice::from_ref(&s.build)),
             Self::MazeSolver | Self::KotlinConsole => {
                 &["Gradle (Kotlin DSL)", "Gradle (Groovy DSL)"]
             }
@@ -115,12 +142,16 @@ impl Template {
             Self::MazeSolver => "labyrinth",
             Self::GoService => "thread-service",
             Self::TypeScriptWeb => "minotaur-web",
+            Self::Starter(_) => self.starter().map_or("untitled", |s| s.default_name),
             _ => "untitled",
         }
     }
 
     pub fn has_tests(self) -> bool {
-        self != Self::Empty
+        match self.starter() {
+            Some(s) => !s.tests.is_empty() || s.test_run.is_some(),
+            None => self != Self::Empty,
+        }
     }
 }
 
@@ -263,6 +294,10 @@ impl ProjectSpec {
 
     /// File the editor opens after creation (relative to the location).
     pub fn main_file(&self) -> Option<PathBuf> {
+        if let Some(s) = self.template.starter() {
+            let names = crate::starters::Names::new(self.name.trim());
+            return Some(PathBuf::from(names.fill(s.main)));
+        }
         generate(self)
             .into_iter()
             .find(|(p, _)| {
@@ -378,7 +413,7 @@ impl WizardState {
     /// Templates passing the search box and language filter.
     pub fn visible_templates(&self) -> Vec<Template> {
         let f = self.filter.trim().to_lowercase();
-        Template::ALL
+        Template::all()
             .into_iter()
             .filter(|t| {
                 self.language
@@ -647,6 +682,11 @@ pub fn generate(spec: &ProjectSpec) -> Vec<(PathBuf, String)> {
                 );
             }
         }
+        Template::Starter(_) => {
+            if let Some(st) = spec.template.starter() {
+                starter_project(st, spec, &mut f);
+            }
+        }
         Template::Empty => {}
     }
     f("README.md", readme);
@@ -673,9 +713,58 @@ fn gitignore(spec: &ProjectSpec) -> String {
         Template::GoService => "/bin/\n*.test\n",
         Template::RustCli => "/target\n",
         Template::CppCmake => "/build/\n",
+        Template::Starter(_) => {
+            let names = crate::starters::Names::new(spec.name.trim());
+            let body = spec
+                .template
+                .starter()
+                .map(|s| names.fill(s.gitignore))
+                .unwrap_or_default();
+            return format!("{body}.daedalus/workspace/\n.DS_Store\n");
+        }
         Template::Empty => "",
     };
     format!("{body}.daedalus/workspace/\n.DS_Store\n")
+}
+
+/// A starter's files, its sample tests, and its run configurations.
+fn starter_project(
+    st: &crate::starters::Starter,
+    spec: &ProjectSpec,
+    f: &mut impl FnMut(&str, String),
+) {
+    use crate::run::{RunConfig, RunFile, RunKind};
+    let names = crate::starters::Names::new(spec.name.trim());
+    for (path, text) in st.files {
+        f(&names.fill(path), names.fill(text));
+    }
+    if spec.sample_tests {
+        for (path, text) in st.tests {
+            f(&names.fill(path), names.fill(text));
+        }
+    }
+    // Without its own run command the IDE detects one (an npm script);
+    // a stored file would hide that, so none is written.
+    let Some(cmd) = st.run else {
+        return;
+    };
+    let mut c = RunConfig::new(spec.name.trim(), RunKind::Shell);
+    c.command = names.fill(cmd);
+    let mut configs = vec![c];
+    if spec.sample_tests
+        && let Some(cmd) = st.test_run
+    {
+        let mut c = RunConfig::new("tests", RunKind::Shell);
+        c.command = names.fill(cmd);
+        configs.push(c);
+    }
+    let file = RunFile {
+        selected: configs[0].name.clone(),
+        configs,
+    };
+    if let Ok(text) = toml::to_string_pretty(&file) {
+        f(".daedalus/run.toml", text);
+    }
 }
 
 fn kotlin_project(spec: &ProjectSpec, f: &mut impl FnMut(&str, String)) {
@@ -1028,7 +1117,7 @@ mod tests {
     #[test]
     fn every_template_generates_detectable_projects() {
         let parent = tmp("all");
-        for t in Template::ALL {
+        for t in Template::all() {
             let mut s = ProjectSpec::new(t, &parent);
             s.sample_tests = true;
             s.git_init = false;
@@ -1036,6 +1125,18 @@ mod tests {
             assert!(dir.join("README.md").is_file(), "{t:?}");
             let build = crate::structure::BuildSystem::detect(&dir);
             let model = crate::structure::inspect(&dir);
+            if let Some(st) = t.starter() {
+                let main = s.main_file().unwrap();
+                assert!(dir.join(&main).is_file(), "{t:?}: {}", main.display());
+                let configs = match crate::run::load(&dir).unwrap() {
+                    Some(f) => f.configs,
+                    None => crate::run::detect(&dir),
+                };
+                assert!(!configs.is_empty(), "{} has a run configuration", st.title);
+                let again = ProjectSpec::new(t, &parent);
+                assert_ne!(again.name, s.name, "unique names");
+                continue;
+            }
             match t {
                 Template::Empty => assert_eq!(build, crate::structure::BuildSystem::None),
                 Template::CppCmake => assert_eq!(model.name, s.name),
@@ -1054,6 +1155,115 @@ mod tests {
             assert_ne!(again.name, s.name, "unique names");
         }
         let _ = std::fs::remove_dir_all(parent);
+    }
+
+    /// Creates every starter and runs its run and test configurations
+    /// where the toolchain is installed (npm ones: install and build).
+    /// `cargo test -p daedalus-core -- --ignored starters_run --nocapture`
+    #[test]
+    #[ignore]
+    fn starters_run_for_real() {
+        use std::process::Stdio;
+        let parent = tmp("run");
+        let run = |dir: &Path, line: &str| -> Result<String, String> {
+            let words = crate::run::split_args(line)?;
+            let Some(prog) = crate::lsp::locate_exe(&words[0]) else {
+                return Err(format!("skip: no {}", words[0]));
+            };
+            let out = crate::lsp::tool_command(prog)
+                .args(&words[1..])
+                .current_dir(dir)
+                .stdin(Stdio::null())
+                .output()
+                .map_err(|e| e.to_string())?;
+            let text = String::from_utf8_lossy(&out.stdout).into_owned()
+                + &String::from_utf8_lossy(&out.stderr);
+            if out.status.code() == Some(127) {
+                Err(format!("skip: {}", text.trim()))
+            } else if out.status.success() {
+                Ok(text)
+            } else {
+                Err(format!(
+                    "{line} failed: {}",
+                    text.lines().rev().take(6).collect::<Vec<_>>().join(" | ")
+                ))
+            }
+        };
+        let (mut ok, mut skipped, mut failed) = (Vec::new(), Vec::new(), Vec::new());
+        for t in Template::all()
+            .into_iter()
+            .filter(|t| t.starter().is_some())
+        {
+            let st = t.starter().unwrap();
+            let mut spec = ProjectSpec::new(t, &parent);
+            spec.sample_tests = true;
+            spec.git_init = false;
+            let dir = create(&spec, |_| {}).unwrap();
+            let mut lines: Vec<(String, bool)> = match crate::run::load(&dir).unwrap() {
+                Some(f) => f
+                    .configs
+                    .iter()
+                    .enumerate()
+                    .map(|(i, c)| (c.command.clone(), i == 0))
+                    .collect(),
+                None => {
+                    let pkg = std::fs::read_to_string(dir.join("package.json")).unwrap();
+                    let mut v = vec![(
+                        "npm install --no-fund --no-audit --loglevel=error".to_owned(),
+                        false,
+                    )];
+                    if pkg.contains("\"build\"") {
+                        v.push(("npm run build".to_owned(), false));
+                    } else {
+                        v.push(("npm start".to_owned(), true));
+                    }
+                    if pkg.contains("\"test\"") {
+                        v.push(("npm test".to_owned(), false));
+                    }
+                    v
+                }
+            };
+            // A web server runs until stopped; check its files instead.
+            lines.retain(|(l, _)| !l.contains("http.server"));
+            let mut result = Ok(());
+            for (line, is_run) in &lines {
+                match run(&dir, line) {
+                    Ok(out) => {
+                        if *is_run && st.language != "LaTeX" && !out.contains("Hello, ") {
+                            result = Err(format!("{line}: no greeting in {out:?}"));
+                            break;
+                        }
+                    }
+                    Err(e) if e.starts_with("skip") => {
+                        result = Err(e);
+                        break;
+                    }
+                    Err(e) => {
+                        result = Err(e);
+                        break;
+                    }
+                }
+            }
+            match result {
+                Ok(()) if lines.is_empty() => skipped.push(format!("{}: nothing to run", st.title)),
+                Ok(()) => ok.push(format!(
+                    "{} ({})",
+                    st.title,
+                    lines
+                        .iter()
+                        .map(|l| l.0.as_str())
+                        .collect::<Vec<_>>()
+                        .join("; ")
+                )),
+                Err(e) if e.starts_with("skip") => skipped.push(format!("{}: {e}", st.title)),
+                Err(e) => failed.push(format!("{}: {e}", st.title)),
+            }
+        }
+        eprintln!("ran:\n  {}", ok.join("\n  "));
+        eprintln!("skipped:\n  {}", skipped.join("\n  "));
+        eprintln!("failed:\n  {}", failed.join("\n  "));
+        let _ = std::fs::remove_dir_all(parent);
+        assert!(failed.is_empty(), "{failed:#?}");
     }
 
     #[test]
@@ -1085,7 +1295,11 @@ mod tests {
     fn wizard_filters_and_keeps_typed_name() {
         let parent = tmp("wiz");
         let mut w = WizardState::new(parent.clone());
-        assert_eq!(w.visible_templates().len(), 9);
+        assert_eq!(w.visible_templates().len(), Template::all().len());
+        assert!(Template::all().len() > 35);
+        w.language = Some("Zig");
+        assert_eq!(w.visible_templates().len(), 2, "Zig Program and Empty");
+        assert_eq!(w.visible_templates()[0].title(), "Zig Program");
         w.language = Some("Kotlin");
         assert_eq!(
             w.visible_templates(),

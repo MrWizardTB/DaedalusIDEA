@@ -138,6 +138,36 @@ impl Language {
         )
     }
 
+    /// The usual extension of a new file in this language.
+    pub fn primary_extension(self) -> &'static str {
+        match self {
+            Self::Rust => "rs",
+            Self::Kotlin => "kt",
+            Self::Java => "java",
+            Self::Python => "py",
+            Self::TypeScript => "ts",
+            Self::JavaScript => "js",
+            Self::Go => "go",
+            Self::C => "c",
+            Self::Cpp => "cpp",
+            Self::Shell => "sh",
+            Self::Json => "json",
+            Self::Toml => "toml",
+            Self::Markdown => "md",
+            Self::Html => "html",
+            Self::Css => "css",
+            Self::Scss => "scss",
+            Self::Less => "less",
+            Self::Vue => "vue",
+            Self::Svelte => "svelte",
+            Self::Extra(_) => self
+                .extra()
+                .and_then(|l| l.exts.first().copied())
+                .unwrap_or("txt"),
+            Self::PlainText => "txt",
+        }
+    }
+
     /// A server-only language by its display name.
     pub fn named(name: &str) -> Option<Self> {
         crate::more_languages::EXTRA

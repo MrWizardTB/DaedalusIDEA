@@ -150,9 +150,22 @@ pub enum NewKind {
     Markdown,
     Json,
     Toml,
+    /// Any other language the IDE knows (HTML, Vue, Zig, Ruby, …).
+    Other(crate::Language),
 }
 
 impl NewKind {
+    /// Every entry: the fixed ones above, then one per remaining language.
+    pub fn all() -> Vec<NewKind> {
+        let mut out = Self::ALL.to_vec();
+        for l in crate::Language::every() {
+            if l != crate::Language::PlainText && !Self::ALL.iter().any(|k| k.language() == l) {
+                out.push(Self::Other(l));
+            }
+        }
+        out
+    }
+
     pub const ALL: [NewKind; 15] = [
         Self::RustFile,
         Self::KotlinClass,
@@ -188,6 +201,7 @@ impl NewKind {
             Self::Markdown => "Markdown File",
             Self::Json => "JSON File",
             Self::Toml => "TOML File",
+            Self::Other(l) => other_label(l),
         }
     }
 
@@ -207,6 +221,7 @@ impl NewKind {
             Self::Markdown => "md",
             Self::Json => "json",
             Self::Toml => "toml",
+            Self::Other(l) => l.primary_extension(),
         }
     }
 
@@ -226,6 +241,7 @@ impl NewKind {
             Self::Markdown => L::Markdown,
             Self::Json => L::Json,
             Self::Toml => L::Toml,
+            Self::Other(l) => l,
         }
     }
 
@@ -243,7 +259,7 @@ impl NewKind {
     /// Entries worth offering for a project using `langs`: its languages
     /// first, then the always-useful ones (Markdown, JSON, TOML, shell).
     pub fn for_project(langs: &[crate::Language]) -> Vec<NewKind> {
-        let mut out: Vec<NewKind> = Self::ALL
+        let mut out: Vec<NewKind> = Self::all()
             .into_iter()
             .filter(|k| {
                 let l = k.language();
@@ -257,6 +273,26 @@ impl NewKind {
         }
         out
     }
+}
+
+/// "Zig File", "HTML File"; "Dockerfile" stays as it is. Built once.
+fn other_label(l: crate::Language) -> &'static str {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    static LABELS: OnceLock<Mutex<HashMap<crate::Language, &'static str>>> = OnceLock::new();
+    let mut map = LABELS
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    map.entry(l).or_insert_with(|| {
+        let name = l.display_name();
+        let label = if name.ends_with("file") {
+            name.to_owned()
+        } else {
+            format!("{name} File")
+        };
+        Box::leak(label.into_boxed_str())
+    })
 }
 
 /// Starter text for a file created from a typed New entry.
@@ -381,13 +417,74 @@ pub fn template(path: &Path) -> String {
         }
         "sh" | "bash" => "#!/usr/bin/env bash\nset -euo pipefail\n\n".into(),
         "py" if stem == "__main__" => "def main() -> None:\n    pass\n\n\nmain()\n".into(),
+        "html" | "htm" => format!(
+            "<!doctype html>\n<html lang=\"en\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <title>{stem}</title>\n  </head>\n  <body>\n    \n  </body>\n</html>\n"
+        ),
+        "vue" => "<script setup lang=\"ts\">\n</script>\n\n<template>\n  <div></div>\n</template>\n\n<style scoped>\n</style>\n".into(),
+        "svelte" => "<script>\n</script>\n\n<div></div>\n\n<style>\n</style>\n".into(),
+        "cs" if ident => format!("public class {stem}\n{{\n}}\n"),
+        "fs" if ident => format!("module {}\n\n", pascal(&stem)),
+        "php" => "<?php\n\ndeclare(strict_types=1);\n\n".into(),
+        "rb" => "# frozen_string_literal: true\n\n".into(),
+        "pl" | "pm" => "#!/usr/bin/env perl\nuse strict;\nuse warnings;\n\n".into(),
+        "ex" if ident => format!("defmodule {} do\nend\n", pascal(&stem)),
+        "hs" if ident => format!("module {} where\n\n", pascal(&stem)),
+        "erl" if ident => format!("-module({stem}).\n-export([]).\n\n"),
+        "zig" => "const std = @import(\"std\");\n\n".into(),
+        "swift" => "import Foundation\n\n".into(),
+        "clj" | "cljs" | "cljc" => format!("(ns {})\n\n", stem.replace('_', "-")),
+        "odin" => "package main\n\n".into(),
+        "v" => "module main\n\n".into(),
+        "d" if ident => format!("module {stem};\n\n"),
+        "gleam" | "lua" | "jl" | "r" | "ml" | "dart" | "scala" | "nim" | "cr" => String::new(),
+        "tex" => "\\documentclass{article}\n\n\\begin{document}\n\n\\end{document}\n".into(),
+        "xml" => "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n".into(),
+        "dockerfile" => "FROM alpine:3.20\n\nWORKDIR /app\nCOPY . .\n\nCMD [\"sh\"]\n".into(),
+        "f90" | "f95" | "f03" | "f08" if ident => {
+            format!("module {stem}\n  implicit none\ncontains\nend module {stem}\n")
+        }
         _ => String::new(),
     }
+}
+
+/// `my_cell` → `MyCell`.
+fn pascal(s: &str) -> String {
+    s.split(['_', '-'])
+        .map(|w| {
+            let mut c = w.chars();
+            c.next()
+                .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
+                .unwrap_or_default()
+        })
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_language_has_a_new_file_entry() {
+        let all = NewKind::all();
+        for l in crate::Language::every().filter(|l| *l != crate::Language::PlainText) {
+            assert!(all.iter().any(|k| k.language() == l), "{l:?}");
+        }
+        let zig = NewKind::Other(crate::Language::named("Zig").unwrap());
+        assert_eq!(zig.label(), "Zig File");
+        assert_eq!(zig.file_name("build"), "build.zig");
+        let docker = NewKind::Other(crate::Language::named("Dockerfile").unwrap());
+        assert_eq!(docker.label(), "Dockerfile");
+        let html = NewKind::Other(crate::Language::Html);
+        assert!(template_for(Path::new("index.html"), Some(html)).contains("<title>index</title>"));
+        assert_eq!(
+            template_for(Path::new("lib/maze_cell.ex"), None),
+            "defmodule MazeCell do\nend\n"
+        );
+        assert!(template(Path::new("a.php")).starts_with("<?php"));
+        // Project languages first; others stay reachable through all().
+        let kinds = NewKind::for_project(&[crate::Language::Vue]);
+        assert_eq!(kinds[0], NewKind::Other(crate::Language::Vue));
+    }
 
     fn tmp(name: &str) -> PathBuf {
         let d =

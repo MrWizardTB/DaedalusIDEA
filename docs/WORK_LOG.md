@@ -179,6 +179,24 @@ the problems found along the way, and what is still left to do.
   - langserver.org entries without a stand-alone server are listed in `NOT_INCLUDED` with the reason.
   - Release downloads are wired for Linux x86-64 only. Elsewhere Install shows the note instead.
 
+### Language templates
+- **New Project:** 31 new starters, defined as data in `starters.rs`.
+  - The templates are listed in the README.
+  - Placeholders: `{{name}}`, `{{snake}}`, `{{kebab}}` and `{{Pascal}}`.
+  - Run and test configurations go into `.daedalus/run.toml`.
+  - The template grid now scrolls.
+- **New File:** `NewKind::Other(language)` covers every language the IDE knows.
+  - Each language has starter text.
+  - A "More Languages" submenu lists them.
+- **Checked for real** (`starters_run_for_real`):
+  - Node: `npm start` and `npm test`.
+  - React, Vue and Svelte: `npm install` and `npm run build`.
+  - C Make: `make run` and `make test`.
+  - Bash, Ruby (with its Minitest test), PHP and Perl.
+- **Bug found and fixed:** a stored `run.toml` that held only a test configuration hid the detected `npm start`.
+- **Not checked:** the starters whose toolchain is not installed here (C#, F#, Zig, Haskell, Elixir, Dart, Scala, Lua, Julia, R, OCaml, Clojure, Swift, Nim, Crystal, D, Gleam, Odin, V, Fortran, LaTeX).
+  - Their files follow each tool's documented layout, but they have not been compiled.
+
 ---
 
 ## 3. How the work was checked
