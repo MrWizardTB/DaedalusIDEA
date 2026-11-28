@@ -4,6 +4,7 @@ pub mod bookmarks;
 pub mod clone;
 pub mod confirm;
 pub mod database;
+pub mod debugger;
 pub mod diff;
 pub mod file_prompt;
 pub mod gradle;

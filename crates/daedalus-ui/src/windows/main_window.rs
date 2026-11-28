@@ -178,7 +178,7 @@ fn title_bar_tail(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
             bus.push(Command::ShowWindow(WindowId::SearchEverywhere));
         }
         if widgets::icon_button(ui, Icon::Bug, theme::ACCENT, "Debug (Shift+F9)").clicked() {
-            bus.push(Command::Debug);
+            bus.push(Command::Debug(daedalus_core::DebugAction::Start));
         }
         let running = state.run.status == RunStatus::Running;
         let (icon, color, tip, cmd) = if running {
@@ -724,6 +724,7 @@ fn bottom_tool(ui: &mut Ui, state: &AppState, bus: &mut CommandBus, active: Wind
         WindowId::Problems => windows::problems::body(ui, state, bus),
         WindowId::VersionControl => windows::version_control::body(ui, state, bus),
         WindowId::Profiler => windows::profiler::body(ui, state, bus),
+        WindowId::Debugger => windows::debugger::body(ui, state, bus),
         other => windows::stub::tool_body(ui, other),
     }
 }

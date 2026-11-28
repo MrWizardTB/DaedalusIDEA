@@ -5,8 +5,10 @@ pub mod bookmarks;
 pub mod buffer;
 pub mod command;
 pub mod config;
+pub mod dap;
 pub mod database;
 pub mod db_ui;
+pub mod debug_state;
 pub mod diff;
 pub mod file_ops;
 pub mod git_ui;
@@ -33,9 +35,10 @@ pub mod welcome;
 
 pub use buffer::{LineCol, LineEnding, TextBuffer};
 pub use command::{
-    BookmarkAction, BrowsePurpose, Command, CommandBus, DbAction, DiffAction, EditorAction,
-    FileAction, GradleAction, InsightAction, Placement, ProfilerAction, RunConfigAction,
-    StructureAction, StructurePage, StructureViewAction, VcsAction, WindowId, WizardAction,
+    BookmarkAction, BrowsePurpose, Command, CommandBus, DapRequest, DbAction, DebugAction,
+    DiffAction, EditorAction, FileAction, GradleAction, InsightAction, Placement, ProfilerAction,
+    RunConfigAction, StructureAction, StructurePage, StructureViewAction, VcsAction, WindowId,
+    WizardAction,
 };
 pub use language::Language;
 pub use project::{NodeId, NodeKind, ProjectTree};

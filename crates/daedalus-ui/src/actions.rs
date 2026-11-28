@@ -2,8 +2,8 @@
 //! (from milestone 3) the "Actions" category of Search Everywhere.
 
 use daedalus_core::{
-    BookmarkAction, Command, EditorAction, FileAction, InsightAction, ProfilerAction, VcsAction,
-    WindowId,
+    BookmarkAction, Command, DebugAction, EditorAction, FileAction, InsightAction, ProfilerAction,
+    VcsAction, WindowId,
 };
 use egui::{Key, KeyboardShortcut, Modifiers};
 
@@ -271,7 +271,39 @@ pub fn menu_bar() -> Vec<(&'static str, Vec<MenuEntry>)> {
             "Run",
             vec![
                 act("Run", Command::Run, ks(SHIFT, Key::F10)),
-                act("Debug", Command::Debug, ks(SHIFT, Key::F9)),
+                act(
+                    "Debug",
+                    Command::Debug(DebugAction::Start),
+                    ks(SHIFT, Key::F9),
+                ),
+                MenuEntry::Separator,
+                act(
+                    "Resume",
+                    Command::Debug(DebugAction::Continue),
+                    ks(Modifiers::NONE, Key::F9),
+                ),
+                act("Pause", Command::Debug(DebugAction::Pause), None),
+                act(
+                    "Step Over",
+                    Command::Debug(DebugAction::StepOver),
+                    ks(Modifiers::NONE, Key::F8),
+                ),
+                act(
+                    "Step Into",
+                    Command::Debug(DebugAction::StepInto),
+                    ks(Modifiers::NONE, Key::F7),
+                ),
+                act(
+                    "Step Out",
+                    Command::Debug(DebugAction::StepOut),
+                    ks(SHIFT, Key::F8),
+                ),
+                act("Stop Debugging", Command::Debug(DebugAction::Stop), None),
+                act(
+                    "Toggle Breakpoint",
+                    Command::Debug(DebugAction::ToggleAtCaret),
+                    ks(CTRL, Key::F8),
+                ),
                 act("Stop", Command::Stop, ks(CTRL, Key::F2)),
                 MenuEntry::Separator,
                 window(

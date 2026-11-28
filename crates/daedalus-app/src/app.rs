@@ -50,7 +50,14 @@ pub struct DaedalusApp {
     vcs_again: Option<PathBuf>,
     /// The profiler's sampling thread while recording.
     sampler: Option<crate::profiler::Sampler>,
+    /// The debug adapter of the current session.
+    debugger: Option<crate::debug_adapter::DebugAdapter>,
+    /// Adapter to start once the build step succeeds.
+    debug_pending: Option<(daedalus_core::dap::DebugLaunch, FileBreakpoints)>,
 }
+
+/// Breakpoints per file, as the adapter receives them.
+type FileBreakpoints = Vec<(PathBuf, Vec<daedalus_core::dap::SourceBreakpoint>)>;
 
 const TREE_WATCH_EVERY: Duration = Duration::from_millis(1500);
 
@@ -117,6 +124,8 @@ impl DaedalusApp {
             vcs_inflight: false,
             vcs_again: None,
             sampler: None,
+            debugger: None,
+            debug_pending: None,
         }
         .with_startup_path()
     }
@@ -294,8 +303,51 @@ impl DaedalusApp {
         }
     }
 
-    fn poll_jobs(&mut self) {
+    fn start_adapter(
+        &mut self,
+        ctx: &egui::Context,
+        launch: &daedalus_core::dap::DebugLaunch,
+        bps: FileBreakpoints,
+    ) {
+        if let Some(old) = self.debugger.take() {
+            std::thread::spawn(move || old.shutdown());
+        }
+        let repaint = ctx.clone();
+        match crate::debug_adapter::DebugAdapter::start(launch, bps, move || {
+            repaint.request_repaint()
+        }) {
+            Ok(a) => self.debugger = Some(a),
+            Err(e) => {
+                self.bus
+                    .push(Command::Dap(daedalus_core::dap::DapEvent::Error(e)));
+                self.bus
+                    .push(Command::Dap(daedalus_core::dap::DapEvent::Terminated));
+            }
+        }
+    }
+
+    fn poll_debugger(&mut self) {
+        let Some(a) = &mut self.debugger else { return };
+        let mut out = Vec::new();
+        let alive = a.poll(&mut out);
+        for ev in out {
+            self.bus.push(Command::Dap(ev));
+        }
+        if !alive {
+            self.debugger = None;
+        }
+    }
+
+    fn poll_jobs(&mut self, ctx: &egui::Context) {
         while let Ok(cmd) = self.jobs_rx.try_recv() {
+            if let Command::DebugPrepared(r) = &cmd {
+                let pending = self.debug_pending.take();
+                if let (Ok(_), Some((launch, bps))) = (r, pending) {
+                    self.bus.push(cmd);
+                    self.start_adapter(ctx, &launch, bps);
+                    continue;
+                }
+            }
             if matches!(cmd, Command::VcsLoaded(_)) {
                 self.vcs_inflight = false;
                 if let Some(root) = self.vcs_again.take() {
@@ -406,6 +458,9 @@ impl DaedalusApp {
         match cmd {
             Command::ForceQuit => {
                 self.processes.shutdown();
+                if let Some(a) = self.debugger.take() {
+                    a.shutdown();
+                }
                 for (_, server) in std::mem::take(&mut self.lsp) {
                     server.shutdown();
                 }
@@ -566,6 +621,59 @@ impl DaedalusApp {
                 }
             }
             Command::ProfilerDetach => self.sampler = None,
+            Command::DebugStart {
+                prep,
+                launch,
+                breakpoints,
+            } => match prep {
+                Some(prep) => {
+                    self.debug_pending = Some((*launch, breakpoints));
+                    let started = self.spawn_job(ctx, "debug-build", move |send| {
+                        send(Command::DebugPrepared(crate::processes::capture(
+                            &prep,
+                            Duration::from_secs(900),
+                        )));
+                    });
+                    if let Err(e) = started {
+                        self.debug_pending = None;
+                        self.bus.push(Command::DebugPrepared(Err(e)));
+                    }
+                }
+                None => self.start_adapter(ctx, &launch, breakpoints),
+            },
+            Command::DapRequest(req) => {
+                use daedalus_core::DapRequest as R;
+                if matches!(req, R::Stop) {
+                    self.debug_pending = None;
+                    if let Some(a) = self.debugger.take() {
+                        std::thread::spawn(move || a.shutdown());
+                    }
+                    return;
+                }
+                let Some(a) = &mut self.debugger else { return };
+                let c = &mut a.client;
+                let msg = match req {
+                    R::Continue => c.continue_(),
+                    R::Next => c.step_over(),
+                    R::StepIn => c.step_in(),
+                    R::StepOut => c.step_out(),
+                    R::Pause => c.pause(),
+                    R::Scopes(f) => c.scopes(f),
+                    R::Variables(r) => c.variables(r),
+                    R::Evaluate {
+                        tag,
+                        expr,
+                        frame,
+                        context,
+                    } => c.evaluate(tag, &expr, frame, &context),
+                    R::SetBreakpoints { path, bps } => match c.set_breakpoints(&path, &bps) {
+                        Some(m) => m,
+                        None => return,
+                    },
+                    R::Stop => unreachable!("handled above"),
+                };
+                a.send(&msg);
+            }
             Command::GradleLoadTasks(launch) => {
                 let started = self.spawn_job(ctx, "gradle-tasks", move |send| {
                     send(Command::GradleTasksLoaded(crate::processes::capture(
@@ -687,10 +795,6 @@ impl DaedalusApp {
                 self.processes.resize_terminal(id, cols, rows)
             }
             Command::CloseTerminal(id) => self.processes.close_terminal(id),
-            Command::Debug => {
-                // placeholder: DAP debugger wired in milestone 8
-                self.state.report("Debugger arrives in milestone 8", false);
-            }
             other => {
                 // Every remaining command is handled by AppState::apply.
                 debug_assert!(false, "unhandled command {other:?}");
@@ -717,7 +821,8 @@ impl eframe::App for DaedalusApp {
         self.intercept_close(&ctx);
         self.poll_system();
         self.poll_index();
-        self.poll_jobs();
+        self.poll_jobs(&ctx);
+        self.poll_debugger();
         self.poll_processes(&ctx);
         self.poll_lsp();
         self.watch_tree();

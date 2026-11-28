@@ -558,6 +558,8 @@ pub struct AppState {
     /// The Diff window's content while it is open.
     pub diff: Option<crate::git_ui::DiffView>,
     pub structure_view: StructureView,
+    /// Debugger: breakpoints, watches and the session.
+    pub debug: crate::debug_state::DebugState,
     /// Profiler recording of the running program.
     pub profile: crate::profiler::ProfileState,
     /// Gradle tool window.
@@ -704,6 +706,8 @@ impl AppState {
         self.vcs = Default::default();
         self.diff = None;
         self.load_bookmarks();
+        self.debug = Default::default();
+        self.load_breakpoints();
         self.db = Default::default();
         self.gradle = Default::default();
         self.refresh_vcs();
@@ -754,6 +758,7 @@ impl AppState {
         self.bookmarks.clear();
         self.db = Default::default();
         self.gradle = Default::default();
+        self.debug = Default::default();
         self.index = ProjectIndex::default();
         self.indexing = false;
         self.status.branch.clear();
@@ -1123,6 +1128,9 @@ impl AppState {
             Command::Db(a) => self.db_action(a),
             Command::Gradle(a) => self.gradle_action(a),
             Command::Profiler(a) => self.profiler_action(a),
+            Command::Debug(a) => self.debug_action(a),
+            Command::DebugPrepared(r) => self.debug_prepared(r),
+            Command::Dap(ev) => self.dap_event(ev),
             Command::ProfilerTick(t) => {
                 if self.profile.recording {
                     self.profile.add(*t);
@@ -1382,12 +1390,13 @@ impl AppState {
             | Command::DbLoad(_)
             | Command::GradleLoadTasks(_)
             | Command::ProfilerAttach
+            | Command::DebugStart { .. }
+            | Command::DapRequest(_)
             | Command::ProfilerDetach
             | Command::DbRun { .. }
             | Command::LspInsight { .. }
             | Command::VcsCommit { .. }
             | Command::RunGit(_) => return Some(cmd),
-            other => return Some(other),
         }
         None
     }
@@ -1455,6 +1464,10 @@ impl AppState {
                 b.redo();
             }
         }
+    }
+
+    pub(crate) fn save_all_pub(&mut self) -> bool {
+        self.save_all()
     }
 
     pub(crate) fn start_run_pub(&mut self) {

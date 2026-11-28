@@ -1,6 +1,7 @@
 //! daedalusIDEA desktop binary.
 
 mod app;
+mod debug_adapter;
 mod git_jobs;
 mod language_server;
 mod processes;

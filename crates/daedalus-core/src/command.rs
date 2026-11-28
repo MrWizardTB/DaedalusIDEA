@@ -148,6 +148,63 @@ impl WindowId {
     }
 }
 
+/// Debugger actions.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DebugAction {
+    /// Shift+F9: debug the selected run configuration.
+    Start,
+    /// F9: resume (or start when idle).
+    Continue,
+    Pause,
+    StepOver,
+    StepInto,
+    StepOut,
+    Stop,
+    /// Gutter click: one-based line.
+    ToggleBreakpoint {
+        path: PathBuf,
+        line: usize,
+    },
+    /// Ctrl+F8: on the caret line of the active editor.
+    ToggleAtCaret,
+    ToggleEnabled(usize),
+    SetCondition(usize, String),
+    RemoveBreakpoint(usize),
+    OpenBreakpoint(usize),
+    SelectFrame(usize),
+    /// Expand / collapse a variable with children.
+    ToggleVar(i64),
+    AddWatch(String),
+    RemoveWatch(usize),
+    SetEvalInput(String),
+    /// Evaluate the console input in the selected frame.
+    Evaluate,
+}
+
+/// What the debugger asks of the adapter (effect for the app layer).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DapRequest {
+    Continue,
+    Next,
+    StepIn,
+    StepOut,
+    Pause,
+    /// Disconnect and end the adapter.
+    Stop,
+    Scopes(i64),
+    Variables(i64),
+    Evaluate {
+        tag: u64,
+        expr: String,
+        frame: Option<i64>,
+        context: String,
+    },
+    SetBreakpoints {
+        path: PathBuf,
+        bps: Vec<crate::dap::SourceBreakpoint>,
+    },
+}
+
 /// Profiler tool window actions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProfilerAction {
@@ -502,6 +559,15 @@ pub enum Command {
     Db(DbAction),
     Gradle(GradleAction),
     Profiler(ProfilerAction),
+    /// Build (if needed) and start the debug adapter (effect for the app).
+    DebugStart {
+        prep: Option<Launch>,
+        launch: Box<crate::dap::DebugLaunch>,
+        breakpoints: Vec<(PathBuf, Vec<crate::dap::SourceBreakpoint>)>,
+    },
+    DebugPrepared(Result<String, String>),
+    DapRequest(DapRequest),
+    Dap(crate::dap::DapEvent),
     /// Start sampling the running program (effect for the app layer).
     ProfilerAttach,
     /// Stop sampling (effect for the app layer).
@@ -574,7 +640,8 @@ pub enum Command {
     ToggleMaximizeBottom,
     // Run
     Run,
-    Debug,
+    /// Debugger: start, step, breakpoints, watches (Debug tool window).
+    Debug(DebugAction),
     Stop,
     /// Start a process (effect for the app layer).
     StartRun(Launch),

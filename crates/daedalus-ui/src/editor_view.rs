@@ -26,6 +26,8 @@ const TAB_WIDTH: usize = 4;
 const TAB_STRIP_H: f32 = 34.0;
 const MINIMAP_W: f32 = 72.0;
 const CURRENT_LINE: Color32 = Color32::from_rgb(0x26, 0x28, 0x2E);
+/// Background of the line the debugger is paused on.
+const PAUSED_LINE: Color32 = Color32::from_rgb(0x2D, 0x43, 0x5E);
 
 pub fn show(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
     tab_strip(ui, state, bus);
@@ -272,6 +274,16 @@ fn code_area(
         let line_top = |l: usize| origin.y + PAD_TOP + l as f32 * LH;
         let full_w = content.x.max(viewport.width() + viewport.left());
 
+        // Line the debugger stopped on.
+        if let Some(pl) = tab.path.as_deref().and_then(|p| state.paused_line(p))
+            && (first..last).contains(&(pl - 1))
+        {
+            painter.rect_filled(
+                Rect::from_min_size(pos2(origin.x, line_top(pl - 1)), vec2(full_w, LH)),
+                0.0,
+                PAUSED_LINE,
+            );
+        }
         // Current line.
         if current_line && (first..last).contains(&cursor.line) {
             painter.rect_filled(
@@ -474,8 +486,63 @@ fn code_area(
         .as_deref()
         .map(|p| state.bookmark_lines(p))
         .unwrap_or_default();
+    let breaks = tab
+        .path
+        .as_deref()
+        .map(|p| state.breakpoint_lines(p))
+        .unwrap_or_default();
+    let paused = tab.path.as_deref().and_then(|p| state.paused_line(p));
+    // Clicking the gutter toggles a breakpoint on that line.
+    let gresp = ui.interact(gutter, Id::unique(("gutter", tab_index)), Sense::click());
+    let line_at = |y: f32| ((y - gutter.top() - PAD_TOP + offset_y) / LH).floor();
+    if let Some(path) = &tab.path
+        && let Some(pos) = gresp.interact_pointer_pos()
+        && gresp.clicked()
+    {
+        let l = line_at(pos.y);
+        if l >= 0.0 && (l as usize) < lines {
+            bus.push(Command::Debug(
+                daedalus_core::DebugAction::ToggleBreakpoint {
+                    path: path.clone(),
+                    line: l as usize + 1,
+                },
+            ));
+        }
+    }
+    let hover_line = gresp
+        .hover_pos()
+        .map(|p| line_at(p.y))
+        .filter(|l| *l >= 0.0)
+        .map(|l| l as usize);
+    let gresp = gresp.on_hover_text_at_pointer("Click to toggle a breakpoint");
+    let _ = gresp;
     for l in first..(first + visible).min(lines) {
         let y = gutter.top() + PAD_TOP + l as f32 * LH - offset_y + LH / 2.0;
+        // Breakpoint: red dot (hollow when disabled, dim if not verified).
+        let bp_center = pos2(gutter.left() + 11.0, y);
+        if let Some((_, enabled, verified)) = breaks.iter().find(|(bl, _, _)| *bl == l + 1) {
+            let red = if *verified == Some(false) {
+                theme::ERROR.gamma_multiply(0.45)
+            } else {
+                theme::ERROR
+            };
+            if *enabled {
+                gp.circle_filled(bp_center, 5.5, red);
+            } else {
+                gp.circle_stroke(bp_center, 5.0, Stroke::new(1.5, red));
+            }
+        } else if hover_line == Some(l) && tab.path.is_some() {
+            gp.circle_filled(bp_center, 5.0, theme::ERROR.gamma_multiply(0.3));
+        }
+        if paused == Some(l + 1) {
+            gp.text(
+                bp_center,
+                Align2::CENTER_CENTER,
+                "➜",
+                theme::semibold(12.0),
+                theme::INFO,
+            );
+        }
         // Bookmark at the gutter's left edge: digit badge or star.
         if let Some((_, digit)) = marks.iter().find(|(ml, _)| *ml == l) {
             let r = Rect::from_center_size(pos2(gutter.left() + 10.0, y), vec2(14.0, 14.0));
