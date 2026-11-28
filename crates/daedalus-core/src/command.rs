@@ -148,6 +148,43 @@ impl WindowId {
     }
 }
 
+/// Git tool window actions.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum VcsAction {
+    Refresh,
+    SelectCommit(usize),
+    /// Tick or untick a changed file for the next commit.
+    ToggleInclude(String),
+    IncludeAll(bool),
+    SetMessage(String),
+    ToggleAmend,
+    ToggleSignOff,
+    ToggleHooks,
+    Commit,
+    CommitAndPush,
+    Checkout(String),
+    NewBranch(String),
+    Fetch,
+    Pull,
+    Push,
+    /// Ask to discard work-tree changes to a file (relative path).
+    Rollback(String),
+    /// Answer to the Rollback confirmation.
+    ConfirmRollback(bool),
+    ShowDiff(String),
+    OpenChange(String),
+}
+
+/// Diff window actions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DiffAction {
+    Prev,
+    Next,
+    RevertHunk(usize),
+    RevertAll,
+    Close,
+}
+
 /// File actions of the Project tool window (context menu, File › New).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum FileAction {
@@ -373,6 +410,29 @@ pub enum Command {
     TreeChangedOnDisk,
     /// Show a folder in the system file manager (effect for the app layer).
     OpenExternally(PathBuf),
+    // Version control
+    Vcs(VcsAction),
+    Diff(DiffAction),
+    /// Compare the active editor with HEAD (Ctrl+D).
+    CompareWithHead,
+    /// Read the repository in the background (effect for the app layer).
+    VcsRefresh(PathBuf),
+    VcsLoaded(Box<Result<crate::vcs::RepoSnapshot, String>>),
+    /// Run hooks, commit, then maybe push (effect for the app layer).
+    VcsCommit {
+        root: PathBuf,
+        request: crate::vcs::CommitRequest,
+        hooks: bool,
+        push: Option<crate::vcs::GitCli>,
+    },
+    VcsCommitted(Result<String, String>),
+    /// Run a git CLI command: fetch / pull / push / clone (effect).
+    RunGit(crate::vcs::GitCli),
+    GitFinished {
+        title: String,
+        ok: bool,
+        output: String,
+    },
     // Windows
     ShowWindow(WindowId),
     ToggleWindow(WindowId),

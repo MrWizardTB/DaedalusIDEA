@@ -23,6 +23,7 @@ pub fn show(ui: &mut egui::Ui, state: &AppState, bus: &mut CommandBus) {
         Some(WindowId::NewProject) => windows::new_project::show(&ctx, state, bus),
         Some(WindowId::RunConfigurations) => windows::run_configurations::show(&ctx, state, bus),
         Some(WindowId::ProjectStructure) => windows::project_structure::show(&ctx, state, bus),
+        Some(WindowId::Diff) => windows::diff::show(&ctx, state, bus),
         Some(d) => windows::stub::dialog(&ctx, d, bus),
         None => {}
     }

@@ -534,3 +534,29 @@ pub fn card<R>(ui: &mut Ui, pad: egui::Margin, add: impl FnOnce(&mut Ui) -> R) -
         })
         .inner
 }
+
+/// `text` cut with "…" to fit `max_width` in `font`.
+pub fn elide(ui: &Ui, text: &str, font: FontId, max_width: f32) -> String {
+    let width = |s: &str| {
+        ui.painter()
+            .layout_no_wrap(s.to_owned(), font.clone(), Color32::WHITE)
+            .size()
+            .x
+    };
+    if width(text) <= max_width {
+        return text.to_owned();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    // Binary search the longest prefix that fits with the ellipsis.
+    let (mut lo, mut hi) = (0, chars.len());
+    while lo < hi {
+        let mid = (lo + hi).div_ceil(2);
+        let s: String = chars[..mid].iter().collect::<String>() + "…";
+        if width(&s) <= max_width {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    chars[..lo].iter().collect::<String>() + "…"
+}

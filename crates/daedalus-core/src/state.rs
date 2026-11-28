@@ -542,6 +542,10 @@ pub struct AppState {
     pub pending_delete: Option<PathBuf>,
     /// Files cut or copied in the Project tree, waiting for Paste.
     pub file_clipboard: Option<FileClipboard>,
+    /// Git tool window: repository snapshot and commit draft.
+    pub vcs: crate::git_ui::VcsState,
+    /// The Diff window's content while it is open.
+    pub diff: Option<crate::git_ui::DiffView>,
     /// Folder browser (File › Open, wizard Browse…) is showing.
     pub open_dialog: Option<BrowsePurpose>,
     /// Tab waiting for a save / discard answer before closing.
@@ -569,7 +573,7 @@ pub struct AppState {
     pub run_dialog: Option<RunDialog>,
     pub structure: StructureUi,
     /// Effects queued by the command being applied.
-    effects: Vec<Command>,
+    pub(crate) effects: Vec<Command>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -671,6 +675,9 @@ impl AppState {
         self.problems.by_file.clear();
         self.lsp_status.clear();
         self.servers.clear();
+        self.vcs = Default::default();
+        self.diff = None;
+        self.refresh_vcs();
         if let Some(root) = self.project.root.clone() {
             self.effects.push(Command::StopLanguageServer);
             for lang in project_languages(&root) {
@@ -713,6 +720,8 @@ impl AppState {
         self.problems.by_file.clear();
         self.lsp_status.clear();
         self.servers.clear();
+        self.vcs = Default::default();
+        self.diff = None;
         self.index = ProjectIndex::default();
         self.indexing = false;
         self.status.branch.clear();
@@ -993,9 +1002,11 @@ impl AppState {
                 if let Some(i) = self.active_editor {
                     self.save_tab(i);
                 }
+                self.refresh_vcs();
             }
             Command::SaveAll => {
                 self.save_all();
+                self.refresh_vcs();
             }
             Command::Quit => {
                 if self.has_unsaved() {
@@ -1049,7 +1060,10 @@ impl AppState {
                 }
             }
             Command::Paste(text) => self.edit(EditorAction::Insert(text)),
-            Command::ToggleNode(id) => self.tree.toggle(id),
+            Command::ToggleNode(id) => {
+                self.tree.toggle(id);
+                self.apply_vcs_badges();
+            }
             Command::SelectNode(id) => self.selected_node = Some(id),
             Command::Files(action) => return self.file_action(action),
             Command::FilePromptInput(v) => {
@@ -1067,7 +1081,18 @@ impl AppState {
                     self.delete_path(&path);
                 }
             }
-            Command::TreeChangedOnDisk => self.reload_tree(),
+            Command::TreeChangedOnDisk => {
+                self.reload_tree();
+                self.refresh_vcs();
+            }
+            Command::Vcs(a) => self.vcs_action(a),
+            Command::Diff(a) => self.diff_action(a),
+            Command::CompareWithHead => {
+                self.diff_active_tab();
+            }
+            Command::VcsLoaded(r) => self.vcs_loaded(*r),
+            Command::VcsCommitted(r) => self.vcs_committed(r),
+            Command::GitFinished { title, ok, output } => self.git_finished(title, ok, output),
             Command::OpenNode(id) => {
                 self.selected_node = Some(id);
                 let node = self.tree.node(id);
@@ -1290,7 +1315,10 @@ impl AppState {
             | Command::StopLanguageServer
             | Command::CreateProject(_)
             | Command::ProbeSdks
-            | Command::OpenExternally(_) => return Some(cmd),
+            | Command::OpenExternally(_)
+            | Command::VcsRefresh(_)
+            | Command::VcsCommit { .. }
+            | Command::RunGit(_) => return Some(cmd),
             other => return Some(other),
         }
         None
@@ -1799,6 +1827,13 @@ impl AppState {
                 self.structure.message = None;
                 self.probe_sdks();
             }
+            // Diff opens on the active file; nothing to show: stay closed.
+            WindowId::Diff if self.diff.is_none() => {
+                if !self.diff_active_tab() {
+                    return;
+                }
+            }
+            WindowId::VersionControl => self.refresh_vcs(),
             _ => {}
         }
         match w.placement() {
@@ -1821,6 +1856,7 @@ impl AppState {
             WindowId::NewProject if self.wizard.as_ref().is_some_and(|w| w.creating) => return,
             WindowId::NewProject => self.wizard = None,
             WindowId::RunConfigurations => self.run_dialog = None,
+            WindowId::Diff => self.diff = None,
             // Without a project there is nothing behind the Welcome screen.
             WindowId::Welcome if self.project.name.is_empty() => return,
             _ => {}
@@ -2162,6 +2198,14 @@ impl AppState {
     }
 
     /// Re-read the tree, keeping expansion and the selected path.
+    pub(crate) fn reload_tree_pub(&mut self) {
+        self.reload_tree();
+    }
+
+    pub(crate) fn close_tab_pub(&mut self, i: usize) {
+        self.close_tab(i);
+    }
+
     fn reload_tree(&mut self) {
         if self.project.root.is_none() {
             return;
@@ -2174,6 +2218,7 @@ impl AppState {
             Ok(t) => {
                 self.tree = t;
                 self.selected_node = selected.and_then(|p| self.tree.find_path(&p));
+                self.apply_vcs_badges();
             }
             Err(e) => self.report(format!("Cannot read the project folder: {e}"), true),
         }

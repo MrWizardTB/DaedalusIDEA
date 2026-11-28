@@ -4,7 +4,9 @@
 pub mod buffer;
 pub mod command;
 pub mod config;
+pub mod diff;
 pub mod file_ops;
+pub mod git_ui;
 pub mod index;
 pub mod language;
 pub mod lsp;
@@ -18,12 +20,13 @@ pub mod state;
 pub mod structure;
 pub mod syntax;
 pub mod terminal;
+pub mod vcs;
 pub mod welcome;
 
 pub use buffer::{LineCol, LineEnding, TextBuffer};
 pub use command::{
-    BrowsePurpose, Command, CommandBus, EditorAction, FileAction, Placement, RunConfigAction,
-    StructureAction, StructurePage, WindowId, WizardAction,
+    BrowsePurpose, Command, CommandBus, DiffAction, EditorAction, FileAction, Placement,
+    RunConfigAction, StructureAction, StructurePage, VcsAction, WindowId, WizardAction,
 };
 pub use language::Language;
 pub use project::{NodeId, NodeKind, ProjectTree};

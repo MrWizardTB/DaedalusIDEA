@@ -1,0 +1,589 @@
+//! State behind the Git tool window and the Diff window: the repository
+//! snapshot, the commit draft, network operations and the open diff.
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+use crate::command::{Command, DiffAction, VcsAction, WindowId};
+use crate::diff::{self, SideBySide};
+use crate::project::{NodeKind, VcsBadge};
+use crate::state::AppState;
+use crate::vcs::{self, ChangeKind, CommitRequest, GitCli, RepoSnapshot};
+
+/// How many commits the Log shows.
+pub const LOG_LIMIT: usize = 500;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct VcsState {
+    /// `None` until loaded; `Some(Err)` when the project is not a repository.
+    pub repo: Option<Result<RepoSnapshot, String>>,
+    pub loading: bool,
+    /// Index into the log of the commit whose details are shown.
+    pub selected_commit: Option<usize>,
+    /// Changed paths ticked for the next commit.
+    pub included: BTreeSet<String>,
+    /// Paths seen in the last snapshot (new changes start ticked).
+    known: BTreeSet<String>,
+    pub message: String,
+    pub amend: bool,
+    pub sign_off: bool,
+    pub run_hooks: bool,
+    /// A commit or network operation in flight ("Pushing…").
+    pub busy: Option<String>,
+    /// Output of the last network operation, for its tooltip.
+    pub last_output: String,
+    /// File waiting for the "Rollback …?" confirmation.
+    pub pending_rollback: Option<String>,
+}
+
+impl VcsState {
+    pub fn snapshot(&self) -> Option<&RepoSnapshot> {
+        self.repo.as_ref()?.as_ref().ok()
+    }
+}
+
+/// The side-by-side diff of one file: HEAD against the editor or disk.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DiffView {
+    pub path: PathBuf,
+    /// Path relative to the repository, as the title shows it.
+    pub rel: String,
+    pub old: String,
+    pub new: String,
+    pub sbs: SideBySide,
+    pub hunk: usize,
+    /// Whether `old` came from HEAD (false: the file is new).
+    pub tracked: bool,
+}
+
+impl DiffView {
+    pub fn build(path: PathBuf, rel: String, old: Option<String>, new: String) -> Self {
+        let tracked = old.is_some();
+        let old = old.unwrap_or_default();
+        let sbs = diff::side_by_side(&diff::split_keep(&old), &diff::split_keep(&new));
+        Self {
+            path,
+            rel,
+            old,
+            new,
+            sbs,
+            hunk: 0,
+            tracked,
+        }
+    }
+
+    pub fn old_lines(&self) -> Vec<&str> {
+        diff::split_keep(&self.old)
+    }
+
+    pub fn new_lines(&self) -> Vec<&str> {
+        diff::split_keep(&self.new)
+    }
+}
+
+impl AppState {
+    /// Ask the app layer for a fresh repository snapshot.
+    pub(crate) fn refresh_vcs(&mut self) {
+        if let Some(root) = self.project.root.clone() {
+            self.vcs.loading = true;
+            self.effects.push(Command::VcsRefresh(root));
+        }
+    }
+
+    fn vcs_root(&self) -> Option<PathBuf> {
+        self.vcs
+            .snapshot()
+            .map(|s| s.workdir.clone())
+            .or_else(|| self.project.root.clone())
+    }
+
+    pub(crate) fn vcs_loaded(&mut self, result: Result<RepoSnapshot, String>) {
+        self.vcs.loading = false;
+        if let Ok(snap) = &result {
+            // Newly changed files start ticked; files no longer changed drop out.
+            let now: BTreeSet<String> = snap.changes.iter().map(|c| c.path.clone()).collect();
+            for p in now.difference(&self.vcs.known) {
+                self.vcs.included.insert(p.clone());
+            }
+            self.vcs.included.retain(|p| now.contains(p));
+            self.vcs.known = now;
+            self.status.branch = snap.branch.clone();
+            if self
+                .vcs
+                .selected_commit
+                .is_some_and(|i| i >= snap.log.len())
+            {
+                self.vcs.selected_commit = None;
+            }
+        }
+        self.vcs.repo = Some(result);
+        self.apply_vcs_badges();
+    }
+
+    /// M / A / U letters after file names in the Project tree.
+    pub(crate) fn apply_vcs_badges(&mut self) {
+        let snap = self.vcs.snapshot().cloned();
+        for node in &mut self.tree.nodes {
+            node.vcs = None;
+        }
+        let Some(snap) = snap else { return };
+        for c in &snap.changes {
+            let badge = match c.kind {
+                ChangeKind::Modified | ChangeKind::Conflicted => VcsBadge::Modified,
+                ChangeKind::Added | ChangeKind::Renamed => VcsBadge::Added,
+                ChangeKind::Untracked => VcsBadge::Untracked,
+                ChangeKind::Deleted => continue,
+            };
+            let path = snap.workdir.join(&c.path);
+            if let Some(id) = self.tree.find_path(&path)
+                && self.tree.nodes[id].kind == NodeKind::File
+            {
+                self.tree.nodes[id].vcs = Some(badge);
+            }
+        }
+    }
+
+    pub(crate) fn vcs_action(&mut self, action: VcsAction) {
+        let Some(root) = self.vcs_root() else {
+            return;
+        };
+        match action {
+            VcsAction::Refresh => self.refresh_vcs(),
+            VcsAction::SelectCommit(i) => self.vcs.selected_commit = Some(i),
+            VcsAction::ToggleInclude(p) => {
+                if !self.vcs.included.remove(&p) {
+                    self.vcs.included.insert(p);
+                }
+            }
+            VcsAction::IncludeAll(on) => {
+                self.vcs.included = if on {
+                    self.vcs.known.clone()
+                } else {
+                    BTreeSet::new()
+                };
+            }
+            VcsAction::SetMessage(m) => self.vcs.message = m,
+            VcsAction::ToggleAmend => {
+                self.vcs.amend = !self.vcs.amend;
+                // Amend starts from the last commit's message.
+                if self.vcs.amend
+                    && self.vcs.message.trim().is_empty()
+                    && let Some(c) = self.vcs.snapshot().and_then(|s| s.log.first())
+                {
+                    self.vcs.message = c.message.clone();
+                }
+            }
+            VcsAction::ToggleSignOff => self.vcs.sign_off = !self.vcs.sign_off,
+            VcsAction::ToggleHooks => self.vcs.run_hooks = !self.vcs.run_hooks,
+            VcsAction::Commit | VcsAction::CommitAndPush => {
+                let push = action == VcsAction::CommitAndPush;
+                self.start_commit(root, push);
+            }
+            VcsAction::Checkout(branch) => {
+                self.save_all_quietly();
+                match vcs::checkout(&root, &branch) {
+                    Ok(()) => {
+                        self.report(format!("Switched to {branch}"), false);
+                        self.reload_open_tabs_from_disk();
+                        self.after_repo_change();
+                    }
+                    Err(e) => self.report(e, true),
+                }
+            }
+            VcsAction::NewBranch(name) => {
+                let name = name.trim().to_owned();
+                if name.is_empty() || name.contains(char::is_whitespace) {
+                    self.report("Branch names cannot be empty or contain spaces", true);
+                    return;
+                }
+                match vcs::create_branch(&root, &name) {
+                    Ok(()) => {
+                        self.report(format!("Created and switched to {name}"), false);
+                        self.after_repo_change();
+                    }
+                    Err(e) => self.report(e, true),
+                }
+            }
+            VcsAction::Fetch => self.run_git(vcs::fetch_cmd(&root)),
+            VcsAction::Pull => {
+                self.save_all_quietly();
+                self.run_git(vcs::pull_cmd(&root));
+            }
+            VcsAction::Push => {
+                let Some(s) = self.vcs.snapshot() else { return };
+                let cmd = vcs::push_cmd(&root, &s.branch, s.upstream.is_some());
+                self.run_git(cmd);
+            }
+            VcsAction::Rollback(rel) => self.vcs.pending_rollback = Some(rel),
+            VcsAction::ConfirmRollback(false) => self.vcs.pending_rollback = None,
+            VcsAction::ConfirmRollback(true) => {
+                let Some(rel) = self.vcs.pending_rollback.take() else {
+                    return;
+                };
+                self.rollback(&root, rel);
+            }
+            VcsAction::ShowDiff(rel) => {
+                let path = root.join(&rel);
+                self.open_diff(path, rel, &root);
+            }
+            VcsAction::OpenChange(rel) => {
+                let path = root.join(&rel);
+                if path.is_file() {
+                    self.open_file(&path);
+                }
+            }
+        }
+    }
+
+    fn rollback(&mut self, root: &Path, rel: String) {
+        match vcs::rollback(root, &rel) {
+            Ok(()) => {
+                self.report(format!("Rolled back {rel}"), false);
+                let path = root.join(&rel);
+                self.reload_tabs_matching(&path);
+                self.after_repo_change();
+            }
+            Err(e) => self.report(format!("Cannot roll back {rel}: {e}"), true),
+        }
+    }
+
+    fn start_commit(&mut self, root: PathBuf, push: bool) {
+        if self.vcs.busy.is_some() {
+            return;
+        }
+        let Some(snap) = self.vcs.snapshot() else {
+            self.report("Not a Git repository", true);
+            return;
+        };
+        let request = CommitRequest {
+            message: self.vcs.message.clone(),
+            paths: self.vcs.included.iter().cloned().collect(),
+            amend: self.vcs.amend,
+            sign_off: self.vcs.sign_off,
+        };
+        if request.message.trim().is_empty() {
+            self.report("Enter a commit message", true);
+            return;
+        }
+        if request.paths.is_empty() && !request.amend {
+            self.report("Select at least one file to commit", true);
+            return;
+        }
+        let push = push.then(|| vcs::push_cmd(&root, &snap.branch, snap.upstream.is_some()));
+        // Commit what the editors show, as IntelliJ does.
+        self.save_all_quietly();
+        self.vcs.busy = Some(if push.is_some() {
+            "Committing and pushing…".into()
+        } else {
+            "Committing…".into()
+        });
+        self.effects.push(Command::VcsCommit {
+            root,
+            request,
+            hooks: self.vcs.run_hooks,
+            push,
+        });
+    }
+
+    pub(crate) fn vcs_committed(&mut self, result: Result<String, String>) {
+        self.vcs.busy = None;
+        match result {
+            Ok(summary) => {
+                self.vcs.message.clear();
+                self.vcs.amend = false;
+                self.report(summary, false);
+            }
+            Err(e) => self.report(e, true),
+        }
+        self.after_repo_change();
+    }
+
+    fn run_git(&mut self, cmd: GitCli) {
+        if self.vcs.busy.is_some() {
+            return;
+        }
+        self.vcs.busy = Some(format!("{}…", cmd.title));
+        self.effects.push(Command::RunGit(cmd));
+    }
+
+    pub(crate) fn git_finished(&mut self, title: String, ok: bool, output: String) {
+        self.vcs.busy = None;
+        self.vcs.last_output = output.clone();
+        let last = output
+            .lines()
+            .rev()
+            .find(|l| !l.trim().is_empty())
+            .unwrap_or("");
+        if ok {
+            self.report(format!("{title} finished"), false);
+        } else {
+            self.report(format!("{title} failed: {last}"), true);
+        }
+        if ok && title == "Pull" {
+            self.reload_open_tabs_from_disk();
+        }
+        self.after_repo_change();
+    }
+
+    fn after_repo_change(&mut self) {
+        self.reload_tree_pub();
+        self.refresh_vcs();
+    }
+
+    fn save_all_quietly(&mut self) {
+        for i in 0..self.editors.len() {
+            if self.editors[i].buffer.is_dirty() {
+                let _ = self.editors[i].save();
+            }
+        }
+    }
+
+    /// Re-read clean tabs whose files a checkout or pull changed.
+    fn reload_open_tabs_from_disk(&mut self) {
+        let paths: Vec<PathBuf> = self.editors.iter().filter_map(|t| t.path.clone()).collect();
+        for p in paths {
+            self.reload_tabs_matching(&p);
+        }
+    }
+
+    fn reload_tabs_matching(&mut self, path: &Path) {
+        if let Some(i) = self
+            .editors
+            .iter()
+            .position(|t| t.path.as_deref() == Some(path) && !t.buffer.is_dirty())
+        {
+            match std::fs::read_to_string(path) {
+                Ok(text) if *self.editors[i].buffer.rope() != text.as_str() => {
+                    let tab = &mut self.editors[i];
+                    tab.buffer.replace_all(&text);
+                    tab.buffer.mark_saved();
+                    tab.sync_syntax();
+                }
+                Ok(_) => {}
+                // Deleted by the checkout: close it.
+                Err(_) => self.close_tab_pub(i),
+            }
+        }
+    }
+
+    /// Open the Diff window for `path` (HEAD vs the editor or disk).
+    pub(crate) fn open_diff(&mut self, path: PathBuf, rel: String, repo_root: &Path) {
+        let new = self
+            .editors
+            .iter()
+            .find(|t| t.path.as_deref() == Some(path.as_path()))
+            .map(|t| t.buffer.rope().to_string())
+            .or_else(|| std::fs::read_to_string(&path).ok())
+            .unwrap_or_default();
+        let old = vcs::head_text(repo_root, &rel);
+        self.diff = Some(DiffView::build(path, rel, old, new));
+        self.dialog = Some(WindowId::Diff);
+    }
+
+    /// Ctrl+D / VCS › Compare with HEAD on the active editor.
+    pub(crate) fn diff_active_tab(&mut self) -> bool {
+        let Some(path) = self.active_tab().and_then(|t| t.path.clone()) else {
+            self.report("Open a file to compare it with HEAD", true);
+            return false;
+        };
+        let Some(repo) = vcs::open(&path) else {
+            self.report("This file is not in a Git repository", true);
+            return false;
+        };
+        let Some(workdir) = repo.workdir().map(Path::to_path_buf) else {
+            return false;
+        };
+        let rel = path
+            .strip_prefix(&workdir)
+            .map(|r| r.to_string_lossy().replace('\\', "/"))
+            .unwrap_or_default();
+        self.open_diff(path, rel, &workdir);
+        true
+    }
+
+    pub(crate) fn diff_action(&mut self, action: DiffAction) {
+        let Some(d) = &mut self.diff else { return };
+        let n = d.sbs.hunks.len();
+        match action {
+            DiffAction::Next if n > 0 => d.hunk = (d.hunk + 1) % n,
+            DiffAction::Prev if n > 0 => d.hunk = (d.hunk + n - 1) % n,
+            DiffAction::Next | DiffAction::Prev => {}
+            DiffAction::RevertHunk(i) => {
+                let Some(h) = d.sbs.hunks.get(i).cloned() else {
+                    return;
+                };
+                let text = diff::revert_hunk(&d.old_lines(), &d.new_lines(), &h);
+                let path = d.path.clone();
+                self.write_reverted(&path, text);
+            }
+            DiffAction::RevertAll => {
+                if !d.tracked {
+                    self.report(
+                        "New file: use Rollback in the Git window to remove it",
+                        true,
+                    );
+                    return;
+                }
+                let (path, text) = (d.path.clone(), d.old.clone());
+                self.write_reverted(&path, text);
+            }
+            DiffAction::Close => {
+                self.diff = None;
+                if self.dialog == Some(WindowId::Diff) {
+                    self.dialog = None;
+                }
+            }
+        }
+    }
+
+    /// Put reverted text in the open editor (undoable) or on disk.
+    fn write_reverted(&mut self, path: &Path, text: String) {
+        if let Some(tab) = self
+            .editors
+            .iter_mut()
+            .find(|t| t.path.as_deref() == Some(path))
+        {
+            tab.buffer.replace_all(&text);
+            tab.sync_syntax();
+        } else if let Err(e) = std::fs::write(path, &text) {
+            self.report(format!("Cannot write {}: {e}", path.display()), true);
+            return;
+        }
+        if let Some(d) = &mut self.diff {
+            let hunk = d.hunk;
+            let old = std::mem::take(&mut d.old);
+            *d = DiffView::build(
+                d.path.clone(),
+                d.rel.clone(),
+                d.tracked.then_some(old),
+                text,
+            );
+            d.hunk = hunk.min(d.sbs.hunks.len().saturating_sub(1));
+        }
+        self.report("Reverted change", false);
+        self.refresh_vcs();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::command::FileAction;
+
+    /// Run the effects the app layer would (snapshot and commit) inline.
+    fn pump(s: &mut AppState, fx: Vec<Command>) {
+        for c in fx {
+            let next = match c {
+                Command::VcsRefresh(root) => s.apply(Command::VcsLoaded(Box::new(vcs::snapshot(
+                    &root, LOG_LIMIT,
+                )))),
+                Command::VcsCommit { root, request, .. } => {
+                    s.apply(Command::VcsCommitted(vcs::commit(&root, &request)))
+                }
+                _ => Vec::new(),
+            };
+            pump(s, next);
+        }
+    }
+
+    fn apply(s: &mut AppState, c: Command) {
+        let fx = s.apply(c);
+        pump(s, fx);
+    }
+
+    #[test]
+    fn badges_commit_diff_and_revert_through_commands() {
+        let dir = std::env::temp_dir().join(format!("daedalus-gitui-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        let repo = git2::Repository::init(&dir).unwrap();
+        let mut cfg = repo.config().unwrap();
+        cfg.set_str("user.name", "Test User").unwrap();
+        cfg.set_str("user.email", "test@example.invalid").unwrap();
+        std::fs::write(dir.join("Cargo.toml"), "[package]\nname = \"m\"\n").unwrap();
+        let main = "fn carve() {\n    recurse();\n}\n\nfn main() {}\n";
+        std::fs::write(dir.join("src/main.rs"), main).unwrap();
+
+        let mut s = AppState::default();
+        apply(&mut s, Command::OpenProject(dir.clone()));
+        let root = s.project.root.clone().unwrap();
+        let snap = s.vcs.snapshot().expect("snapshot loaded");
+        assert_eq!(snap.changes.len(), 2, "both files untracked");
+        assert_eq!(s.vcs.included.len(), 2, "new changes start ticked");
+        let cargo = s.tree.find_path(&root.join("Cargo.toml")).unwrap();
+        assert_eq!(s.tree.nodes[cargo].vcs, Some(VcsBadge::Untracked));
+
+        // Commit everything.
+        apply(
+            &mut s,
+            Command::Vcs(VcsAction::SetMessage("Initial maze generator".into())),
+        );
+        apply(&mut s, Command::Vcs(VcsAction::Commit));
+        assert!(!s.status.error, "{}", s.status.activity);
+        let snap = s.vcs.snapshot().unwrap();
+        assert!(snap.changes.is_empty() && snap.log.len() == 1);
+        assert!(s.vcs.message.is_empty(), "message clears after commit");
+        assert_eq!(
+            s.tree.nodes[s.tree.find_path(&root.join("Cargo.toml")).unwrap()].vcs,
+            None
+        );
+
+        // Edit in the editor (unsaved) and compare with HEAD.
+        let path = root.join("src/main.rs");
+        apply(&mut s, Command::OpenFile(path.clone()));
+        let edited =
+            "fn carve() {\n    let rng = 1;\n    stack(rng);\n}\n\nfn main() { carve(); }\n";
+        s.editors[s.active_editor.unwrap()]
+            .buffer
+            .replace_all(edited);
+        apply(&mut s, Command::CompareWithHead);
+        assert_eq!(s.dialog, Some(WindowId::Diff));
+        let d = s.diff.as_ref().unwrap();
+        assert_eq!(d.rel, "src/main.rs");
+        assert_eq!(d.sbs.hunks.len(), 2);
+        assert_eq!((d.sbs.added, d.sbs.removed), (3, 2));
+
+        // Revert the second hunk only: the first edit survives in the buffer.
+        apply(&mut s, Command::Diff(DiffAction::Next));
+        apply(&mut s, Command::Diff(DiffAction::RevertHunk(1)));
+        let text = s.active_tab().unwrap().buffer.rope().to_string();
+        assert_eq!(
+            text,
+            "fn carve() {\n    let rng = 1;\n    stack(rng);\n}\n\nfn main() {}\n"
+        );
+        assert_eq!(s.diff.as_ref().unwrap().sbs.hunks.len(), 1);
+        // Undo brings the reverted edit back (revert is one undo step).
+        apply(&mut s, Command::Edit(crate::command::EditorAction::Undo));
+        assert_eq!(s.active_tab().unwrap().buffer.rope().to_string(), edited);
+        apply(&mut s, Command::Diff(DiffAction::Close));
+        assert!(s.diff.is_none() && s.dialog.is_none());
+
+        // Save → modified badge; rollback asks, then restores from HEAD.
+        apply(&mut s, Command::Save);
+        let n = s.tree.find_path(&path).unwrap();
+        assert_eq!(s.tree.nodes[n].vcs, Some(VcsBadge::Modified));
+        apply(
+            &mut s,
+            Command::Vcs(VcsAction::Rollback("src/main.rs".into())),
+        );
+        assert_eq!(s.vcs.pending_rollback.as_deref(), Some("src/main.rs"));
+        apply(&mut s, Command::Vcs(VcsAction::ConfirmRollback(true)));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), main);
+        assert_eq!(
+            s.active_tab().unwrap().buffer.rope().to_string(),
+            main,
+            "tab reloads"
+        );
+
+        // A new file made from the tree shows up as untracked.
+        s.selected_node = s.tree.find_path(&root.join("src"));
+        apply(&mut s, Command::Files(FileAction::NewFile));
+        apply(&mut s, Command::FilePromptInput("grid.rs".into()));
+        apply(&mut s, Command::FilePromptConfirm);
+        apply(&mut s, Command::Save);
+        let snap = s.vcs.snapshot().unwrap();
+        assert_eq!(snap.changes[0].path, "src/grid.rs");
+        assert_eq!(snap.changes[0].kind, vcs::ChangeKind::Untracked);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

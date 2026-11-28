@@ -44,6 +44,10 @@ pub struct DaedalusApp {
     /// Modification times of the folders the Project tree shows, checked
     /// every [`TREE_WATCH_EVERY`] to pick up files made outside the IDE.
     tree_watch: (Instant, Vec<(PathBuf, Option<std::time::SystemTime>)>),
+    /// A repository snapshot is being read; `vcs_again` holds a root to
+    /// re-read once it lands (saves can ask faster than reads finish).
+    vcs_inflight: bool,
+    vcs_again: Option<PathBuf>,
 }
 
 const TREE_WATCH_EVERY: Duration = Duration::from_millis(1500);
@@ -108,6 +112,8 @@ impl DaedalusApp {
             jobs_tx,
             jobs_rx,
             tree_watch: (Instant::now(), Vec::new()),
+            vcs_inflight: false,
+            vcs_again: None,
         }
         .with_startup_path()
     }
@@ -185,7 +191,8 @@ impl DaedalusApp {
             || self.state.pending_close.is_some()
             || self.state.pending_quit
             || self.state.file_prompt.is_some()
-            || self.state.pending_delete.is_some();
+            || self.state.pending_delete.is_some()
+            || self.state.vcs.pending_rollback.is_some();
         if modal {
             return;
         }
@@ -285,6 +292,12 @@ impl DaedalusApp {
 
     fn poll_jobs(&mut self) {
         while let Ok(cmd) = self.jobs_rx.try_recv() {
+            if matches!(cmd, Command::VcsLoaded(_)) {
+                self.vcs_inflight = false;
+                if let Some(root) = self.vcs_again.take() {
+                    self.bus.push(Command::VcsRefresh(root));
+                }
+            }
             self.bus.push(cmd);
         }
     }
@@ -478,6 +491,54 @@ impl DaedalusApp {
                 }
             }
             Command::StopLanguageServer => self.stop_servers(),
+            Command::VcsRefresh(root) => {
+                if self.vcs_inflight {
+                    self.vcs_again = Some(root);
+                    return;
+                }
+                self.vcs_inflight = true;
+                let started = self.spawn_job(ctx, "vcs", move |send| {
+                    let snap =
+                        daedalus_core::vcs::snapshot(&root, daedalus_core::git_ui::LOG_LIMIT);
+                    send(Command::VcsLoaded(Box::new(snap)));
+                });
+                if let Err(e) = started {
+                    self.vcs_inflight = false;
+                    self.bus.push(Command::VcsLoaded(Box::new(Err(e))));
+                }
+            }
+            Command::VcsCommit {
+                root,
+                request,
+                hooks,
+                push,
+            } => {
+                let started = self.spawn_job(ctx, "commit", move |send| {
+                    let r = crate::git_jobs::commit(&root, &request, hooks, push.as_ref());
+                    send(Command::VcsCommitted(r));
+                });
+                if let Err(e) = started {
+                    self.bus.push(Command::VcsCommitted(Err(e)));
+                }
+            }
+            Command::RunGit(cli) => {
+                let title = cli.title.to_owned();
+                let started = self.spawn_job(ctx, "git", move |send| {
+                    let (ok, output) = crate::git_jobs::run_git(&cli);
+                    send(Command::GitFinished {
+                        title: cli.title.to_owned(),
+                        ok,
+                        output,
+                    });
+                });
+                if let Err(e) = started {
+                    self.bus.push(Command::GitFinished {
+                        title,
+                        ok: false,
+                        output: e,
+                    });
+                }
+            }
             Command::OpenExternally(path) => {
                 let opener = if cfg!(target_os = "macos") {
                     "open"

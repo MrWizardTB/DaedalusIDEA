@@ -1,7 +1,7 @@
 //! The action table: one list that drives the menu bar, the keymap and
 //! (from milestone 3) the "Actions" category of Search Everywhere.
 
-use daedalus_core::{Command, EditorAction, FileAction, WindowId};
+use daedalus_core::{Command, EditorAction, FileAction, VcsAction, WindowId};
 use egui::{Key, KeyboardShortcut, Modifiers};
 
 #[derive(Clone, Debug)]
@@ -236,11 +236,31 @@ pub fn menu_bar() -> Vec<(&'static str, Vec<MenuEntry>)> {
             ],
         ),
         (
+            "Git",
+            vec![
+                act(
+                    "Commit…",
+                    Command::ShowWindow(VersionControl),
+                    ks(CTRL, Key::K),
+                ),
+                window("Compare with HEAD", Diff, sc(Diff)),
+                MenuEntry::Separator,
+                act("Pull", Command::Vcs(VcsAction::Pull), ks(CTRL, Key::T)),
+                act(
+                    "Push…",
+                    Command::Vcs(VcsAction::Push),
+                    ks(or(CTRL, SHIFT), Key::K),
+                ),
+                act("Fetch", Command::Vcs(VcsAction::Fetch), None),
+                MenuEntry::Separator,
+                act("Refresh Status", Command::Vcs(VcsAction::Refresh), None),
+            ],
+        ),
+        (
             "Tools",
             vec![
                 window("Terminal", Terminal, None),
                 window("Database", Database, None),
-                window("Compare with HEAD (Diff)", Diff, sc(Diff)),
                 MenuEntry::Separator,
                 window("Plugin Marketplace…", Plugins, sc(Plugins)),
             ],

@@ -10,6 +10,54 @@ use crate::theme;
 use crate::widgets::{self, ButtonKind};
 
 pub fn show(ctx: &egui::Context, state: &AppState, bus: &mut CommandBus) {
+    if let Some(rel) = &state.vcs.pending_rollback {
+        let untracked = state.vcs.snapshot().is_some_and(|s| {
+            s.changes
+                .iter()
+                .any(|c| c.path == *rel && c.kind == daedalus_core::vcs::ChangeKind::Untracked)
+        });
+        let text = if untracked {
+            format!("'{rel}' is not in Git yet. Rolling back deletes it.\nThis cannot be undone.")
+        } else {
+            format!(
+                "Discard all changes to '{rel}' and restore it from HEAD?\nThis cannot be undone."
+            )
+        };
+        let mut answer = None;
+        let r = modal::show(
+            ctx,
+            "confirm_rollback",
+            "Rollback Changes",
+            vec2(480.0, 190.0),
+            |ui| {
+                modal::padded(ui, |ui| {
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(&text)
+                                .font(theme::ui_font(13.0))
+                                .color(theme::TEXT),
+                        )
+                        .wrap(),
+                    );
+                });
+            },
+            |ui| {
+                if widgets::button(ui, ButtonKind::Accent, "Rollback").clicked() {
+                    answer = Some(true);
+                }
+                if widgets::button(ui, ButtonKind::Secondary, "Cancel").clicked() {
+                    answer = Some(false);
+                }
+            },
+        );
+        if r.dismissed {
+            answer = Some(false);
+        }
+        if let Some(a) = answer {
+            bus.push(Command::Vcs(daedalus_core::VcsAction::ConfirmRollback(a)));
+        }
+        return;
+    }
     if let Some(p) = &state.file_prompt {
         let enter = ctx.input(|i| i.key_pressed(egui::Key::Enter));
         let problem = p.problem();

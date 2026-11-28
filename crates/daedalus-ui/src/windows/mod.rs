@@ -1,6 +1,7 @@
 //! One file per window.
 
 pub mod confirm;
+pub mod diff;
 pub mod file_prompt;
 pub mod main_window;
 pub mod modal;
@@ -13,4 +14,5 @@ pub mod search_everywhere;
 pub mod settings;
 pub mod stub;
 pub mod terminal;
+pub mod version_control;
 pub mod welcome;

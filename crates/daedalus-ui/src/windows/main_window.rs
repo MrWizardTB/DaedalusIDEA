@@ -710,6 +710,7 @@ fn bottom_tool(ui: &mut Ui, state: &AppState, bus: &mut CommandBus, active: Wind
         WindowId::Run => run_console(ui, state),
         WindowId::Terminal => windows::terminal::body(ui, state, bus),
         WindowId::Problems => windows::problems::body(ui, state, bus),
+        WindowId::VersionControl => windows::version_control::body(ui, state, bus),
         other => windows::stub::tool_body(ui, other),
     }
 }

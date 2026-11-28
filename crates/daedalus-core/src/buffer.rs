@@ -515,6 +515,23 @@ impl TextBuffer {
 
     // ---- editing commands (each is one undo step) --------------------------
 
+    /// Replace the whole text (Diff › Revert, external reload) as one undo
+    /// step, keeping the caret's line where possible.
+    pub fn replace_all(&mut self, text: &str) {
+        if self.rope == text {
+            return;
+        }
+        let line = self.cursor_line_col().line;
+        self.transact(EditKind::Other, |b| {
+            let len = b.len_chars();
+            b.remove(0..len);
+            b.insert(0, text);
+            let line = line.min(b.len_lines().saturating_sub(1));
+            let at = b.rope.line_to_char(line);
+            b.place_cursor(at, false);
+        });
+    }
+
     /// Replace the selection (if any) with `text` and move the caret after it.
     pub fn insert_at_cursor(&mut self, text: &str) {
         let single = text.chars().count() == 1 && !text.contains('\n');

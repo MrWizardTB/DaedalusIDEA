@@ -13,3 +13,6 @@ ropey.workspace = true
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+git2.workspace = true

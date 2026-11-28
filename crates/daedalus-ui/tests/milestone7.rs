@@ -1,0 +1,211 @@
+//! Headless checks for milestone 7: the Git tool window on a real
+//! repository, and the Diff window opened from a changed file.
+
+use std::path::PathBuf;
+
+use daedalus_core::{AppState, Command, CommandBus, WindowId};
+use egui::{Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, pos2, vec2};
+
+struct Harness {
+    ctx: egui::Context,
+    state: AppState,
+    texts: Vec<(Rect, String)>,
+}
+
+impl Harness {
+    fn new(state: AppState) -> Self {
+        let ctx = egui::Context::default();
+        daedalus_ui::theme::install(&ctx);
+        let mut h = Self {
+            ctx,
+            state,
+            texts: Vec::new(),
+        };
+        h.settle();
+        h
+    }
+
+    fn frame(&mut self, events: Vec<Event>) {
+        let mut bus = CommandBus::new();
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1440.0, 900.0))),
+            events,
+            ..Default::default()
+        };
+        let mut out = self
+            .ctx
+            .run_ui(input, |ui| daedalus_ui::show(ui, &self.state, &mut bus));
+        out.textures_delta.clear();
+        self.texts = out
+            .shapes
+            .iter()
+            .filter_map(|c| match &c.shape {
+                egui::Shape::Text(t) => Some((
+                    t.galley.rect.translate(t.pos.to_vec2()),
+                    t.galley.text().to_owned(),
+                )),
+                _ => None,
+            })
+            .collect();
+        let cmds: Vec<Command> = bus.drain().collect();
+        for c in cmds {
+            // Run the repository read inline; other effects are not needed.
+            for fx in self.state.apply(c) {
+                if let Command::VcsRefresh(root) = fx {
+                    let snap = daedalus_core::vcs::snapshot(&root, 100);
+                    self.state.apply(Command::VcsLoaded(Box::new(snap)));
+                }
+            }
+        }
+    }
+
+    fn settle(&mut self) {
+        for _ in 0..4 {
+            self.frame(vec![]);
+        }
+    }
+
+    fn has(&self, s: &str) -> bool {
+        self.texts.iter().any(|(_, t)| t.contains(s))
+    }
+
+    /// Last match: menus and modals paint above the panels.
+    fn find(&self, s: &str) -> Pos2 {
+        self.texts
+            .iter()
+            .rev()
+            .find(|(_, t)| t == s)
+            .unwrap_or_else(|| {
+                panic!(
+                    "no text {s:?} on screen: {:?}",
+                    self.texts.iter().map(|t| &t.1).collect::<Vec<_>>()
+                )
+            })
+            .0
+            .center()
+    }
+
+    fn click_with(&mut self, label: &str, button: PointerButton) {
+        let p = self.find(label);
+        self.frame(vec![Event::PointerMoved(p)]);
+        let ev = |pressed| Event::PointerButton {
+            pos: p,
+            button,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        self.frame(vec![ev(true)]);
+        self.frame(vec![ev(false)]);
+        self.settle();
+    }
+
+    fn click(&mut self, label: &str) {
+        self.click_with(label, PointerButton::Primary);
+    }
+
+    fn key(&mut self, key: Key) {
+        let ev = |pressed| Event::Key {
+            key,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        self.frame(vec![ev(true), ev(false)]);
+        self.settle();
+    }
+}
+
+fn repo() -> PathBuf {
+    let d = std::env::temp_dir().join(format!("daedalus-ui-m7-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(d.join("src")).unwrap();
+    let r = git2::Repository::init(&d).unwrap();
+    let mut cfg = r.config().unwrap();
+    cfg.set_str("user.name", "mira.l").unwrap();
+    cfg.set_str("user.email", "mira@example.invalid").unwrap();
+    std::fs::write(d.join("Cargo.toml"), "[package]\nname = \"maze\"\n").unwrap();
+    std::fs::write(d.join("src/main.rs"), "fn carve() {\n    recurse();\n}\n").unwrap();
+    daedalus_core::vcs::commit(
+        &d,
+        &daedalus_core::vcs::CommitRequest {
+            message: "Initial maze generator".into(),
+            paths: vec!["Cargo.toml".into(), "src/main.rs".into()],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    std::fs::write(
+        d.join("src/main.rs"),
+        "fn carve() {\n    let rng = 7;\n    stack(rng);\n}\n",
+    )
+    .unwrap();
+    std::fs::write(d.join("src/Backtracker.rs"), "// new\n").unwrap();
+    d
+}
+
+#[test]
+fn git_window_lists_log_and_changes_and_opens_a_diff() {
+    let dir = repo();
+    let mut state = AppState::default();
+    state.apply(Command::OpenProject(dir.clone()));
+    let mut h = Harness::new(state);
+    for c in h.state.apply(Command::ShowWindow(WindowId::VersionControl)) {
+        if let Command::VcsRefresh(root) = c {
+            let snap = daedalus_core::vcs::snapshot(&root, 100);
+            h.state.apply(Command::VcsLoaded(Box::new(snap)));
+        }
+    }
+    h.settle();
+    for s in [
+        "Git",
+        "LOG · ALL BRANCHES",
+        "Initial maze generator",
+        "mira.l",
+        "COMMIT · 2 CHANGED FILES",
+        "src/main.rs",
+        "src/Backtracker.rs",
+        "Amend",
+        "Sign off",
+        "Run pre-commit checks",
+        "Commit & Push…",
+        "Pull",
+        "Fetch",
+    ] {
+        assert!(h.has(s), "{s:?} missing: {:?}", h.texts);
+    }
+    // The tree shows the change letters.
+    assert!(h.has("M") && h.has("U"));
+
+    // Double-click the modified file → Diff window.
+    let p = h.find("src/main.rs");
+    for pressed in [true, false, true, false] {
+        h.frame(vec![Event::PointerButton {
+            pos: p,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        }]);
+    }
+    h.settle();
+    assert_eq!(h.state.dialog, Some(WindowId::Diff));
+    for s in [
+        "HEAD (before)",
+        "Working tree (after)",
+        "+2 lines",
+        "-1 line",
+        "change 1 of 1",
+    ] {
+        assert!(h.has(s), "{s:?} missing in diff: {:?}", h.texts);
+    }
+    assert!(h.has("recurse();") && h.has("stack(rng);"));
+    h.click("Revert this change");
+    assert_eq!(
+        std::fs::read_to_string(dir.join("src/main.rs")).unwrap(),
+        "fn carve() {\n    recurse();\n}\n"
+    );
+    assert!(h.has("No differences"));
+    h.key(Key::Escape);
+    assert_eq!(h.state.dialog, None);
+    let _ = std::fs::remove_dir_all(dir);
+}
