@@ -330,6 +330,26 @@ pub enum VcsAction {
     CloneParent(String),
     CloneStart,
     CloneCancel,
+    /// Log / Stash / Remotes.
+    Tab(crate::git_ui::VcsTab),
+    StashMessage(String),
+    ToggleStashUntracked,
+    StashSave,
+    /// Apply `stash@{n}` and keep it.
+    StashApply(usize),
+    /// Apply `stash@{n}` and drop it.
+    StashPop(usize),
+    /// Ask to delete `stash@{n}`.
+    StashDrop(usize),
+    ConfirmStashDrop(bool),
+    RemoteName(String),
+    RemoteUrl(String),
+    /// Add the drafted remote, or change its URL when the name exists.
+    RemoteSave,
+    /// Put a remote into the draft for editing its URL.
+    RemoteEdit(String),
+    RemoteRemove(String),
+    FetchRemote(String),
 }
 
 /// Diff window actions.

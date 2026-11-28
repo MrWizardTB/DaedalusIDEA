@@ -1,9 +1,10 @@
 //! Git tool window (VersionControl artboard): toolbar with branch picker
-//! and Pull / Push / Fetch, the log of all branches on the left, and the
-//! commit panel (changed files, message, options) on the right.
+//! and Pull / Push / Fetch; on the left the Log of all branches, the Stash
+//! list or the Remotes (by tab), and the commit panel (changed files,
+//! message, options) on the right.
 
-use daedalus_core::git_ui::VcsState;
-use daedalus_core::vcs::{ChangeKind, CommitInfo, RepoSnapshot};
+use daedalus_core::git_ui::{VcsState, VcsTab};
+use daedalus_core::vcs::{ChangeKind, CommitInfo, RemoteInfo, RepoSnapshot, StashEntry};
 use daedalus_core::{AppState, Command, CommandBus, VcsAction};
 use egui::{Align, Align2, Layout, Rect, RichText, ScrollArea, Sense, Stroke, Ui, pos2, vec2};
 
@@ -69,7 +70,11 @@ pub fn body(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
             .layout(Layout::top_down(Align::Min)),
     );
     lui.set_clip_rect(log);
-    log_panel(&mut lui, v, snap, bus);
+    match v.tab {
+        VcsTab::Log => log_panel(&mut lui, v, snap, bus),
+        VcsTab::Stash => stash_panel(&mut lui, v, snap, bus),
+        VcsTab::Remotes => remotes_panel(&mut lui, v, snap, bus),
+    }
     let mut cui = ui.new_child(
         egui::UiBuilder::new()
             .max_rect(commit)
@@ -123,12 +128,28 @@ fn toolbar(ui: &mut Ui, bar: Rect, state: &AppState, snap: &RepoSnapshot, bus: &
     t.spacing_mut().item_spacing.x = 14.0;
     widgets::text(&mut t, "Git", theme::semibold(13.0), theme::ACCENT);
     branch_picker(&mut t, snap, bus);
-    widgets::text(&mut t, "Log", theme::ui_font(13.0), theme::TEXT_SECONDARY);
-    // placeholder: Stash and Remotes tabs are not wired yet (shown dim, as in the artboard)
-    widgets::text(&mut t, "Stash", theme::ui_font(13.0), theme::TEXT_DIM)
-        .on_hover_text("Not available yet");
-    widgets::text(&mut t, "Remotes", theme::ui_font(13.0), theme::TEXT_DIM)
-        .on_hover_text("Not available yet");
+    let stash_label = match snap.stashes.len() {
+        0 => "Stash".to_owned(),
+        n => format!("Stash ({n})"),
+    };
+    for (tab, label) in [
+        (VcsTab::Log, "Log".to_owned()),
+        (VcsTab::Stash, stash_label),
+        (VcsTab::Remotes, "Remotes".to_owned()),
+    ] {
+        let active = state.vcs.tab == tab;
+        let resp = widgets::header_tab(&mut t, &label, active);
+        if active {
+            t.painter().hline(
+                resp.rect.x_range(),
+                bar.bottom() - 1.5,
+                Stroke::new(2.0, theme::ACCENT),
+            );
+        }
+        if resp.clicked() {
+            act(bus, VcsAction::Tab(tab));
+        }
+    }
     if let Some(busy) = &state.vcs.busy {
         t.add(egui::Spinner::new().size(12.0).color(theme::TEXT_SECONDARY));
         widgets::text(&mut t, busy, theme::ui_font(12.0), theme::TEXT_SECONDARY);
@@ -311,6 +332,257 @@ fn log_panel(ui: &mut Ui, v: &VcsState, snap: &RepoSnapshot, bus: &mut CommandBu
     if let Some(c) = v.selected_commit.and_then(|i| snap.log.get(i)) {
         commit_details(ui, c);
     }
+}
+
+fn hint_row(ui: &mut Ui, text: &str) {
+    ui.add_space(10.0);
+    ui.horizontal(|ui| {
+        ui.add_space(10.0);
+        ui.add(
+            egui::Label::new(
+                RichText::new(text)
+                    .font(theme::ui_font(12.5))
+                    .color(theme::TEXT_SECONDARY),
+            )
+            .wrap(),
+        );
+    });
+}
+
+/// Stash tab: stash the work tree (message, untracked), then the list
+/// with Apply / Pop / Drop.
+fn stash_panel(ui: &mut Ui, v: &VcsState, snap: &RepoSnapshot, bus: &mut CommandBus) {
+    section_header(ui, &format!("Stashes · {}", snap.stashes.len()));
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        ui.add_space(10.0);
+        ui.spacing_mut().item_spacing.x = 8.0;
+        let w = (ui.available_width() - 230.0).max(100.0);
+        if let Some(m) = widgets::text_input(
+            ui,
+            "stash_message",
+            &v.stash_message,
+            w,
+            "Stash message (optional)",
+            false,
+        ) {
+            act(bus, VcsAction::StashMessage(m));
+        }
+        if widgets::checkbox(ui, v.stash_untracked, "Untracked")
+            .on_hover_text("Include untracked files (git stash -u)")
+            .clicked()
+        {
+            act(bus, VcsAction::ToggleStashUntracked);
+        }
+        let can = !snap.changes.is_empty();
+        let resp = ui.add_enabled_ui(can, |ui| {
+            widgets::button_sized(ui, ButtonKind::Accent, "Stash", Some(70.0), 30.0)
+        });
+        let tip = if can {
+            "git stash push"
+        } else {
+            "No local changes"
+        };
+        if resp.inner.on_hover_text(tip).clicked() {
+            act(bus, VcsAction::StashSave);
+        }
+    });
+    ui.add_space(6.0);
+    if snap.stashes.is_empty() {
+        hint_row(
+            ui,
+            "No stashes. Stash puts your local changes aside and restores a clean work tree.",
+        );
+        return;
+    }
+    ui.spacing_mut().item_spacing.y = 0.0;
+    ScrollArea::vertical()
+        .id_salt("vcs_stashes")
+        .auto_shrink(false)
+        .show(ui, |ui| {
+            for s in &snap.stashes {
+                stash_row(ui, s, bus);
+            }
+        });
+}
+
+fn stash_row(ui: &mut Ui, s: &StashEntry, bus: &mut CommandBus) {
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), Sense::hover());
+    if resp.hovered() {
+        ui.painter().rect_filled(rect, 0.0, theme::HOVER);
+    }
+    ui.painter().hline(
+        rect.x_range(),
+        rect.bottom() - 0.5,
+        Stroke::new(1.0, theme::BG_BUTTON),
+    );
+    let buttons_w = 190.0;
+    let text_w = (rect.width() - buttons_w - 20.0).max(60.0);
+    ui.painter().text(
+        pos2(rect.left() + 10.0, rect.top() + 7.0),
+        Align2::LEFT_TOP,
+        format!("stash@{{{}}} · {}", s.index, s.short),
+        theme::mono(11.5),
+        theme::TEXT_DIM,
+    );
+    ui.painter().text(
+        pos2(rect.left() + 10.0, rect.top() + 24.0),
+        Align2::LEFT_TOP,
+        widgets::elide(ui, &s.message, theme::ui_font(12.5), text_w),
+        theme::ui_font(12.5),
+        theme::TEXT,
+    );
+    let b = Rect::from_min_max(
+        pos2(rect.right() - buttons_w, rect.top()),
+        pos2(rect.right() - 10.0, rect.bottom()),
+    );
+    let mut bui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(b)
+            .layout(Layout::right_to_left(Align::Center)),
+    );
+    bui.spacing_mut().item_spacing.x = 6.0;
+    if bar_button(&mut bui, "Drop", None)
+        .on_hover_text("Delete this stash")
+        .clicked()
+    {
+        act(bus, VcsAction::StashDrop(s.index));
+    }
+    if bar_button(&mut bui, "Pop", None)
+        .on_hover_text("Apply and delete")
+        .clicked()
+    {
+        act(bus, VcsAction::StashPop(s.index));
+    }
+    if bar_button(&mut bui, "Apply", None)
+        .on_hover_text("Apply and keep the stash")
+        .clicked()
+    {
+        act(bus, VcsAction::StashApply(s.index));
+    }
+}
+
+/// Remotes tab: each remote with Fetch / Edit / Remove, and a form that
+/// adds a remote or changes an existing one's URL.
+fn remotes_panel(ui: &mut Ui, v: &VcsState, snap: &RepoSnapshot, bus: &mut CommandBus) {
+    let editing = snap.remotes.iter().any(|r| r.name == v.remote_name.trim());
+    section_header(ui, &format!("Remotes · {}", snap.remotes.len()));
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        ui.add_space(10.0);
+        ui.spacing_mut().item_spacing.x = 8.0;
+        if let Some(n) =
+            widgets::text_input(ui, "remote_name", &v.remote_name, 100.0, "origin", false)
+        {
+            act(bus, VcsAction::RemoteName(n));
+        }
+        let w = (ui.available_width() - 100.0).max(120.0);
+        if let Some(u) = widgets::text_input(
+            ui,
+            "remote_url",
+            &v.remote_url,
+            w,
+            "https://… or git@host:user/repo.git",
+            true,
+        ) {
+            act(bus, VcsAction::RemoteUrl(u));
+        }
+        let ok = !v.remote_name.trim().is_empty() && !v.remote_url.trim().is_empty();
+        let (label, tip) = if editing {
+            ("Save", "Change this remote's URL")
+        } else {
+            ("Add", "git remote add")
+        };
+        let resp = ui.add_enabled_ui(ok, |ui| {
+            widgets::button_sized(ui, ButtonKind::Accent, label, Some(64.0), 30.0)
+        });
+        if resp.inner.on_hover_text(tip).clicked() {
+            act(bus, VcsAction::RemoteSave);
+        }
+    });
+    ui.add_space(6.0);
+    if snap.remotes.is_empty() {
+        hint_row(
+            ui,
+            "No remotes. Add one (usually named origin) to push and pull.",
+        );
+        return;
+    }
+    let idle = v.busy.is_none();
+    ui.spacing_mut().item_spacing.y = 0.0;
+    ScrollArea::vertical()
+        .id_salt("vcs_remotes")
+        .auto_shrink(false)
+        .show(ui, |ui| {
+            for r in &snap.remotes {
+                remote_row(ui, r, idle, bus);
+            }
+        });
+}
+
+fn remote_row(ui: &mut Ui, r: &RemoteInfo, idle: bool, bus: &mut CommandBus) {
+    let h = if r.push_url.is_some() { 58.0 } else { 44.0 };
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
+    if resp.hovered() {
+        ui.painter().rect_filled(rect, 0.0, theme::HOVER);
+    }
+    ui.painter().hline(
+        rect.x_range(),
+        rect.bottom() - 0.5,
+        Stroke::new(1.0, theme::BG_BUTTON),
+    );
+    let buttons_w = 200.0;
+    let text_w = (rect.width() - buttons_w - 20.0).max(60.0);
+    ui.painter().text(
+        pos2(rect.left() + 10.0, rect.top() + 7.0),
+        Align2::LEFT_TOP,
+        &r.name,
+        theme::semibold(13.0),
+        theme::TEXT_EMPHASIS,
+    );
+    ui.painter().text(
+        pos2(rect.left() + 10.0, rect.top() + 25.0),
+        Align2::LEFT_TOP,
+        widgets::elide(ui, &r.url, theme::mono(11.5), text_w),
+        theme::mono(11.5),
+        theme::TEXT_SECONDARY,
+    );
+    if let Some(p) = &r.push_url {
+        ui.painter().text(
+            pos2(rect.left() + 10.0, rect.top() + 40.0),
+            Align2::LEFT_TOP,
+            widgets::elide(ui, &format!("push: {p}"), theme::mono(11.5), text_w),
+            theme::mono(11.5),
+            theme::TEXT_DIM,
+        );
+    }
+    let b = Rect::from_min_max(
+        pos2(rect.right() - buttons_w, rect.top()),
+        pos2(rect.right() - 10.0, rect.top() + 44.0),
+    );
+    let mut bui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(b)
+            .layout(Layout::right_to_left(Align::Center)),
+    );
+    bui.spacing_mut().item_spacing.x = 6.0;
+    if bar_button(&mut bui, "Remove", None)
+        .on_hover_text(format!("git remote remove {}", r.name))
+        .clicked()
+    {
+        act(bus, VcsAction::RemoteRemove(r.name.clone()));
+    }
+    if bar_button(&mut bui, "Edit", None).clicked() {
+        act(bus, VcsAction::RemoteEdit(r.name.clone()));
+    }
+    bui.add_enabled_ui(idle, |ui| {
+        if bar_button(ui, "Fetch", None)
+            .on_hover_text(format!("git fetch {} --prune", r.name))
+            .clicked()
+        {
+            act(bus, VcsAction::FetchRemote(r.name.clone()));
+        }
+    });
 }
 
 fn author_dot(author: &str) -> egui::Color32 {

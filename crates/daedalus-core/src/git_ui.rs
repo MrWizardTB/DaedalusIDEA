@@ -34,6 +34,24 @@ pub struct VcsState {
     pub last_output: String,
     /// File waiting for the "Rollback …?" confirmation.
     pub pending_rollback: Option<String>,
+    pub tab: VcsTab,
+    /// Message for the next stash (empty: git's "WIP on …").
+    pub stash_message: String,
+    pub stash_untracked: bool,
+    /// Stash waiting for the "Drop …?" confirmation.
+    pub pending_stash_drop: Option<usize>,
+    /// Add / edit remote form.
+    pub remote_name: String,
+    pub remote_url: String,
+}
+
+/// The tabs of the Git tool window's left side.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum VcsTab {
+    #[default]
+    Log,
+    Stash,
+    Remotes,
 }
 
 impl VcsState {
@@ -330,6 +348,93 @@ impl AppState {
             | VcsAction::CloneParent(_)
             | VcsAction::CloneStart
             | VcsAction::CloneCancel => unreachable!("handled above"),
+            VcsAction::Tab(t) => self.vcs.tab = t,
+            VcsAction::StashMessage(m) => self.vcs.stash_message = m,
+            VcsAction::ToggleStashUntracked => {
+                self.vcs.stash_untracked = !self.vcs.stash_untracked;
+            }
+            VcsAction::StashSave => {
+                self.save_all_quietly();
+                match vcs::stash_save(&root, &self.vcs.stash_message, self.vcs.stash_untracked) {
+                    Ok(summary) => {
+                        self.vcs.stash_message.clear();
+                        self.report(format!("Stashed: {summary}"), false);
+                        self.reload_open_tabs_from_disk();
+                        self.after_repo_change();
+                    }
+                    Err(e) => self.report(e, true),
+                }
+            }
+            VcsAction::StashApply(i) | VcsAction::StashPop(i) => {
+                let pop = matches!(action, VcsAction::StashPop(_));
+                self.save_all_quietly();
+                match vcs::stash_apply(&root, i, pop) {
+                    Ok(()) => {
+                        let verb = if pop { "Popped" } else { "Applied" };
+                        self.report(format!("{verb} stash@{{{i}}}"), false);
+                        self.reload_open_tabs_from_disk();
+                        self.after_repo_change();
+                    }
+                    Err(e) => self.report(format!("Cannot apply stash@{{{i}}}: {e}"), true),
+                }
+            }
+            VcsAction::StashDrop(i) => self.vcs.pending_stash_drop = Some(i),
+            VcsAction::ConfirmStashDrop(false) => self.vcs.pending_stash_drop = None,
+            VcsAction::ConfirmStashDrop(true) => {
+                let Some(i) = self.vcs.pending_stash_drop.take() else {
+                    return;
+                };
+                match vcs::stash_drop(&root, i) {
+                    Ok(()) => {
+                        self.report(format!("Dropped stash@{{{i}}}"), false);
+                        self.refresh_vcs();
+                    }
+                    Err(e) => self.report(e, true),
+                }
+            }
+            VcsAction::RemoteName(n) => self.vcs.remote_name = n,
+            VcsAction::RemoteUrl(u) => self.vcs.remote_url = u,
+            VcsAction::RemoteEdit(name) => {
+                if let Some(r) = self
+                    .vcs
+                    .snapshot()
+                    .and_then(|s| s.remotes.iter().find(|r| r.name == name))
+                {
+                    self.vcs.remote_url = r.url.clone();
+                    self.vcs.remote_name = name;
+                }
+            }
+            VcsAction::RemoteSave => {
+                let name = self.vcs.remote_name.trim().to_owned();
+                let url = self.vcs.remote_url.trim().to_owned();
+                let exists = self
+                    .vcs
+                    .snapshot()
+                    .is_some_and(|s| s.remotes.iter().any(|r| r.name == name));
+                let r = if exists {
+                    vcs::remote_set_url(&root, &name, &url)
+                } else {
+                    vcs::remote_add(&root, &name, &url)
+                };
+                match r {
+                    Ok(()) => {
+                        let verb = if exists { "Updated" } else { "Added" };
+                        self.report(format!("{verb} remote {name}"), false);
+                        self.vcs.remote_name.clear();
+                        self.vcs.remote_url.clear();
+                        self.refresh_vcs();
+                    }
+                    Err(e) => self.report(e, true),
+                }
+            }
+            VcsAction::RemoteRemove(name) => match vcs::remote_remove(&root, &name) {
+                Ok(()) => {
+                    self.report(format!("Removed remote {name}"), false);
+                    self.refresh_vcs();
+                }
+                Err(e) => self.report(e, true),
+            },
+            VcsAction::FetchRemote(name) => self.run_git(vcs::fetch_remote_cmd(&root, &name)),
         }
     }
 

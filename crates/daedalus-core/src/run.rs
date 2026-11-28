@@ -206,7 +206,12 @@ impl RunConfig {
                 program
             }
         };
-        extra_env.extend(env);
+        // Labyrinth settings first, so the configuration's own env wins.
+        let mut all_env = config.labyrinth.env();
+        all_env.retain(|(k, _)| !env.iter().any(|(e, _)| e == k));
+        all_env.extend(extra_env);
+        all_env.extend(env);
+        let extra_env = all_env;
         Ok(Launch {
             name: self.name.clone(),
             program,
@@ -670,14 +675,40 @@ mod tests {
         assert_eq!(l.program, "python3");
         assert_eq!(l.args, ["-u", "tools/gen.py", "--out", "a b"]);
         assert_eq!(l.cwd, Path::new("/p/tools"));
+        // Labyrinth settings first, then the configuration's own variables.
+        let keys: Vec<&str> = l.env.iter().map(|(k, _)| k.as_str()).collect();
         assert_eq!(
-            l.env,
+            keys,
             [
-                ("A".to_owned(), "1".to_owned()),
-                ("B".into(), "two words".into()),
-                ("C".into(), "".into())
+                "DAEDALUS_MAZE_ENGINE",
+                "DAEDALUS_GRID_WIDTH",
+                "DAEDALUS_GRID_HEIGHT",
+                "DAEDALUS_SHOW_DEAD_ENDS",
+                "DAEDALUS_HIGHLIGHT_PATH",
+                "A",
+                "B",
+                "C"
             ]
         );
+        assert_eq!(l.env[0].1, "thread-solver");
+        assert_eq!(l.env[1].1, "64");
+        assert_eq!(l.env[6], ("B".into(), "two words".into()));
+        // A configuration's own value replaces the Labyrinth one.
+        let mut cfg = Config::default();
+        cfg.labyrinth.engine = crate::config::MazeEngine::Kruskal;
+        cfg.labyrinth.grid_width = 9;
+        c.env = "DAEDALUS_GRID_WIDTH=12".into();
+        let l = c.launch(root, &cfg).unwrap();
+        let get = |k: &str| {
+            l.env
+                .iter()
+                .filter(|(e, _)| e == k)
+                .map(|(_, v)| v.as_str())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(get("DAEDALUS_MAZE_ENGINE"), ["kruskal"]);
+        assert_eq!(get("DAEDALUS_GRID_WIDTH"), ["12"]);
+        c.env = "A=1; B = two words\nC=".into();
         c.working_dir = "sub".into();
         assert_eq!(c.resolve_cwd(root), Path::new("/p/sub"));
         c.env = "NOVALUE".into();

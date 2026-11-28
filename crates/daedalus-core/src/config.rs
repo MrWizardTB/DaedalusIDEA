@@ -115,8 +115,9 @@ pub enum MazeEngine {
     Kruskal,
 }
 
-/// The "Daedalus Labyrinth" page from the Settings artboard.
-// placeholder: persisted and editable, but no feature reads these values yet
+/// The "Daedalus Labyrinth" page from the Settings artboard. Runs get
+/// these as `DAEDALUS_*` environment variables ([`LabyrinthConfig::env`]);
+/// "Re-run on save" re-runs the last run configuration when a file is saved.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LabyrinthConfig {
@@ -126,6 +127,39 @@ pub struct LabyrinthConfig {
     pub rerun_on_save: bool,
     pub show_dead_ends: bool,
     pub highlight_shortest_path: bool,
+}
+
+impl MazeEngine {
+    /// Value of `DAEDALUS_MAZE_ENGINE`.
+    pub fn env_value(self) -> &'static str {
+        match self {
+            Self::ThreadSolver => "thread-solver",
+            Self::Prim => "prim",
+            Self::Kruskal => "kruskal",
+        }
+    }
+}
+
+impl LabyrinthConfig {
+    /// Environment every run gets, so maze programs can read the settings:
+    /// `DAEDALUS_MAZE_ENGINE`, `DAEDALUS_GRID_WIDTH`, `DAEDALUS_GRID_HEIGHT`,
+    /// `DAEDALUS_SHOW_DEAD_ENDS` and `DAEDALUS_HIGHLIGHT_PATH` (`1` / `0`).
+    pub fn env(&self) -> Vec<(String, String)> {
+        let flag = |b: bool| if b { "1" } else { "0" }.to_owned();
+        vec![
+            (
+                "DAEDALUS_MAZE_ENGINE".into(),
+                self.engine.env_value().into(),
+            ),
+            ("DAEDALUS_GRID_WIDTH".into(), self.grid_width.to_string()),
+            ("DAEDALUS_GRID_HEIGHT".into(), self.grid_height.to_string()),
+            ("DAEDALUS_SHOW_DEAD_ENDS".into(), flag(self.show_dead_ends)),
+            (
+                "DAEDALUS_HIGHLIGHT_PATH".into(),
+                flag(self.highlight_shortest_path),
+            ),
+        ]
+    }
 }
 
 impl Default for LabyrinthConfig {

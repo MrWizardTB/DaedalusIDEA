@@ -252,7 +252,6 @@ fn right_column(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
             vec2(card_w, cards_h),
         );
         tip_card(ui, second, "Daedalus Labyrinth", |ui| {
-            // placeholder: the Labyrinth settings are stored but no tooling reads them yet
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 widgets::text(

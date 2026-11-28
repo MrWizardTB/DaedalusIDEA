@@ -375,7 +375,6 @@ fn sdks(ui: &mut Ui, state: &AppState, cmds: &mut Vec<Command>) {
 }
 
 fn labyrinth(ui: &mut Ui, state: &AppState, cmds: &mut Vec<Command>) {
-    // placeholder: the Labyrinth settings are stored but no tooling reads them yet
     let l = &state.config.labyrinth;
     ui.spacing_mut().item_spacing.y = 0.0;
     let yes = |b: bool| if b { "On" } else { "Off" };

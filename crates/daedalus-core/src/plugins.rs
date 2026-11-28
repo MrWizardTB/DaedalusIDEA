@@ -361,8 +361,7 @@ pub fn catalog() -> &'static [PluginDef] {
             name: "Daedalus Labyrinth",
             vendor: "bundled",
             category: Daedalus,
-            // placeholder: the Labyrinth settings are stored but no tooling reads them yet
-            description: "Maze engine and grid settings (Settings › Labyrinth); saved, not yet used by any tool.",
+            description: "Maze engine and grid settings (Settings › Labyrinth), passed to runs as DAEDALUS_* variables; re-run on save.",
             probe: Probe::Bundled,
             install: "",
             note: "",

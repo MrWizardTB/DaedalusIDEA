@@ -1042,13 +1042,20 @@ impl AppState {
                 }
             }
             Command::Save => {
-                if let Some(i) = self.active_editor {
-                    self.save_tab(i);
-                }
+                let saved = self.active_editor.is_some_and(|i| {
+                    let dirty = self.editors[i].buffer.is_dirty();
+                    self.save_tab(i) && dirty
+                });
                 self.refresh_vcs();
+                if saved {
+                    self.rerun_on_save();
+                }
             }
             Command::SaveAll => {
-                self.save_all();
+                let dirty = self.editors.iter().any(|t| t.buffer.is_dirty());
+                if self.save_all() && dirty {
+                    self.rerun_on_save();
+                }
                 self.refresh_vcs();
             }
             Command::Quit => {
@@ -1484,6 +1491,26 @@ impl AppState {
 
     pub(crate) fn start_run_pub(&mut self) {
         self.start_run();
+    }
+
+    /// Labyrinth › Re-run on save: after a save, run the last run
+    /// configuration again — only once something has been run in this
+    /// session, and never interrupting a run that may not be restarted.
+    fn rerun_on_save(&mut self) {
+        if !self.config.labyrinth.rerun_on_save || self.project.root.is_none() {
+            return;
+        }
+        let restartable = self
+            .run
+            .configs
+            .get(self.run.selected)
+            .or(self.run.configs.first())
+            .is_some_and(|c| c.restart_if_running);
+        match self.run.status {
+            RunStatus::Idle => {}
+            RunStatus::Running if !restartable => {}
+            _ => self.start_run(),
+        }
     }
 
     fn start_run(&mut self) {
@@ -2593,6 +2620,48 @@ mod tests {
         );
         assert_eq!(s.run.console.last().unwrap().text, "Process stopped");
         assert!(s.apply(Command::Stop).is_empty());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn rerun_on_save_after_a_run() {
+        let dir = std::env::temp_dir().join(format!("daedalus-rerun-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::write(dir.join("Cargo.toml"), "[package]\nname = \"maze\"\n").unwrap();
+        std::fs::write(dir.join("src/main.rs"), "fn main() {}\n").unwrap();
+        let mut s = AppState::default();
+        s.apply(Command::OpenProject(dir.clone()));
+        s.apply(Command::OpenFile(dir.join("src/main.rs")));
+        let type_x = |s: &mut AppState| {
+            s.apply(Command::Edit(EditorAction::Insert("x".into())));
+        };
+        let started = |fx: &[Command]| fx.iter().any(|c| matches!(c, Command::StartRun(_)));
+        // Nothing has run yet: saving does not start anything.
+        type_x(&mut s);
+        assert!(!started(&s.apply(Command::Save)));
+        assert!(started(&s.apply(Command::Run)));
+        // Still running and the config may not restart: leave it alone.
+        type_x(&mut s);
+        assert!(!started(&s.apply(Command::Save)));
+        s.apply(Command::RunFinished {
+            code: Some(0),
+            millis: 10,
+            stopped: false,
+        });
+        // Saving a clean file does nothing; a real change re-runs.
+        assert!(!started(&s.apply(Command::Save)));
+        type_x(&mut s);
+        assert!(started(&s.apply(Command::Save)));
+        // Off in Settings › Labyrinth: no re-run.
+        s.apply(Command::RunFinished {
+            code: Some(0),
+            millis: 10,
+            stopped: false,
+        });
+        s.config.labyrinth.rerun_on_save = false;
+        type_x(&mut s);
+        assert!(!started(&s.apply(Command::SaveAll)));
         let _ = std::fs::remove_dir_all(dir);
     }
 

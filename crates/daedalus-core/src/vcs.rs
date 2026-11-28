@@ -65,6 +65,26 @@ pub struct RepoSnapshot {
     pub log: Vec<CommitInfo>,
     /// `user.name <user.email>` from git config, if set.
     pub identity: Option<String>,
+    /// `git stash list`, newest first (`stash@{0}`).
+    pub stashes: Vec<StashEntry>,
+    pub remotes: Vec<RemoteInfo>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StashEntry {
+    /// Position in the stash list (`stash@{index}`).
+    pub index: usize,
+    /// "WIP on main: 1a2b3c4 summary" or the message given.
+    pub message: String,
+    pub short: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemoteInfo {
+    pub name: String,
+    pub url: String,
+    /// Only when it differs from `url`.
+    pub push_url: Option<String>,
 }
 
 fn err(e: git2::Error) -> String {
@@ -163,7 +183,7 @@ pub fn log(repo: &Repository, limit: usize) -> Result<Vec<CommitInfo>, String> {
 
 /// Everything the Git tool window shows.
 pub fn snapshot(path: &Path, log_limit: usize) -> Result<RepoSnapshot, String> {
-    let repo = open(path).ok_or("Not a Git repository")?;
+    let mut repo = open(path).ok_or("Not a Git repository")?;
     let workdir = repo.workdir().ok_or("Bare repository")?.to_path_buf();
     let mut s = RepoSnapshot {
         workdir,
@@ -218,7 +238,127 @@ pub fn snapshot(path: &Path, log_limit: usize) -> Result<RepoSnapshot, String> {
             _ => None,
         };
     }
+    s.remotes = remotes(&repo);
+    s.stashes = stashes(&mut repo);
     Ok(s)
+}
+
+fn remotes(repo: &Repository) -> Vec<RemoteInfo> {
+    let Ok(names) = repo.remotes() else {
+        return Vec::new();
+    };
+    let mut out: Vec<RemoteInfo> = names
+        .iter()
+        .flatten()
+        .filter_map(|n| {
+            let r = repo.find_remote(n).ok()?;
+            let url = r.url().unwrap_or("").to_owned();
+            let push_url = r.pushurl().map(str::to_owned).filter(|p| *p != url);
+            Some(RemoteInfo {
+                name: n.to_owned(),
+                url,
+                push_url,
+            })
+        })
+        .collect();
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    out
+}
+
+fn stashes(repo: &mut Repository) -> Vec<StashEntry> {
+    let mut out = Vec::new();
+    let _ = repo.stash_foreach(|index, message, oid| {
+        out.push(StashEntry {
+            index,
+            message: message.to_owned(),
+            short: oid.to_string()[..7].to_owned(),
+        });
+        true
+    });
+    out
+}
+
+/// `git stash push [-u] [-m message]`. Returns the stash's summary.
+pub fn stash_save(path: &Path, message: &str, include_untracked: bool) -> Result<String, String> {
+    let mut repo = open(path).ok_or("Not a Git repository")?;
+    let sig = repo.signature().map_err(|_| {
+        "Set your Git identity first: git config --global user.name \"Your Name\" and user.email"
+            .to_owned()
+    })?;
+    let mut flags = git2::StashFlags::DEFAULT;
+    if include_untracked {
+        flags |= git2::StashFlags::INCLUDE_UNTRACKED;
+    }
+    let msg = message.trim();
+    repo.stash_save(&sig, if msg.is_empty() { "" } else { msg }, Some(flags))
+        .map_err(|e| {
+            if e.code() == git2::ErrorCode::NotFound {
+                "No local changes to stash".to_owned()
+            } else {
+                err(e)
+            }
+        })?;
+    Ok(stashes(&mut repo)
+        .first()
+        .map(|s| s.message.clone())
+        .unwrap_or_default())
+}
+
+/// Apply `stash@{index}` to the work tree; `pop` also drops it.
+/// Refuses (keeping the stash) when it would overwrite local changes.
+pub fn stash_apply(path: &Path, index: usize, pop: bool) -> Result<(), String> {
+    let mut repo = open(path).ok_or("Not a Git repository")?;
+    let mut opts = git2::StashApplyOptions::new();
+    opts.reinstantiate_index();
+    let r = if pop {
+        repo.stash_pop(index, Some(&mut opts))
+    } else {
+        repo.stash_apply(index, Some(&mut opts))
+    };
+    r.map_err(|e| match e.code() {
+        git2::ErrorCode::Conflict => {
+            "Local changes would be overwritten: commit or stash them first".to_owned()
+        }
+        _ => err(e),
+    })
+}
+
+/// `git stash drop stash@{index}`.
+pub fn stash_drop(path: &Path, index: usize) -> Result<(), String> {
+    let mut repo = open(path).ok_or("Not a Git repository")?;
+    repo.stash_drop(index).map_err(err)
+}
+
+/// Is `name` usable as a remote name?
+pub fn valid_remote_name(name: &str) -> bool {
+    !name.is_empty() && git2::Remote::is_valid_name(name)
+}
+
+/// `git remote add <name> <url>`.
+pub fn remote_add(path: &Path, name: &str, url: &str) -> Result<(), String> {
+    let repo = open(path).ok_or("Not a Git repository")?;
+    if !valid_remote_name(name) {
+        return Err(format!("'{name}' is not a valid remote name"));
+    }
+    if url.trim().is_empty() {
+        return Err("Enter the remote's URL".into());
+    }
+    repo.remote(name, url.trim()).map(|_| ()).map_err(err)
+}
+
+/// `git remote set-url <name> <url>`.
+pub fn remote_set_url(path: &Path, name: &str, url: &str) -> Result<(), String> {
+    let repo = open(path).ok_or("Not a Git repository")?;
+    if url.trim().is_empty() {
+        return Err("Enter the remote's URL".into());
+    }
+    repo.remote_set_url(name, url.trim()).map_err(err)
+}
+
+/// `git remote remove <name>` (also deletes its remote-tracking branches).
+pub fn remote_remove(path: &Path, name: &str) -> Result<(), String> {
+    let repo = open(path).ok_or("Not a Git repository")?;
+    repo.remote_delete(name).map_err(err)
 }
 
 /// File contents at HEAD (`None`: new file, or no commits yet).
@@ -368,6 +508,15 @@ pub fn fetch_cmd(root: &Path) -> GitCli {
         title: "Fetch",
         cwd: root.to_path_buf(),
         args: vec!["fetch".into(), "--all".into(), "--prune".into()],
+    }
+}
+
+/// `git fetch <remote> --prune`.
+pub fn fetch_remote_cmd(root: &Path, remote: &str) -> GitCli {
+    GitCli {
+        title: "Fetch",
+        cwd: root.to_path_buf(),
+        args: vec!["fetch".into(), remote.into(), "--prune".into()],
     }
 }
 
@@ -557,5 +706,77 @@ mod tests {
         assert_eq!(push_cmd(Path::new("/r"), "main", true).args, ["push"]);
         let c = clone_cmd("https://x/y.git", Path::new("/dev/y"));
         assert_eq!(c.cwd, Path::new("/dev"));
+    }
+
+    #[test]
+    fn stash_save_apply_pop_drop() {
+        let d = repo_with_identity("stash");
+        std::fs::write(d.join("a.txt"), "one\n").unwrap();
+        commit(
+            &d,
+            &CommitRequest {
+                message: "first".into(),
+                paths: vec!["a.txt".into()],
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            stash_save(&d, "", false).unwrap_err(),
+            "No local changes to stash"
+        );
+        std::fs::write(d.join("a.txt"), "two\n").unwrap();
+        std::fs::write(d.join("new.txt"), "n\n").unwrap();
+        let summary = stash_save(&d, "half-done walls", false).unwrap();
+        assert!(summary.contains("half-done walls"), "{summary}");
+        // Tracked change stashed, untracked file left alone.
+        assert_eq!(std::fs::read_to_string(d.join("a.txt")).unwrap(), "one\n");
+        assert!(d.join("new.txt").exists());
+        stash_save(&d, "", true).unwrap();
+        assert!(!d.join("new.txt").exists(), "-u stashes untracked files");
+        let s = snapshot(&d, 5).unwrap();
+        assert_eq!(s.stashes.len(), 2);
+        assert_eq!(s.stashes[0].index, 0);
+        assert!(s.stashes[1].message.contains("half-done walls"));
+        // Apply keeps, pop removes.
+        stash_apply(&d, 0, false).unwrap();
+        assert!(d.join("new.txt").exists());
+        assert_eq!(snapshot(&d, 5).unwrap().stashes.len(), 2);
+        std::fs::remove_file(d.join("new.txt")).unwrap();
+        stash_apply(&d, 1, true).unwrap();
+        assert_eq!(std::fs::read_to_string(d.join("a.txt")).unwrap(), "two\n");
+        assert_eq!(snapshot(&d, 5).unwrap().stashes.len(), 1);
+        stash_drop(&d, 0).unwrap();
+        assert!(snapshot(&d, 5).unwrap().stashes.is_empty());
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn remotes_add_edit_remove() {
+        let d = repo_with_identity("remotes");
+        assert!(snapshot(&d, 5).unwrap().remotes.is_empty());
+        assert!(remote_add(&d, "bad name", "x").is_err());
+        assert!(remote_add(&d, "origin", " ").is_err());
+        remote_add(&d, "origin", "https://example.invalid/maze.git").unwrap();
+        remote_add(&d, "backup", "/srv/git/maze.git").unwrap();
+        assert!(remote_add(&d, "origin", "y").is_err(), "already exists");
+        remote_set_url(&d, "origin", "git@example.invalid:me/maze.git").unwrap();
+        let r = snapshot(&d, 5).unwrap().remotes;
+        assert_eq!(
+            r.iter()
+                .map(|r| (r.name.as_str(), r.url.as_str()))
+                .collect::<Vec<_>>(),
+            [
+                ("backup", "/srv/git/maze.git"),
+                ("origin", "git@example.invalid:me/maze.git")
+            ]
+        );
+        remote_remove(&d, "backup").unwrap();
+        assert_eq!(snapshot(&d, 5).unwrap().remotes.len(), 1);
+        assert_eq!(
+            fetch_remote_cmd(&d, "origin").args,
+            ["fetch", "origin", "--prune"]
+        );
+        let _ = std::fs::remove_dir_all(d);
     }
 }

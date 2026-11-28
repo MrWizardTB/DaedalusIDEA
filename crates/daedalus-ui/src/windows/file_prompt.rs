@@ -10,6 +10,49 @@ use crate::theme;
 use crate::widgets::{self, ButtonKind};
 
 pub fn show(ctx: &egui::Context, state: &AppState, bus: &mut CommandBus) {
+    if let Some(i) = state.vcs.pending_stash_drop {
+        let what = state
+            .vcs
+            .snapshot()
+            .and_then(|s| s.stashes.iter().find(|e| e.index == i))
+            .map(|e| e.message.clone())
+            .unwrap_or_default();
+        let text = format!("Delete stash@{{{i}}} ({what})?\nIts changes are lost.");
+        let mut answer = None;
+        let r = modal::show(
+            ctx,
+            "confirm_stash_drop",
+            "Drop Stash",
+            vec2(480.0, 190.0),
+            |ui| {
+                modal::padded(ui, |ui| {
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(&text)
+                                .font(theme::ui_font(13.0))
+                                .color(theme::TEXT),
+                        )
+                        .wrap(),
+                    );
+                });
+            },
+            |ui| {
+                if widgets::button(ui, ButtonKind::Accent, "Drop").clicked() {
+                    answer = Some(true);
+                }
+                if widgets::button(ui, ButtonKind::Secondary, "Cancel").clicked() {
+                    answer = Some(false);
+                }
+            },
+        );
+        if r.dismissed {
+            answer = Some(false);
+        }
+        if let Some(a) = answer {
+            bus.push(Command::Vcs(daedalus_core::VcsAction::ConfirmStashDrop(a)));
+        }
+        return;
+    }
     if let Some(rel) = &state.vcs.pending_rollback {
         let untracked = state.vcs.snapshot().is_some_and(|s| {
             s.changes

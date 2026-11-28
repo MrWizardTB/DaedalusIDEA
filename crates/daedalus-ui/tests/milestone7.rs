@@ -263,3 +263,131 @@ fn bookmarks_window_groups_numbered_and_unnumbered() {
     );
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn git_window_stash_and_remotes_tabs() {
+    let dir = std::env::temp_dir().join(format!("daedalus-ui-m7-stash-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let r = git2::Repository::init(&dir).unwrap();
+    let mut cfg = r.config().unwrap();
+    cfg.set_str("user.name", "mira.l").unwrap();
+    cfg.set_str("user.email", "mira@example.invalid").unwrap();
+    std::fs::write(dir.join("maze.txt"), "walls\n").unwrap();
+    daedalus_core::vcs::commit(
+        &dir,
+        &daedalus_core::vcs::CommitRequest {
+            message: "Initial".into(),
+            paths: vec!["maze.txt".into()],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    std::fs::write(dir.join("maze.txt"), "walls and doors\n").unwrap();
+
+    let mut state = AppState::default();
+    state.apply(Command::OpenProject(dir.clone()));
+    let mut h = Harness::new(state);
+    for c in h.state.apply(Command::ShowWindow(WindowId::VersionControl)) {
+        if let Command::VcsRefresh(root) = c {
+            let snap = daedalus_core::vcs::snapshot(&root, 100);
+            h.state.apply(Command::VcsLoaded(Box::new(snap)));
+        }
+    }
+    h.settle();
+
+    // Stash tab: stash the change, then pop it back.
+    h.click("Stash");
+    assert!(
+        h.has("STASHES · 0") && h.has("No stashes."),
+        "{:?}",
+        h.texts
+    );
+    h.state
+        .apply(Command::Vcs(daedalus_core::VcsAction::StashMessage(
+            "doors wip".into(),
+        )));
+    h.settle();
+    let stash_btn = h
+        .texts
+        .iter()
+        .filter(|(_, t)| t == "Stash")
+        .map(|(r, _)| r.center())
+        .max_by(|a, b| a.y.total_cmp(&b.y))
+        .unwrap();
+    for pressed in [true, false] {
+        h.frame(vec![
+            Event::PointerMoved(stash_btn),
+            Event::PointerButton {
+                pos: stash_btn,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            },
+        ]);
+    }
+    h.settle();
+    assert_eq!(
+        std::fs::read_to_string(dir.join("maze.txt")).unwrap(),
+        "walls\n"
+    );
+    assert!(h.has("Stash (1)") && h.has("doors wip"), "{:?}", h.texts);
+    // Drop asks first; Cancel keeps it.
+    h.click("Drop");
+    assert_eq!(h.state.vcs.pending_stash_drop, Some(0), "{:?}", h.texts);
+    assert!(h.has("Delete stash@{0}"), "{:?}", h.texts);
+    h.click("Cancel");
+    assert!(h.has("doors wip"));
+    h.click("Pop");
+    assert_eq!(
+        std::fs::read_to_string(dir.join("maze.txt")).unwrap(),
+        "walls and doors\n"
+    );
+    assert!(h.has("STASHES · 0"));
+
+    // Remotes tab: add one, edit its URL, remove it.
+    h.click("Remotes");
+    assert!(h.has("REMOTES · 0") && h.has("No remotes."));
+    h.state
+        .apply(Command::Vcs(daedalus_core::VcsAction::RemoteName(
+            "origin".into(),
+        )));
+    h.state
+        .apply(Command::Vcs(daedalus_core::VcsAction::RemoteUrl(
+            "https://example.invalid/maze.git".into(),
+        )));
+    h.settle();
+    h.click("Add");
+    assert!(h.has("REMOTES · 1") && h.has("https://example.invalid/maze.git"));
+    // "Edit" is also a menu; the remote row's button is the lower one.
+    let edit = h
+        .texts
+        .iter()
+        .filter(|(_, t)| t == "Edit")
+        .map(|(r, _)| r.center())
+        .max_by(|a, b| a.y.total_cmp(&b.y))
+        .unwrap();
+    for pressed in [true, false] {
+        h.frame(vec![
+            Event::PointerMoved(edit),
+            Event::PointerButton {
+                pos: edit,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            },
+        ]);
+    }
+    h.settle();
+    assert_eq!(h.state.vcs.remote_url, "https://example.invalid/maze.git");
+    h.state
+        .apply(Command::Vcs(daedalus_core::VcsAction::RemoteUrl(
+            "/srv/maze.git".into(),
+        )));
+    h.settle();
+    h.click("Save");
+    assert!(h.has("/srv/maze.git"));
+    h.click("Remove");
+    assert!(h.has("REMOTES · 0"));
+    let _ = std::fs::remove_dir_all(dir);
+}
