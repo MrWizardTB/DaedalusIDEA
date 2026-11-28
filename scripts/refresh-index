@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Rebuild the code knowledge graph (AST only, no LLM) and the Obsidian vault,
+# then copy docs/INDEX.md into the vault as its entry note.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+graphify update . >/dev/null
+graphify export obsidian >/dev/null
+cp docs/INDEX.md "graphify-out/obsidian/00 Project Index.md"
+grep -m1 -E "nodes|edges" graphify-out/GRAPH_REPORT.md || true
+echo "index refreshed: graphify-out/obsidian/00 Project Index.md"
