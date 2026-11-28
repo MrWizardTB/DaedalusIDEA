@@ -25,6 +25,8 @@ pub enum Recipe {
     Go(&'static str),
     /// `cargo install …`.
     Cargo(&'static [&'static str]),
+    /// `dotnet tool update --tool-path …` (installs when missing).
+    Dotnet(&'static str),
     /// Release archives (or single programs) downloaded into the IDE's
     /// folder and unpacked there, in order.
     Download(&'static [Download]),
@@ -36,7 +38,11 @@ pub enum Recipe {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Archive {
     TarGz,
+    /// `.tar.xz`, unpacked with `tar -xJf`.
+    TarXz,
     Zip,
+    /// One gzip-compressed program, named so after `gunzip`.
+    GzExe(&'static str),
     /// The download is the program itself.
     Exe(&'static str),
 }
@@ -204,6 +210,7 @@ pub fn recipe(lang: Language) -> Recipe {
         Language::Markdown => {
             Recipe::Manual("Download marksman from its GitHub releases and put it on PATH.")
         }
+        Language::Extra(_) => lang.extra().map_or(Recipe::Manual(""), |l| l.recipe),
         _ => Recipe::Manual(""),
     }
 }
@@ -221,6 +228,7 @@ impl Recipe {
             Self::Rustup(c) => format!("rustup component add {c}"),
             Self::Go(m) => format!("go install {m}@latest"),
             Self::Cargo(a) => format!("cargo install {}", a.join(" ")),
+            Self::Dotnet(t) => format!("dotnet tool install {t}"),
             Self::Download(d) => {
                 let parts: Vec<String> = d
                     .iter()
@@ -240,6 +248,7 @@ impl Recipe {
             Self::Rustup(_) => "rustup",
             Self::Go(_) => "Go",
             Self::Cargo(_) => "cargo",
+            Self::Dotnet(_) => "the .NET SDK (dotnet)",
             Self::Download(_) => "curl or wget",
             Self::Manual(_) => "",
         }
@@ -315,7 +324,8 @@ pub fn bin_dirs_in(dir: &Path) -> Vec<PathBuf> {
         .unwrap_or_default();
     out.sort();
     out.push(venv_bin(&dir.join("python")));
-    for lang in Language::ALL {
+    out.push(dir.join("dotnet"));
+    for lang in Language::every() {
         if let Recipe::Download(list) = recipe(lang) {
             for d in list {
                 let Some(bin) = d.bin.map(|b| dir.join(d.folder).join(b)) else {
@@ -455,6 +465,20 @@ pub fn plan(
                 cwd: None,
             }]
         }
+        Recipe::Dotnet(tool) => {
+            let path = dir.join("dotnet");
+            vec![Step {
+                program: locate("dotnet").ok_or_else(need)?,
+                args: vec![
+                    "tool".into(),
+                    "update".into(),
+                    "--tool-path".into(),
+                    path.to_string_lossy().into_owned(),
+                    tool.into(),
+                ],
+                cwd: Some(dir.to_path_buf()),
+            }]
+        }
         Recipe::Download(list) => {
             let mut steps = Vec::new();
             for d in list {
@@ -484,8 +508,10 @@ fn download_steps(
     // unpacking so an update never mixes old and new files.
     let file = match d.archive {
         Archive::TarGz => dir.join(format!("{}.download.tar.gz", d.folder)),
+        Archive::TarXz => dir.join(format!("{}.download.tar.xz", d.folder)),
         Archive::Zip => dir.join(format!("{}.download.zip", d.folder)),
         Archive::Exe(exe) => dest.join(d.bin.unwrap_or("")).join(exe),
+        Archive::GzExe(exe) => dest.join(d.bin.unwrap_or("")).join(format!("{exe}.gz")),
     };
     let fetch_cwd = file.parent().map(Path::to_path_buf);
     let mut steps = vec![if let Some(curl) = locate("curl") {
@@ -510,7 +536,8 @@ fn download_steps(
     } else {
         return Err(need("curl or wget"));
     }];
-    if !matches!(d.archive, Archive::Exe(_)) {
+    let single = matches!(d.archive, Archive::Exe(_) | Archive::GzExe(_));
+    if !single {
         let rm = locate("rm").ok_or_else(|| need("rm"))?;
         steps.push(Step {
             program: rm,
@@ -519,8 +546,13 @@ fn download_steps(
         });
     }
     match d.archive {
-        Archive::TarGz => {
-            let mut args = vec!["-xzf".into(), s(&file), "-C".into(), s(&dest)];
+        Archive::TarGz | Archive::TarXz => {
+            let flag = if d.archive == Archive::TarGz {
+                "-xzf"
+            } else {
+                "-xJf"
+            };
+            let mut args = vec![flag.into(), s(&file), "-C".into(), s(&dest)];
             if d.strip > 0 {
                 args.push(format!("--strip-components={}", d.strip));
             }
@@ -536,23 +568,30 @@ fn download_steps(
             cwd: Some(dest.clone()),
         }),
         Archive::Exe(_) => {}
+        Archive::GzExe(_) => steps.push(Step {
+            program: locate("gunzip").ok_or_else(|| need("gunzip"))?,
+            args: vec!["-f".into(), s(&file)],
+            cwd: file.parent().map(Path::to_path_buf),
+        }),
     }
-    if !matches!(d.archive, Archive::Exe(_))
-        && let Some(rm) = locate("rm")
-    {
+    if !single && let Some(rm) = locate("rm") {
         steps.push(Step {
             program: rm,
             args: vec!["-f".into(), s(&file)],
             cwd: None,
         });
     }
-    if matches!(d.archive, Archive::Exe(_))
+    if single
         && !cfg!(windows)
         && let Some(chmod) = locate("chmod")
     {
+        let program = match d.archive {
+            Archive::GzExe(exe) => file.with_file_name(exe),
+            _ => file.clone(),
+        };
         steps.push(Step {
             program: chmod,
-            args: vec!["+x".into(), s(&file)],
+            args: vec!["+x".into(), s(&program)],
             cwd: None,
         });
     }
@@ -615,6 +654,55 @@ mod tests {
             recipe(Language::JavaScript).describe(),
             "npm install typescript@7"
         );
+    }
+
+    #[test]
+    fn server_only_languages_plan_their_installs() {
+        let dir = Path::new("/srv/ide");
+        let found = |exe: &str| Some(PathBuf::from(format!("/usr/bin/{exe}")));
+        let lang = |n| Language::named(n).unwrap();
+        let progs = |steps: &[Step]| -> Vec<String> {
+            steps
+                .iter()
+                .map(|s| {
+                    s.program
+                        .file_name()
+                        .unwrap()
+                        .to_string_lossy()
+                        .into_owned()
+                })
+                .collect()
+        };
+        // dotnet tools go into the IDE's folder.
+        let steps = plan(lang("C#"), dir, found).unwrap();
+        assert_eq!(steps[0].args[..2], ["tool".to_owned(), "update".to_owned()]);
+        assert!(steps[0].args.contains(&"/srv/ide/dotnet".to_owned()));
+        assert!(bin_dirs_in(dir).contains(&dir.join("dotnet")));
+        // npm folder per language id.
+        let steps = plan(lang("YAML"), dir, found).unwrap();
+        assert_eq!(
+            steps[0].cwd.as_deref(),
+            Some(Path::new("/srv/ide/npm/yaml"))
+        );
+        if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+            // .tar.xz unpacks with -J; a gzip program is gunzipped and made executable.
+            let steps = plan(lang("Zig"), dir, found).unwrap();
+            assert!(
+                steps
+                    .iter()
+                    .any(|s| s.args.first().is_some_and(|a| a == "-xJf"))
+            );
+            let steps = plan(lang("Standard ML"), dir, found).unwrap();
+            assert_eq!(progs(&steps), ["curl", "gunzip", "chmod"]);
+            assert!(steps[2].args[1].ends_with("millet/bin/millet-ls"));
+            // A runtime the server needs is checked first.
+            let no_crystal = |exe: &str| (exe != "crystal").then(|| found(exe)).flatten();
+            let e = plan(lang("Crystal"), dir, no_crystal).unwrap_err();
+            assert!(e.contains("Crystal compiler"), "{e}");
+        }
+        // Manual ones say what to do.
+        let e = plan(lang("Haskell"), dir, found).unwrap_err();
+        assert!(e.contains("ghcup"), "{e}");
     }
 
     #[test]
@@ -725,8 +813,7 @@ mod install_tests {
             return;
         };
         let langs: Vec<Language> = match std::env::var("DAEDALUS_INSTALL_LANGS") {
-            Ok(v) => Language::ALL
-                .into_iter()
+            Ok(v) => Language::every()
                 .filter(|l| {
                     v.split(',')
                         .any(|n| n.eq_ignore_ascii_case(l.display_name()))

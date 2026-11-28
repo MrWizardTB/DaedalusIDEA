@@ -99,8 +99,57 @@ macro_rules! lsp {
     };
 }
 
-/// Every integration, in display order.
+/// Every integration, in display order: the built-in languages' servers,
+/// then the server-only languages (see [`crate::more_languages`]), then
+/// the rest.
 pub fn catalog() -> &'static [PluginDef] {
+    static ALL: std::sync::OnceLock<Vec<PluginDef>> = std::sync::OnceLock::new();
+    ALL.get_or_init(|| {
+        let fixed = fixed_catalog();
+        let split = fixed
+            .iter()
+            .position(|p| p.category != PluginCategory::Languages)
+            .unwrap_or(fixed.len());
+        let mut all = fixed[..split].to_vec();
+        all.extend(Language::every().filter_map(extra_plugin));
+        all.extend_from_slice(&fixed[split..]);
+        all
+    })
+}
+
+/// The Plugins row for a server-only language. Built once per run, so
+/// its strings are leaked to get the catalog's `'static` lifetime.
+fn extra_plugin(lang: Language) -> Option<PluginDef> {
+    let l = lang.extra()?;
+    let leak = |s: String| -> &'static str { Box::leak(s.into_boxed_str()) };
+    let recipe = crate::servers::recipe(lang);
+    let how = if recipe.is_automatic() {
+        format!("Install sets it up: {}.", recipe.describe())
+    } else {
+        recipe.describe()
+    };
+    let note = if l.note.is_empty() {
+        how
+    } else {
+        format!("{how} {}", l.note)
+    };
+    Some(PluginDef {
+        id: leak(format!("lsp-{}", l.id)),
+        name: leak(format!("{} ({})", l.name, l.server)),
+        vendor: "language server",
+        category: PluginCategory::Languages,
+        description: leak(format!(
+            "Completion, hover, go to definition and diagnostics for {} from {} ({}). No syntax colouring yet.",
+            l.name, l.server, l.home
+        )),
+        probe: Probe::Lsp(lang),
+        install: "",
+        note: leak(note),
+        badge: l.badge,
+    })
+}
+
+fn fixed_catalog() -> &'static [PluginDef] {
     use PluginCategory::*;
     const C: &[PluginDef] = &[
         lsp!(
@@ -725,7 +774,7 @@ mod tests {
 
     #[test]
     fn every_server_family_has_a_plugin() {
-        for lang in Language::ALL {
+        for lang in Language::every() {
             if !crate::lsp::candidates(lang).is_empty() {
                 assert!(lsp_plugin(lang).is_some(), "{lang:?}");
             }

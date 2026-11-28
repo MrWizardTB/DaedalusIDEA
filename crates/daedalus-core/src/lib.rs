@@ -19,6 +19,7 @@ pub mod intellisense;
 pub mod language;
 pub mod lsp;
 pub mod maven;
+pub mod more_languages;
 pub mod new_project;
 pub mod outline;
 pub mod placeholder;

@@ -151,6 +151,34 @@ the problems found along the way, and what is still left to do.
   - A toolchain `cargo` then also finds `rustc`.
 - **Clearer message:** a program that cannot start now says that it was not found and where the IDE looked, instead of "Process terminated by a signal".
 
+### The langserver.org servers
+- **Request:** use the servers listed on langserver.org (159 rows).
+- **How:** a new `Language::Extra(n)` points into a data table, `crates/daedalus-core/src/more_languages.rs`.
+  - About 60 new languages, each with its file extensions or names, comment style, the servers to look for, and how Install sets one up.
+  - They appear in the Plugins window and in the editor's "no language server" bar like the built-in ones.
+- **Install kinds added:** `dotnet tool` (C#, F#), `.tar.xz` releases (zls), and single gzip programs (millet, crystalline).
+- **Release URLs:** each was checked to exist, and each archive was opened to see where its program sits.
+- **pip programs:** checked by installing the packages into a scratch venv.
+- **npm programs:** checked against the npm registry.
+- **Extra servers for built-in languages:** ccls (C/C++) and jedi-language-server (Python).
+- **Checked for real** (desktop PATH, scratch server folder): 27 languages installed with one click, started, and answered `initialize`:
+  - BibTeX, Clojure, CWL, Cucumber, Dockerfile, Elm, Erg, Fortran, GraphQL
+  - LaTeX, Luau, Odin, Perl, PureScript, reStructuredText, Rego, Robot Framework, SPARQL
+  - Standard ML, SystemVerilog, TTCN-3, Turtle, V, Veryl, Vim script, YAML, Zig
+- **Completion checked end to end:** Dockerfile gives `RUN`, and LaTeX gives `\section`.
+- **Bugs found by that run, and fixed:**
+  - Erg and esbonio need a `server` argument.
+  - Benten needs `setuptools<81` (it uses `pkg_resources`).
+  - The SPARQL/Turtle npm programs have a broken `#!` line, so they now run through `node`.
+  - vim-language-server crashed on null `initializationOptions`, so server-only languages now send `{}`.
+  - crystalline needs the `crystal` compiler, so Install says so.
+- **Not checked here:** C#, F# (no .NET SDK), Jsonnet, PlantUML (no Go), Crystal, and the languages whose servers need their own toolchain.
+- **Note:** `cargo install` (SystemVerilog's svls, like taplo before) and `go install` put programs in `~/.cargo/bin` and `~/go/bin`, not in the IDE's folder.
+- **Not done:**
+  - No syntax colouring for the new languages. Each would need a tree-sitter grammar crate, which needs your approval.
+  - langserver.org entries without a stand-alone server are listed in `NOT_INCLUDED` with the reason.
+  - Release downloads are wired for Linux x86-64 only. Elsewhere Install shows the note instead.
+
 ---
 
 ## 3. How the work was checked

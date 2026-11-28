@@ -183,7 +183,7 @@ fn make_config(lang: Language) -> Option<LangConfig> {
                 tree_sitter_css::HIGHLIGHTS_QUERY,
             ],
         ),
-        Language::PlainText => return None,
+        Language::PlainText | Language::Extra(_) => return None,
     })
 }
 

@@ -91,6 +91,35 @@ file needs it:
 | Svelte | svelte-language-server |
 | Go / C, C++ / Shell / JSON / TOML / Markdown | gopls / clangd / bash-language-server / vscode-json-language-server / taplo / marksman |
 
+**Server-only languages (from [langserver.org](https://langserver.org/)).**
+About 60 more languages are known through their language server alone:
+Ada, Ballerina, BibTeX, C#, Clojure, CWL, Coq, Cucumber, D, Dart,
+Dockerfile, DreamMaker, Elixir, Elm, Erg, Erlang, F#, Fennel, Flux,
+Fortran, Gauge, Gleam, GLSL, Grain, GraphQL, Groovy, Hack, Haskell, Haxe,
+Jsonnet, Julia, LaTeX, Lua, Luau, Nim, OCaml, Odin, Perl, PHP, PlantUML,
+Puppet, PureScript, R, Racket, reStructuredText, Rego, Robot Framework,
+Ruby, Scala, SPARQL, Standard ML, Swift, SystemTap, SystemVerilog,
+Terraform, TTCN-3, Turtle, V, Vala, Veryl, Vim script, XML, YAML, YANG,
+Crystal and Zig. Their files get completion, hover, go to definition,
+diagnostics and Ctrl+/ comments from the server, but **no syntax
+colouring**: no tree-sitter grammar is bundled for them yet (each would be
+a new crate). The table is `crates/daedalus-core/src/more_languages.rs`.
+Install works on its own where the server ships through npm, pip,
+`go install`, `cargo install`, `dotnet tool` or a fixed GitHub release
+download (Linux x86-64): BibTeX, C#, Clojure, CWL, Cucumber, Dockerfile,
+Elm, Erg, F#, Fortran, GraphQL, Jsonnet, LaTeX, Luau, Odin, Perl,
+PlantUML, PureScript, reStructuredText, Rego, Robot Framework, SPARQL,
+Standard ML, SystemVerilog, TTCN-3, Turtle, V, Veryl, Vim script, YAML,
+Crystal and Zig. The others need their own toolchain (GHCup, opam, Ruby
+gems, Composer, the Swift or Dart SDK…), and the bar says what to run.
+Extra servers for built-in languages: ccls (C/C++) and
+jedi-language-server (Python) are used when the first choice is missing.
+`.v` opens as V (not Coq or Verilog), since a file has one server.
+langserver.org entries left out, and why, are listed in
+`more_languages::NOT_INCLUDED` (editor-extension-only servers,
+frameworks, archived projects, servers that add to another language's
+files).
+
 Servers are looked for in the project's `node_modules/.bin` first, then
 on PATH, in toolchain folders (`~/.cargo/bin`, `~/go/bin`, nvm, n, bun)
 and in the IDE's own server folder.
@@ -124,6 +153,9 @@ Real-server checks (network, slow, so ignored by default):
 DAEDALUS_SERVERS_DIR=/tmp/srv DAEDALUS_INSTALL_LANGS="Java,Kotlin,Markdown,C++" \
   cargo test -p daedalus-core -- --ignored real_install
 DAEDALUS_SERVERS_DIR=/tmp/srv cargo test -p daedalus-app -- --ignored downloaded
+# every server-only language whose Install works here: install, start, initialize
+DAEDALUS_SERVERS_DIR=/tmp/srv cargo test -p daedalus-app -- --ignored extra_servers
+DAEDALUS_SERVERS_DIR=/tmp/srv cargo test -p daedalus-app -- --ignored extra_languages_complete
 ```
 
 ## Code insight

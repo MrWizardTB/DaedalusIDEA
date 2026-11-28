@@ -479,6 +479,7 @@ pub fn keywords(lang: Language) -> &'static [&'static str] {
         | Language::Less
         | Language::Vue
         | Language::Svelte
+        | Language::Extra(_)
         | Language::PlainText => &[],
     }
 }

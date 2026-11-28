@@ -23,6 +23,9 @@ pub enum Language {
     Less,
     Vue,
     Svelte,
+    /// A language known only through its server: an index into
+    /// [`crate::more_languages::EXTRA`].
+    Extra(u8),
     #[default]
     PlainText,
 }
@@ -50,6 +53,21 @@ impl Language {
         Self::Svelte,
         Self::PlainText,
     ];
+
+    /// The built-in languages and then every server-only one.
+    pub fn every() -> impl Iterator<Item = Language> {
+        Self::ALL
+            .into_iter()
+            .chain((0..crate::more_languages::EXTRA.len()).map(|i| Self::Extra(i as u8)))
+    }
+
+    /// The server-only language's entry.
+    pub fn extra(self) -> Option<&'static crate::more_languages::ExtraLanguage> {
+        match self {
+            Self::Extra(i) => crate::more_languages::EXTRA.get(i as usize),
+            _ => None,
+        }
+    }
 
     pub fn from_path(path: &Path) -> Self {
         let name = path
@@ -89,7 +107,8 @@ impl Language {
             "less" => Self::Less,
             "vue" => Self::Vue,
             "svelte" => Self::Svelte,
-            _ => Self::PlainText,
+            _ => crate::more_languages::by_file(name, &ext)
+                .map_or(Self::PlainText, |i| Self::Extra(i as u8)),
         }
     }
 
@@ -106,13 +125,30 @@ impl Language {
                 "sh" | "bash" | "zsh" | "dash" | "ksh" => Self::Shell,
                 "python" => Self::Python,
                 "node" | "deno" | "bun" => Self::JavaScript,
+                "ruby" => return Self::named("Ruby"),
+                "perl" => return Self::named("Perl"),
+                "php" => return Self::named("PHP"),
+                "lua" => return Self::named("Lua"),
+                "Rscript" => return Self::named("R"),
+                "julia" => return Self::named("Julia"),
+                "racket" => return Self::named("Racket"),
+                "elixir" => return Self::named("Elixir"),
                 _ => return None,
             },
         )
     }
 
+    /// A server-only language by its display name.
+    pub fn named(name: &str) -> Option<Self> {
+        crate::more_languages::EXTRA
+            .iter()
+            .position(|l| l.name == name)
+            .map(|i| Self::Extra(i as u8))
+    }
+
     pub fn display_name(self) -> &'static str {
         match self {
+            Self::Extra(_) => self.extra().map_or("Plain text", |l| l.name),
             Self::Rust => "Rust",
             Self::Kotlin => "Kotlin",
             Self::Java => "Java",
@@ -161,6 +197,7 @@ impl Language {
             Self::Less => "less",
             Self::Vue => "vue",
             Self::Svelte => "svelte",
+            Self::Extra(_) => self.extra().map_or("plaintext", |l| l.id),
             Self::PlainText => "plaintext",
         }
     }
@@ -168,6 +205,7 @@ impl Language {
     /// Line-comment prefix, for Comment with Line Comment (Ctrl+/).
     pub fn line_comment(self) -> Option<&'static str> {
         match self {
+            Self::Extra(_) => self.extra().and_then(|l| l.line_comment),
             Self::Rust
             | Self::Kotlin
             | Self::Java
@@ -193,6 +231,7 @@ impl Language {
     /// (Ctrl+Shift+/), and for line comments where there is no line form.
     pub fn block_comment(self) -> Option<(&'static str, &'static str)> {
         match self {
+            Self::Extra(_) => self.extra().and_then(|l| l.block_comment),
             Self::Rust
             | Self::Kotlin
             | Self::Java
@@ -221,6 +260,7 @@ impl Language {
                 }
                 Self::Shell => c == '-',
                 Self::JavaScript | Self::TypeScript => c == '$',
+                Self::Extra(_) => c == '-' && self.extra().is_some_and(|l| l.dash),
                 _ => false,
             }
     }
@@ -265,6 +305,13 @@ mod tests {
         assert_eq!(l("Page.svelte"), Language::Svelte);
         assert_eq!(Language::Scss.server_family(), Language::Css);
         assert!(Language::Css.word_char('-') && !Language::Rust.word_char('-'));
+        let zig = l("build.zig");
+        assert_eq!(zig.display_name(), "Zig");
+        assert_eq!(zig.lsp_id(Path::new("build.zig")), "zig");
+        assert_eq!(zig.line_comment(), Some("//"));
+        assert_eq!(l("Dockerfile").display_name(), "Dockerfile");
+        assert_eq!(l("app.rb"), Language::named("Ruby").unwrap());
+        assert!(Language::every().count() > Language::ALL.len() + 50);
     }
 
     #[test]
@@ -275,6 +322,10 @@ mod tests {
         );
         assert_eq!(Language::from_shebang("#!/bin/bash"), Some(Language::Shell));
         assert_eq!(Language::from_shebang("fn main"), None);
+        assert_eq!(
+            Language::from_shebang("#!/usr/bin/env ruby"),
+            Language::named("Ruby")
+        );
         assert_eq!(
             Language::TypeScript.lsp_id(Path::new("a.tsx")),
             "typescriptreact"

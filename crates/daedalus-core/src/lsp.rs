@@ -539,6 +539,9 @@ impl LspClient {
             Language::Svelte => json!({
                 "configuration": {"typescript": {"tsdk": tsdk()}}
             }),
+            // Some servers (vim-language-server) read fields of the options
+            // without checking for null; an empty object is always safe.
+            Language::Extra(_) => json!({}),
             _ => Value::Null,
         }
     }
@@ -952,6 +955,11 @@ pub fn candidates(lang: Language) -> &'static [ServerCandidate] {
                 accept: None,
             },
             ServerCandidate {
+                exe: "jedi-language-server",
+                args: &[],
+                accept: None,
+            },
+            ServerCandidate {
                 exe: "ruff",
                 args: &["server"],
                 accept: None,
@@ -981,11 +989,18 @@ pub fn candidates(lang: Language) -> &'static [ServerCandidate] {
             args: &[],
             accept: None,
         }],
-        Language::Cpp => &[ServerCandidate {
-            exe: "clangd",
-            args: &["--background-index"],
-            accept: None,
-        }],
+        Language::Cpp => &[
+            ServerCandidate {
+                exe: "clangd",
+                args: &["--background-index"],
+                accept: None,
+            },
+            ServerCandidate {
+                exe: "ccls",
+                args: &[],
+                accept: None,
+            },
+        ],
         Language::Shell => &[ServerCandidate {
             exe: "bash-language-server",
             args: &["start"],
@@ -1026,6 +1041,7 @@ pub fn candidates(lang: Language) -> &'static [ServerCandidate] {
             args: &["--stdio"],
             accept: None,
         }],
+        Language::Extra(_) => lang.extra().map_or(&[], |l| l.servers),
         Language::JavaScript
         | Language::C
         | Language::Scss
@@ -1149,11 +1165,41 @@ pub fn find_server_in(lang: Language, project: Option<&Path>) -> Option<ServerSp
         {
             args.extend(["--java-executable".to_owned(), java.display().to_string()]);
         }
-        Some(ServerSpec {
+        Some(through_node_if_needed(ServerSpec {
             program: found,
             args,
-        })
+        }))
     })
+}
+
+/// An npm program that is a JavaScript file without a working `#!` line
+/// (some bundlers wrap it in a comment) cannot be executed directly; run
+/// it with `node` instead.
+fn through_node_if_needed(spec: ServerSpec) -> ServerSpec {
+    let real = spec
+        .program
+        .canonicalize()
+        .unwrap_or_else(|_| spec.program.clone());
+    let is_js = real
+        .extension()
+        .is_some_and(|e| e == "js" || e == "cjs" || e == "mjs");
+    let mut head = [0u8; 2];
+    let has_shebang = std::fs::File::open(&real)
+        .and_then(|mut f| std::io::Read::read_exact(&mut f, &mut head))
+        .is_ok()
+        && &head == b"#!";
+    if !is_js || has_shebang {
+        return spec;
+    }
+    let Some(node) = locate_exe("node") else {
+        return spec;
+    };
+    let mut args = vec![real.display().to_string()];
+    args.extend(spec.args);
+    ServerSpec {
+        program: node,
+        args,
+    }
 }
 
 #[cfg(test)]
