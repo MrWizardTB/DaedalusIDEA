@@ -119,13 +119,12 @@ impl WindowId {
             | Self::Diff
             | Self::Plugins => Placement::Dialog,
             Self::SearchEverywhere => Placement::Overlay,
-            Self::Project | Self::Structure | Self::Bookmarks => Placement::Left,
-            Self::Run
-            | Self::Terminal
-            | Self::Problems
-            | Self::Debugger
-            | Self::VersionControl
-            | Self::Profiler => Placement::Bottom,
+            Self::Project | Self::Structure | Self::Bookmarks | Self::VersionControl => {
+                Placement::Left
+            }
+            Self::Run | Self::Terminal | Self::Problems | Self::Debugger | Self::Profiler => {
+                Placement::Bottom
+            }
             Self::Gradle | Self::Maven | Self::Database => Placement::Right,
         }
     }

@@ -91,15 +91,21 @@ pub fn show(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
     }
 
     if let Some(w) = state.layout.left {
-        Panel::left("left_tool")
-            .default_size(250.0)
-            .size_range(160.0..=600.0)
+        // Git keeps its own (wider) width, as the right-hand windows do.
+        let (id, width) = match w {
+            WindowId::VersionControl => ("left_tool_git", 380.0),
+            _ => ("left_tool", 250.0),
+        };
+        Panel::left(id)
+            .default_size(width)
+            .size_range(160.0..=700.0)
             .resizable(true)
             .frame(Frame::new().fill(theme::BG_EDITOR))
             .show(ui, |ui| match w {
                 WindowId::Project => project_panel(ui, state, bus),
                 WindowId::Bookmarks => windows::bookmarks::show(ui, state, bus),
                 WindowId::Structure => windows::structure::show(ui, state, bus),
+                WindowId::VersionControl => windows::version_control::body(ui, state, bus),
                 _ => {}
             });
     }
@@ -727,7 +733,6 @@ fn bottom_tool(ui: &mut Ui, state: &AppState, bus: &mut CommandBus, active: Wind
         WindowId::Run => run_console(ui, state),
         WindowId::Terminal => windows::terminal::body(ui, state, bus),
         WindowId::Problems => windows::problems::body(ui, state, bus),
-        WindowId::VersionControl => windows::version_control::body(ui, state, bus),
         WindowId::Profiler => windows::profiler::body(ui, state, bus),
         WindowId::Debugger => windows::debugger::body(ui, state, bus),
         _ => {}

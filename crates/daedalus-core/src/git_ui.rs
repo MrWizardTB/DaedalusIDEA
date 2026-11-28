@@ -48,7 +48,9 @@ pub struct VcsState {
 /// The tabs of the Git tool window's left side.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum VcsTab {
+    /// Changed files and the commit form.
     #[default]
+    Changes,
     Log,
     Stash,
     Remotes,

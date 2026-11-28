@@ -1,7 +1,6 @@
-//! Git tool window (VersionControl artboard): toolbar with branch picker
-//! and Pull / Push / Fetch; on the left the Log of all branches, the Stash
-//! list or the Remotes (by tab), and the commit panel (changed files,
-//! message, options) on the right.
+//! Git tool window, docked in the left sidebar: toolbar with the branch
+//! picker and Pull / Push / Fetch, then tabs: Changes (changed files and
+//! the commit form), the Log of all branches, the Stash list and Remotes.
 
 use daedalus_core::git_ui::{VcsState, VcsTab};
 use daedalus_core::vcs::{ChangeKind, CommitInfo, RemoteInfo, RepoSnapshot, StashEntry};
@@ -12,7 +11,7 @@ use crate::theme;
 use crate::widgets::{self, ButtonKind};
 
 const TOOLBAR_H: f32 = 38.0;
-const LOG_W: f32 = 560.0;
+const TABS_H: f32 = 30.0;
 const ROW_H: f32 = 34.0;
 const FILE_H: f32 = 26.0;
 
@@ -46,7 +45,7 @@ pub fn body(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
             let msg = if state.project.root.is_none() {
                 "Open a project to see its Git history.".to_owned()
             } else {
-                format!("{e}. Initialise one from the terminal with `git init`.")
+                format!("{e}.\nInitialise one with `git init`.")
             };
             return centered(ui, &msg);
         }
@@ -55,34 +54,61 @@ pub fn body(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
     let full = ui.available_rect_before_wrap();
     let bar = Rect::from_min_size(full.min, vec2(full.width(), TOOLBAR_H));
     toolbar(ui, bar, state, snap, bus);
-    let rest = Rect::from_min_max(pos2(full.left(), bar.bottom()), full.max);
-    let log_w = LOG_W.min(rest.width() * 0.5);
-    let log = Rect::from_min_size(rest.min, vec2(log_w, rest.height()));
-    let commit = Rect::from_min_max(pos2(log.right() + 1.0, rest.top()), rest.max);
-    ui.painter().vline(
-        log.right() + 0.5,
-        log.y_range(),
+    let tabs = Rect::from_min_size(pos2(full.left(), bar.bottom()), vec2(full.width(), TABS_H));
+    tab_row(ui, tabs, state, snap, bus);
+    let rest = Rect::from_min_max(pos2(full.left(), tabs.bottom()), full.max);
+    let mut pui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rest)
+            .layout(Layout::top_down(Align::Min)),
+    );
+    pui.set_clip_rect(rest);
+    match v.tab {
+        VcsTab::Changes => commit_panel(&mut pui, state, v, snap, bus),
+        VcsTab::Log => log_panel(&mut pui, v, snap, bus),
+        VcsTab::Stash => stash_panel(&mut pui, v, snap, bus),
+        VcsTab::Remotes => remotes_panel(&mut pui, v, snap, bus),
+    }
+    ui.allocate_rect(full, Sense::hover());
+}
+
+/// Changes · Log · Stash · Remotes, under the toolbar.
+fn tab_row(ui: &mut Ui, row: Rect, state: &AppState, snap: &RepoSnapshot, bus: &mut CommandBus) {
+    ui.painter().rect_filled(row, 0.0, theme::BG_BAR);
+    ui.painter().hline(
+        row.x_range(),
+        row.bottom() - 0.5,
         Stroke::new(1.0, theme::BORDER),
     );
-    let mut lui = ui.new_child(
+    let mut t = ui.new_child(
         egui::UiBuilder::new()
-            .max_rect(log)
-            .layout(Layout::top_down(Align::Min)),
+            .max_rect(row.shrink2(vec2(8.0, 0.0)))
+            .layout(Layout::left_to_right(Align::Center)),
     );
-    lui.set_clip_rect(log);
-    match v.tab {
-        VcsTab::Log => log_panel(&mut lui, v, snap, bus),
-        VcsTab::Stash => stash_panel(&mut lui, v, snap, bus),
-        VcsTab::Remotes => remotes_panel(&mut lui, v, snap, bus),
+    t.spacing_mut().item_spacing.x = 4.0;
+    let count = |name: &str, n: usize| match n {
+        0 => name.to_owned(),
+        n => format!("{name} ({n})"),
+    };
+    for (tab, label) in [
+        (VcsTab::Changes, count("Changes", snap.changes.len())),
+        (VcsTab::Log, "Log".to_owned()),
+        (VcsTab::Stash, count("Stash", snap.stashes.len())),
+        (VcsTab::Remotes, "Remotes".to_owned()),
+    ] {
+        let active = state.vcs.tab == tab;
+        let resp = widgets::header_tab(&mut t, &label, active);
+        if active {
+            t.painter().hline(
+                resp.rect.x_range(),
+                row.bottom() - 1.5,
+                Stroke::new(2.0, theme::ACCENT),
+            );
+        }
+        if resp.clicked() {
+            act(bus, VcsAction::Tab(tab));
+        }
     }
-    let mut cui = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(commit)
-            .layout(Layout::top_down(Align::Min)),
-    );
-    cui.set_clip_rect(commit);
-    commit_panel(&mut cui, state, v, snap, bus);
-    ui.allocate_rect(full, Sense::hover());
 }
 
 fn centered(ui: &mut Ui, msg: &str) {
@@ -128,31 +154,10 @@ fn toolbar(ui: &mut Ui, bar: Rect, state: &AppState, snap: &RepoSnapshot, bus: &
     t.spacing_mut().item_spacing.x = 14.0;
     widgets::text(&mut t, "Git", theme::semibold(13.0), theme::ACCENT);
     branch_picker(&mut t, snap, bus);
-    let stash_label = match snap.stashes.len() {
-        0 => "Stash".to_owned(),
-        n => format!("Stash ({n})"),
-    };
-    for (tab, label) in [
-        (VcsTab::Log, "Log".to_owned()),
-        (VcsTab::Stash, stash_label),
-        (VcsTab::Remotes, "Remotes".to_owned()),
-    ] {
-        let active = state.vcs.tab == tab;
-        let resp = widgets::header_tab(&mut t, &label, active);
-        if active {
-            t.painter().hline(
-                resp.rect.x_range(),
-                bar.bottom() - 1.5,
-                Stroke::new(2.0, theme::ACCENT),
-            );
-        }
-        if resp.clicked() {
-            act(bus, VcsAction::Tab(tab));
-        }
-    }
     if let Some(busy) = &state.vcs.busy {
-        t.add(egui::Spinner::new().size(12.0).color(theme::TEXT_SECONDARY));
-        widgets::text(&mut t, busy, theme::ui_font(12.0), theme::TEXT_SECONDARY);
+        // The sidebar is narrow: the running step shows on hover.
+        t.add(egui::Spinner::new().size(12.0).color(theme::TEXT_SECONDARY))
+            .on_hover_text(busy);
     } else if state.vcs.loading {
         t.add(egui::Spinner::new().size(12.0).color(theme::TEXT_DIM));
     }
@@ -188,7 +193,7 @@ fn toolbar(ui: &mut Ui, bar: Rect, state: &AppState, snap: &RepoSnapshot, bus: &
                 act(bus, VcsAction::Pull);
             }
         });
-        if !state.vcs.last_output.trim().is_empty() {
+        if !state.vcs.last_output.trim().is_empty() && ui.available_width() > 60.0 {
             widgets::text(ui, "Output", theme::ui_font(12.0), theme::TEXT_DIM)
                 .on_hover_text(state.vcs.last_output.trim());
         }
@@ -354,10 +359,10 @@ fn hint_row(ui: &mut Ui, text: &str) {
 fn stash_panel(ui: &mut Ui, v: &VcsState, snap: &RepoSnapshot, bus: &mut CommandBus) {
     section_header(ui, &format!("Stashes · {}", snap.stashes.len()));
     ui.add_space(6.0);
+    // Two rows: the sidebar is narrow.
     ui.horizontal(|ui| {
         ui.add_space(10.0);
-        ui.spacing_mut().item_spacing.x = 8.0;
-        let w = (ui.available_width() - 230.0).max(100.0);
+        let w = (ui.available_width() - 10.0).max(100.0);
         if let Some(m) = widgets::text_input(
             ui,
             "stash_message",
@@ -368,24 +373,32 @@ fn stash_panel(ui: &mut Ui, v: &VcsState, snap: &RepoSnapshot, bus: &mut Command
         ) {
             act(bus, VcsAction::StashMessage(m));
         }
+    });
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        ui.add_space(10.0);
+        ui.spacing_mut().item_spacing.x = 8.0;
         if widgets::checkbox(ui, v.stash_untracked, "Untracked")
             .on_hover_text("Include untracked files (git stash -u)")
             .clicked()
         {
             act(bus, VcsAction::ToggleStashUntracked);
         }
-        let can = !snap.changes.is_empty();
-        let resp = ui.add_enabled_ui(can, |ui| {
-            widgets::button_sized(ui, ButtonKind::Accent, "Stash", Some(70.0), 30.0)
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            ui.add_space(10.0);
+            let can = !snap.changes.is_empty();
+            let resp = ui.add_enabled_ui(can, |ui| {
+                widgets::button_sized(ui, ButtonKind::Accent, "Stash", Some(70.0), 30.0)
+            });
+            let tip = if can {
+                "git stash push"
+            } else {
+                "No local changes"
+            };
+            if resp.inner.on_hover_text(tip).clicked() {
+                act(bus, VcsAction::StashSave);
+            }
         });
-        let tip = if can {
-            "git stash push"
-        } else {
-            "No local changes"
-        };
-        if resp.inner.on_hover_text(tip).clicked() {
-            act(bus, VcsAction::StashSave);
-        }
     });
     ui.add_space(6.0);
     if snap.stashes.is_empty() {
@@ -407,7 +420,7 @@ fn stash_panel(ui: &mut Ui, v: &VcsState, snap: &RepoSnapshot, bus: &mut Command
 }
 
 fn stash_row(ui: &mut Ui, s: &StashEntry, bus: &mut CommandBus) {
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), Sense::hover());
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 54.0), Sense::hover());
     if resp.hovered() {
         ui.painter().rect_filled(rect, 0.0, theme::HOVER);
     }
@@ -416,17 +429,18 @@ fn stash_row(ui: &mut Ui, s: &StashEntry, bus: &mut CommandBus) {
         rect.bottom() - 0.5,
         Stroke::new(1.0, theme::BG_BUTTON),
     );
-    let buttons_w = 190.0;
-    let text_w = (rect.width() - buttons_w - 20.0).max(60.0);
+    // Name and buttons on the first line, the message across the second.
+    let buttons_w = 170.0;
+    let text_w = rect.width() - 20.0;
     ui.painter().text(
-        pos2(rect.left() + 10.0, rect.top() + 7.0),
+        pos2(rect.left() + 10.0, rect.top() + 9.0),
         Align2::LEFT_TOP,
         format!("stash@{{{}}} · {}", s.index, s.short),
         theme::mono(11.5),
         theme::TEXT_DIM,
     );
     ui.painter().text(
-        pos2(rect.left() + 10.0, rect.top() + 24.0),
+        pos2(rect.left() + 10.0, rect.top() + 33.0),
         Align2::LEFT_TOP,
         widgets::elide(ui, &s.message, theme::ui_font(12.5), text_w),
         theme::ui_font(12.5),
@@ -434,7 +448,7 @@ fn stash_row(ui: &mut Ui, s: &StashEntry, bus: &mut CommandBus) {
     );
     let b = Rect::from_min_max(
         pos2(rect.right() - buttons_w, rect.top()),
-        pos2(rect.right() - 10.0, rect.bottom()),
+        pos2(rect.right() - 10.0, rect.top() + 30.0),
     );
     let mut bui = ui.new_child(
         egui::UiBuilder::new()
@@ -468,24 +482,15 @@ fn remotes_panel(ui: &mut Ui, v: &VcsState, snap: &RepoSnapshot, bus: &mut Comma
     let editing = snap.remotes.iter().any(|r| r.name == v.remote_name.trim());
     section_header(ui, &format!("Remotes · {}", snap.remotes.len()));
     ui.add_space(6.0);
+    // Name and Add on the first row, the URL below: the sidebar is narrow.
     ui.horizontal(|ui| {
         ui.add_space(10.0);
         ui.spacing_mut().item_spacing.x = 8.0;
+        let w = (ui.available_width() - 92.0).max(80.0);
         if let Some(n) =
-            widgets::text_input(ui, "remote_name", &v.remote_name, 100.0, "origin", false)
+            widgets::text_input(ui, "remote_name", &v.remote_name, w, "Name (origin)", false)
         {
             act(bus, VcsAction::RemoteName(n));
-        }
-        let w = (ui.available_width() - 100.0).max(120.0);
-        if let Some(u) = widgets::text_input(
-            ui,
-            "remote_url",
-            &v.remote_url,
-            w,
-            "https://… or git@host:user/repo.git",
-            true,
-        ) {
-            act(bus, VcsAction::RemoteUrl(u));
         }
         let ok = !v.remote_name.trim().is_empty() && !v.remote_url.trim().is_empty();
         let (label, tip) = if editing {
@@ -498,6 +503,21 @@ fn remotes_panel(ui: &mut Ui, v: &VcsState, snap: &RepoSnapshot, bus: &mut Comma
         });
         if resp.inner.on_hover_text(tip).clicked() {
             act(bus, VcsAction::RemoteSave);
+        }
+    });
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        ui.add_space(10.0);
+        let w = (ui.available_width() - 10.0).max(100.0);
+        if let Some(u) = widgets::text_input(
+            ui,
+            "remote_url",
+            &v.remote_url,
+            w,
+            "https://… or git@host:user/repo.git",
+            true,
+        ) {
+            act(bus, VcsAction::RemoteUrl(u));
         }
     });
     ui.add_space(6.0);
@@ -521,7 +541,8 @@ fn remotes_panel(ui: &mut Ui, v: &VcsState, snap: &RepoSnapshot, bus: &mut Comma
 }
 
 fn remote_row(ui: &mut Ui, r: &RemoteInfo, idle: bool, bus: &mut CommandBus) {
-    let h = if r.push_url.is_some() { 58.0 } else { 44.0 };
+    // Name and buttons on the first line, the URLs across the lines below.
+    let h = if r.push_url.is_some() { 70.0 } else { 54.0 };
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
     if resp.hovered() {
         ui.painter().rect_filled(rect, 0.0, theme::HOVER);
@@ -531,17 +552,22 @@ fn remote_row(ui: &mut Ui, r: &RemoteInfo, idle: bool, bus: &mut CommandBus) {
         rect.bottom() - 0.5,
         Stroke::new(1.0, theme::BG_BUTTON),
     );
-    let buttons_w = 200.0;
-    let text_w = (rect.width() - buttons_w - 20.0).max(60.0);
+    let buttons_w = 190.0;
+    let text_w = rect.width() - 20.0;
     ui.painter().text(
-        pos2(rect.left() + 10.0, rect.top() + 7.0),
+        pos2(rect.left() + 10.0, rect.top() + 8.0),
         Align2::LEFT_TOP,
-        &r.name,
+        widgets::elide(
+            ui,
+            &r.name,
+            theme::semibold(13.0),
+            rect.width() - buttons_w - 20.0,
+        ),
         theme::semibold(13.0),
         theme::TEXT_EMPHASIS,
     );
     ui.painter().text(
-        pos2(rect.left() + 10.0, rect.top() + 25.0),
+        pos2(rect.left() + 10.0, rect.top() + 33.0),
         Align2::LEFT_TOP,
         widgets::elide(ui, &r.url, theme::mono(11.5), text_w),
         theme::mono(11.5),
@@ -549,7 +575,7 @@ fn remote_row(ui: &mut Ui, r: &RemoteInfo, idle: bool, bus: &mut CommandBus) {
     );
     if let Some(p) = &r.push_url {
         ui.painter().text(
-            pos2(rect.left() + 10.0, rect.top() + 40.0),
+            pos2(rect.left() + 10.0, rect.top() + 50.0),
             Align2::LEFT_TOP,
             widgets::elide(ui, &format!("push: {p}"), theme::mono(11.5), text_w),
             theme::mono(11.5),
@@ -558,7 +584,7 @@ fn remote_row(ui: &mut Ui, r: &RemoteInfo, idle: bool, bus: &mut CommandBus) {
     }
     let b = Rect::from_min_max(
         pos2(rect.right() - buttons_w, rect.top()),
-        pos2(rect.right() - 10.0, rect.top() + 44.0),
+        pos2(rect.right() - 10.0, rect.top() + 30.0),
     );
     let mut bui = ui.new_child(
         egui::UiBuilder::new()
@@ -818,8 +844,8 @@ fn commit_panel(
     if widgets::checkbox(&mut o, v.sign_off, "Sign off").clicked() {
         act(bus, VcsAction::ToggleSignOff);
     }
-    if widgets::checkbox(&mut o, v.run_hooks, "Run pre-commit checks")
-        .on_hover_text(".git/hooks/pre-commit, when present")
+    if widgets::checkbox(&mut o, v.run_hooks, "Pre-commit checks")
+        .on_hover_text("Run .git/hooks/pre-commit, when present")
         .clicked()
     {
         act(bus, VcsAction::ToggleHooks);
@@ -846,12 +872,15 @@ fn commit_panel(
         }
     });
     if snap.identity.is_none() {
-        widgets::text(
-            &mut b,
+        let w = b.available_width();
+        let text = widgets::elide(
+            &b,
             "Set git user.name / user.email to commit",
             theme::ui_font(12.0),
-            theme::WARNING,
+            w,
         );
+        widgets::text(&mut b, text, theme::ui_font(12.0), theme::WARNING)
+            .on_hover_text("git config --global user.name / user.email");
     } else if state.status.error && !state.status.activity.is_empty() {
         let w = b.available_width();
         let text = widgets::elide(&b, &state.status.activity, theme::ui_font(12.0), w);

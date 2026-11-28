@@ -157,17 +157,18 @@ fn git_window_lists_log_and_changes_and_opens_a_diff() {
         }
     }
     h.settle();
+    // Git sits in the left sidebar, in place of the Project tree.
+    assert_eq!(h.state.layout.left, Some(WindowId::VersionControl));
     for s in [
         "Git",
-        "LOG · ALL BRANCHES",
-        "Initial maze generator",
-        "mira.l",
+        "Changes (2)",
+        "Log",
         "COMMIT · 2 CHANGED FILES",
         "src/main.rs",
         "src/Backtracker.rs",
         "Amend",
         "Sign off",
-        "Run pre-commit checks",
+        "Pre-commit checks",
         "Commit & Push…",
         "Pull",
         "Fetch",
@@ -207,6 +208,11 @@ fn git_window_lists_log_and_changes_and_opens_a_diff() {
     assert!(h.has("No differences"));
     h.key(Key::Escape);
     assert_eq!(h.state.dialog, None);
+    // The Log tab lists the commits.
+    h.click("Log");
+    for s in ["LOG · ALL BRANCHES", "Initial maze generator", "mira.l"] {
+        assert!(h.has(s), "{s:?} missing in log: {:?}", h.texts);
+    }
     let _ = std::fs::remove_dir_all(dir);
 }
 
