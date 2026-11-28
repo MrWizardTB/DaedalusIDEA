@@ -1,6 +1,7 @@
-# Build, test and package daedalusIDEA on Linux, macOS and Windows.
+# Build, test and package daedalusIDEA and its 15 editions on Linux, macOS and Windows.
 # - Every run (manual or tag) uploads the packages as workflow artifacts.
 # - Pushing a tag like v0.2.0 also creates a GitHub release with them.
+# - Manual runs can limit the editions: Run workflow › editions = "rust,go" (default: all).
 # Optional secrets: MACOS_SIGN_IDENTITY / MACOS_CERT_P12 / MACOS_CERT_PASSWORD,
 # WINDOWS_SIGN_PFX_BASE64 / WINDOWS_SIGN_PASSWORD. Without them builds are unsigned.
 name: release
@@ -9,6 +10,10 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      editions:
+        description: 'Comma-separated slugs from packaging/editions.tsv ("default" = all-languages build), or "all"'
+        default: all
 
 permissions:
   contents: write
@@ -17,9 +22,11 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  linux:
-    # Oldest supported Ubuntu: the binary then runs on newer glibc too.
+  # Tests once (all-languages build + isolation suite), and picks the editions.
+  test:
     runs-on: ubuntu-22.04
+    outputs:
+      editions: ${{ steps.pick.outputs.editions }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -31,22 +38,69 @@ jobs:
             libxrandr-dev libxi-dev libgl1-mesa-dev zlib1g-dev
       - name: Test
         run: cargo test --release --workspace
+      - name: Pick editions
+        id: pick
+        env:
+          WANT: ${{ github.event.inputs.editions || 'all' }}
+        run: |
+          all=$(awk -F'\t' '!/^#/ && NF { print $2 }' packaging/editions.tsv)
+          if [ "$WANT" = all ]; then list="default $all"; else list=$(echo "$WANT" | tr ',' ' '); fi
+          for s in $list; do
+            [ "$s" = default ] || echo "$all" | grep -qx "$s" || { echo "unknown edition $s"; exit 1; }
+          done
+          echo "editions=$(printf '%s\n' $list | jq -R . | jq -cs .)" >> "$GITHUB_OUTPUT"
+
+  linux:
+    needs: test
+    runs-on: ubuntu-22.04 # oldest supported glibc: the binary runs on newer ones too
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: ${{ fromJSON(needs.test.outputs.editions) }}
+    env:
+      EDITION: ${{ matrix.edition != 'default' && matrix.edition || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: System libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev \
+            libxrandr-dev libxi-dev libgl1-mesa-dev zlib1g-dev
+          pip install pillow
+      - name: Edition tests
+        if: env.EDITION != ''
+        run: cargo test -q -p daedalus-core --features "edition-$EDITION"
       - name: Package
         run: scripts/package-linux
       - uses: actions/upload-artifact@v4
         with:
-          name: linux
+          name: linux-${{ matrix.edition }}
           path: dist/*
 
   macos:
+    needs: test
     runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: ${{ fromJSON(needs.test.outputs.editions) }}
     env:
+      EDITION: ${{ matrix.edition != 'default' && matrix.edition || '' }}
       HAS_CERT: ${{ secrets.MACOS_CERT_P12 != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pillow
       - name: Import signing certificate
         if: env.HAS_CERT == 'true'
         env:
@@ -66,18 +120,28 @@ jobs:
         run: scripts/package-macos
       - uses: actions/upload-artifact@v4
         with:
-          name: macos
+          name: macos-${{ matrix.edition }}
           path: dist/*
 
   windows:
+    needs: test
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: ${{ fromJSON(needs.test.outputs.editions) }}
     env:
+      EDITION: ${{ matrix.edition != 'default' && matrix.edition || '' }}
       HAS_CERT: ${{ secrets.WINDOWS_SIGN_PFX_BASE64 != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pillow
       - name: Inno Setup
         run: choco install innosetup --no-progress -y
       - name: Signing certificate
@@ -95,7 +159,7 @@ jobs:
         run: .\scripts\package-windows.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: windows
+          name: windows-${{ matrix.edition }}
           path: dist/*
 
   release:

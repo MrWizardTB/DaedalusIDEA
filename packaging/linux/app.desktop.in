@@ -1,12 +1,12 @@
 [Desktop Entry]
 Type=Application
-Name=daedalusIDEA
+Name=@NAME@
 GenericName=Integrated Development Environment
-Comment=Build your way out of any labyrinth
-Exec=daedalus %F
-Icon=dev.daedalus.IDEA
+Comment=@SUMMARY@
+Exec=@BIN@ %F
+Icon=@APP_ID@
 Terminal=false
 Categories=Development;IDE;TextEditor;
-Keywords=code;editor;ide;rust;kotlin;python;
+Keywords=code;editor;ide;
 MimeType=inode/directory;text/plain;text/x-rust;text/x-python;text/x-csrc;text/x-c++src;text/x-java;text/x-kotlin;
-StartupWMClass=daedalus
+StartupWMClass=@APP_ID@

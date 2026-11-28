@@ -3,13 +3,13 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleName</key>
-    <string>daedalusIDEA</string>
+    <string>@NAME@</string>
     <key>CFBundleDisplayName</key>
-    <string>daedalusIDEA</string>
+    <string>@NAME@</string>
     <key>CFBundleIdentifier</key>
-    <string>dev.daedalus.IDEA</string>
+    <string>@APP_ID@</string>
     <key>CFBundleExecutable</key>
-    <string>daedalus</string>
+    <string>@BIN@</string>
     <key>CFBundleIconFile</key>
     <string>daedalus</string>
     <key>CFBundlePackageType</key>

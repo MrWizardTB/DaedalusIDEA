@@ -18,8 +18,9 @@ daedalus-app  ──►  daedalus-ui  ──►  daedalus-core
 ## Hub types (most connected — changes here ripple everywhere)
 | Symbol | Where | Role |
 |---|---|---|
+| (uncommitted) | Editions phase 2: per-edition accent icons with badges (`make-icons.py --editions`), `EDITION=` in all packaging scripts (desktop/plist templates, Inno AppId per edition), `scripts/build-editions`, 16×3 CI matrix; old env-var `scripts/editions` removed. See [[Editions]] | scripts, packaging, .github, ui assets |
+| fe20b7a | Editions phase 1: `packaging/editions.tsv` + core `build.rs` → `daedalus_core::edition`; `edition-<slug>` features (≤1, none = all-languages build); per-edition dirs, child env (`lsp::tool_command`/`tool_env`), `.daedalus/<slug>/` project files, language/tool-window filters; `tests/edition_isolation.rs` | core (new module, config, servers, lsp, run, bookmarks, debug, profiler), ui, app |
 | (uncommitted) | Run Current File: assembly (`.s` via cc, `.asm` via nasm) and C# (`dotnet run`); `cpp` edition is now C-family (C, C++, C#, assembly; one run config each); LICENSE-MIT/APACHE added | run.rs, scripts/editions, repo root |
-| (uncommitted) | `scripts/editions`: 10 isolated editions (java, web, python, rust, go, cpp, kotlin, data, ultimate, lite) via env-var profiles, no code change. See [[Editions]] | scripts, docs |
 | `Command` | core/command.rs | every user action; UI → bus → `AppState::apply` |
 | `AppState` | core/state.rs | single source of truth; `apply` returns effects for app |
 | `CommandBus` | core/command.rs | queue between UI and state |
@@ -42,6 +43,7 @@ serde, serde_json, toml, resvg (*approval still pending*).
 ## Invariants / gotchas
 - Security: never execute or load code from the opened project without an explicit user action (Run, Debug, terminal). Servers start on file open, so they must come from PATH, toolchains or the IDE folder only (test `never_runs_servers_from_the_project`).
 - Run configs are split into words, not run by a shell: use `sh -c "…"` for `&&`/pipes.
+- Editions: user folders come from `edition::Dirs`, child processes from `lsp::tool_command` (never `Command::new` directly), project files from `edition::project_file` — or isolation breaks (test `edition_isolation`). At most one `edition-*` feature; `--all-features` does not build.
 - An effect returned from `AppState::apply` must have a handler in `app.rs::effect()`;
   unhandled ones now report "Internal error: nothing handles …" (bug fixed in 6f0a8bf).
 - Build only via `scripts/cargo-safe …`; never two builds at once.

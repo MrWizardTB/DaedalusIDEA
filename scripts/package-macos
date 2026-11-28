@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Build and package daedalusIDEA for macOS. Run on a Mac (Xcode command line tools).
-#   dist/daedalusIDEA-<ver>-macos-universal.dmg   (Apple Silicon + Intel in one .app)
-#   dist/daedalusIDEA-<ver>-macos-universal.zip   (the .app zipped, for direct download)
+# Build and package daedalusIDEA (or one edition) for macOS. Run on a Mac (Xcode CLT).
+#   dist/<app>-<ver>-macos-universal.dmg   (Apple Silicon + Intel in one .app)
+#   dist/<app>-<ver>-macos-universal.zip   (the .app zipped, for direct download)
+# <app> = daedalusIDEA or daedalusIDEA-<slug>; the bundle is "<product name>.app".
 # Signing (optional): MACOS_SIGN_IDENTITY="Developer ID Application: …"
 # Notarizing (optional, needs signing): MACOS_NOTARY_PROFILE=<notarytool keychain profile>
-# Usage: scripts/package-macos [--no-build]
+# Usage: [EDITION=<slug>] scripts/package-macos [--no-build]
 set -euo pipefail
 source "$(dirname "$0")/package-common.sh"
 [[ "$(uname -s)" == Darwin ]] || { echo "run this on macOS" >&2; exit 1; }
@@ -19,7 +20,8 @@ fi
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
-APPDIR="$WORK/$APP.app"
+ICONS="$(icon_dir "$WORK")"
+APPDIR="$WORK/$PRODUCT.app"
 mkdir -p "$APPDIR/Contents/MacOS" "$APPDIR/Contents/Resources"
 
 # Universal binary.
@@ -27,15 +29,15 @@ lipo -create -output "$APPDIR/Contents/MacOS/$BIN" \
     "$ROOT/target/aarch64-apple-darwin/dist/$BIN" \
     "$ROOT/target/x86_64-apple-darwin/dist/$BIN"
 
-sed "s/@VERSION@/$VERSION/g" "$ROOT/packaging/macos/Info.plist" > "$APPDIR/Contents/Info.plist"
+XML=1 render <"$ROOT/packaging/macos/Info.plist" >"$APPDIR/Contents/Info.plist"
 
 # .icns from the committed PNGs.
 ICONSET="$WORK/daedalus.iconset"
 mkdir -p "$ICONSET"
 for n in 16 32 128 256 512; do
-    cp "$ROOT/packaging/icons/daedalus-$n.png" "$ICONSET/icon_${n}x${n}.png"
+    cp "$ICONS/daedalus-$n.png" "$ICONSET/icon_${n}x${n}.png"
     d=$((n * 2))
-    cp "$ROOT/packaging/icons/daedalus-$d.png" "$ICONSET/icon_${n}x${n}@2x.png"
+    cp "$ICONS/daedalus-$d.png" "$ICONSET/icon_${n}x${n}@2x.png"
 done
 iconutil -c icns "$ICONSET" -o "$APPDIR/Contents/Resources/daedalus.icns"
 
@@ -58,7 +60,7 @@ STAGE="$WORK/dmg"
 mkdir -p "$STAGE"
 cp -R "$APPDIR" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
-hdiutil create -quiet -volname "$APP" -srcfolder "$STAGE" -ov -format UDZO "$DIST/$NAME.dmg"
+hdiutil create -quiet -volname "$PRODUCT" -srcfolder "$STAGE" -ov -format UDZO "$DIST/$NAME.dmg"
 echo "built $DIST/$NAME.dmg"
 
 if [[ -n "${MACOS_SIGN_IDENTITY:-}" && -n "${MACOS_NOTARY_PROFILE:-}" ]]; then
