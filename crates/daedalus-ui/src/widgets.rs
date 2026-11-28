@@ -150,7 +150,7 @@ pub fn button_sized(
         };
         let p = ui.painter();
         p.rect(rect, 4.0, fill, stroke, StrokeKind::Inside);
-        let pos = if width.is_some() && kind == ButtonKind::Accent && w > 200.0 {
+        let pos = if width.is_some() && w > 200.0 {
             egui::pos2(rect.left() + 14.0, rect.center().y - galley.size().y / 2.0)
         } else {
             rect.center() - galley.size() / 2.0
@@ -327,4 +327,210 @@ pub fn filter_chip(ui: &mut Ui, text: &str, active: bool) -> Response {
     ui.painter()
         .galley(rect.center() - galley.size() / 2.0, galley, fg);
     resp
+}
+
+/// Small grey label above a form field ("Project name").
+pub fn field_label(ui: &mut Ui, label: &str) {
+    text(ui, label, theme::ui_font(12.0), theme::TEXT_SECONDARY);
+}
+
+/// Single-line text box of `width` × `height`. Returns the new text when the
+/// user edited it (views are stateless: the caller turns it into a command).
+pub fn text_input(
+    ui: &mut Ui,
+    id_salt: impl std::hash::Hash + std::fmt::Debug,
+    value: &str,
+    width: f32,
+    hint: &str,
+    mono: bool,
+) -> Option<String> {
+    text_input_sized(ui, id_salt, value, vec2(width, 30.0), hint, mono, false).0
+}
+
+/// As [`text_input`], with the response and an error outline.
+pub fn text_input_sized(
+    ui: &mut Ui,
+    id_salt: impl std::hash::Hash + std::fmt::Debug,
+    value: &str,
+    size: egui::Vec2,
+    hint: &str,
+    mono: bool,
+    error: bool,
+) -> (Option<String>, Response) {
+    let mut s = value.to_owned();
+    let font = if mono {
+        theme::mono(12.0)
+    } else {
+        theme::ui_font(13.0)
+    };
+    let edit = egui::TextEdit::singleline(&mut s)
+        .id_salt(id_salt)
+        .font(font)
+        .text_color(theme::TEXT_EMPHASIS)
+        .hint_text(egui::RichText::new(hint).color(theme::TEXT_DIM))
+        .margin(egui::Margin::symmetric(10, 7))
+        .align(egui::Align2::LEFT_CENTER);
+    let resp = ui.add_sized(size, edit);
+    if error {
+        ui.painter().rect_stroke(
+            resp.rect,
+            4.0,
+            Stroke::new(1.0, theme::ERROR),
+            StrokeKind::Inside,
+        );
+    }
+    let changed = resp.changed() && s != value;
+    (changed.then_some(s), resp)
+}
+
+/// Labelled text field with an optional error line underneath.
+pub fn labelled_input(
+    ui: &mut Ui,
+    label: &str,
+    value: &str,
+    width: f32,
+    error: Option<&str>,
+    mono: bool,
+) -> Option<String> {
+    let mut out = None;
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 6.0;
+        field_label(ui, label);
+        out = text_input_sized(
+            ui,
+            label,
+            value,
+            vec2(width, 32.0),
+            "",
+            mono,
+            error.is_some(),
+        )
+        .0;
+        if let Some(e) = error {
+            text(ui, e, theme::ui_font(12.0), theme::ERROR);
+        }
+    });
+    out
+}
+
+/// Styled drop-down. `options` are (label, selected); returns the clicked index.
+pub fn dropdown(
+    ui: &mut Ui,
+    id_salt: impl std::hash::Hash + std::fmt::Debug,
+    current: &str,
+    width: f32,
+    options: &[(&str, bool)],
+) -> Option<usize> {
+    let mut picked = None;
+    ui.scope(|ui| {
+        let w = &mut ui.visuals_mut().widgets;
+        for s in [&mut w.inactive, &mut w.hovered, &mut w.active, &mut w.open] {
+            s.weak_bg_fill = theme::BG_EDITOR;
+            s.bg_stroke = Stroke::new(1.0, theme::BORDER_INPUT);
+            s.fg_stroke = Stroke::new(1.0, theme::TEXT_EMPHASIS);
+        }
+        ui.spacing_mut().interact_size.y = 32.0;
+        egui::ComboBox::from_id_salt(id_salt)
+            .selected_text(egui::RichText::new(current).color(theme::TEXT_EMPHASIS))
+            .width(width)
+            .height(320.0)
+            .show_ui(ui, |ui| {
+                for (i, (label, selected)) in options.iter().enumerate() {
+                    if ui.selectable_label(*selected, *label).clicked() {
+                        picked = Some(i);
+                    }
+                }
+            });
+    });
+    picked
+}
+
+/// Blue link text ("Keymap cheat sheet").
+pub fn link(ui: &mut Ui, label: &str) -> Response {
+    let galley = ui
+        .painter()
+        .layout_no_wrap(label.into(), theme::ui_font(13.0), theme::INFO);
+    let (rect, resp) = ui.allocate_exact_size(galley.size(), Sense::click());
+    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+    if resp.hovered() {
+        ui.painter().hline(
+            rect.x_range(),
+            rect.bottom() - 0.5,
+            Stroke::new(1.0, theme::INFO),
+        );
+    }
+    ui.painter().galley(rect.min, galley, theme::INFO);
+    resp
+}
+
+/// Navigation row in a dialog's left column (selected: blue fill).
+pub fn nav_item(ui: &mut Ui, label: &str, selected: bool, dim: bool) -> Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::click());
+    let bg = if selected {
+        Some(theme::SELECTION)
+    } else if resp.hovered() {
+        Some(theme::HOVER)
+    } else {
+        None
+    };
+    if let Some(bg) = bg {
+        ui.painter().rect_filled(rect, 4.0, bg);
+    }
+    let color = match (selected, dim) {
+        (true, _) => theme::TEXT_EMPHASIS,
+        (false, true) => theme::TEXT_DIM,
+        (false, false) => theme::TEXT,
+    };
+    ui.painter().text(
+        egui::pos2(rect.left() + 10.0, rect.center().y),
+        Align2::LEFT_CENTER,
+        label,
+        theme::ui_font(13.0),
+        color,
+    );
+    resp
+}
+
+/// Key / value row with a hairline under it (Project Structure, Review).
+pub fn kv_row(ui: &mut Ui, key: &str, value: &str, mono: bool, last: bool, line: Color32) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::hover());
+    let p = ui.painter();
+    p.text(
+        egui::pos2(rect.left(), rect.center().y),
+        Align2::LEFT_CENTER,
+        key,
+        theme::ui_font(13.0),
+        theme::TEXT_SECONDARY,
+    );
+    let font = if mono {
+        theme::mono(12.0)
+    } else {
+        theme::ui_font(13.0)
+    };
+    let key_w = 180.0f32.min(rect.width() / 2.0);
+    let clip = egui::Rect::from_min_max(egui::pos2(rect.left() + key_w, rect.top()), rect.max);
+    p.with_clip_rect(clip.intersect(p.clip_rect())).text(
+        egui::pos2(rect.right(), rect.center().y),
+        Align2::RIGHT_CENTER,
+        value,
+        font,
+        theme::TEXT_EMPHASIS,
+    );
+    if !last {
+        p.hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, line));
+    }
+}
+
+/// Rounded card (BG_CARD fill) around `add`.
+pub fn card<R>(ui: &mut Ui, pad: egui::Margin, add: impl FnOnce(&mut Ui) -> R) -> R {
+    egui::Frame::new()
+        .fill(theme::BG_CARD)
+        .stroke(Stroke::new(1.0, theme::BG_EDITOR))
+        .corner_radius(8)
+        .inner_margin(pad)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            add(ui)
+        })
+        .inner
 }

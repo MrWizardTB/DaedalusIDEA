@@ -60,6 +60,20 @@ pub const SKIPPED_DIRS: &[&str] = &[
 ];
 
 /// `/home/me/dev/x` → `~/dev/x`.
+/// `~/x` → `$HOME/x`; other paths unchanged.
+pub fn expand_tilde(path: &str) -> PathBuf {
+    let path = path.trim();
+    match (
+        path.strip_prefix('~'),
+        std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")),
+    ) {
+        (Some(rest), Some(home)) if rest.is_empty() || rest.starts_with(['/', '\\']) => {
+            PathBuf::from(home).join(rest.trim_start_matches(['/', '\\']))
+        }
+        _ => PathBuf::from(path),
+    }
+}
+
 pub fn tilde(path: &Path) -> String {
     if let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))
         && let Ok(rest) = path.strip_prefix(&home)

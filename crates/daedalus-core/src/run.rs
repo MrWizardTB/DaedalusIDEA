@@ -1,35 +1,357 @@
-//! Run configurations (cargo / Gradle) and Run-console output handling.
+//! Run configurations and Run-console output handling.
+//!
+//! A [`RunConfig`] is what the Run/Debug Configurations dialog edits; it is
+//! stored per project in `.daedalus/run.toml`. Projects without that file
+//! get configurations [`detect`]ed from their build files. [`RunConfig::launch`]
+//! turns a configuration into the concrete process to start, applying the
+//! build settings (extra cargo args, Gradle wrapper / offline) at that point.
 
 use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
 
 use crate::config::Config;
 use crate::state::ConsoleKind;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum RunKind {
     Cargo,
     Gradle,
+    Maven,
+    Npm,
+    Go,
+    Uv,
+    /// Any executable with arguments.
+    Shell,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+impl RunKind {
+    pub const ALL: [Self; 7] = [
+        Self::Cargo,
+        Self::Gradle,
+        Self::Maven,
+        Self::Npm,
+        Self::Go,
+        Self::Uv,
+        Self::Shell,
+    ];
+
+    /// Group heading in the dialog's list.
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Cargo => "Cargo",
+            Self::Gradle => "Gradle",
+            Self::Maven => "Maven",
+            Self::Npm => "npm",
+            Self::Go => "Go",
+            Self::Uv => "Python (uv)",
+            Self::Shell => "Shell command",
+        }
+    }
+
+    /// Label of the `command` field for this kind.
+    pub fn command_label(self) -> &'static str {
+        match self {
+            Self::Cargo => "Cargo command",
+            Self::Gradle => "Tasks",
+            Self::Maven => "Goals",
+            Self::Npm => "Script",
+            Self::Go => "Package",
+            Self::Uv => "Command",
+            Self::Shell => "Executable and arguments",
+        }
+    }
+
+    /// Default `command` for a new configuration of this kind.
+    pub fn default_command(self) -> &'static str {
+        match self {
+            Self::Cargo => "run",
+            Self::Gradle => "run",
+            Self::Maven => "compile exec:java",
+            Self::Npm => "dev",
+            Self::Go => ".",
+            Self::Uv => "python main.py",
+            Self::Shell => "",
+        }
+    }
+}
+
+/// Working directory placeholder, expanded at launch.
+pub const PROJECT_DIR: &str = "$PROJECT_DIR$";
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct RunConfig {
     /// Shown in the toolbar pill and the Run tab chip.
     pub name: String,
     pub kind: RunKind,
+    /// Kind-specific: cargo subcommand and flags, Gradle tasks, Maven goals,
+    /// npm script, Go package, uv command, or the shell command line.
+    pub command: String,
+    /// Arguments for the program itself (after `--`, `--args=`, …).
+    pub program_args: String,
+    /// `$PROJECT_DIR$`-relative or absolute; empty means the project root.
+    pub working_dir: String,
+    /// `KEY=value` pairs separated by `;` or newlines.
+    pub env: String,
+    /// Save modified editors before starting.
+    pub save_before_launch: bool,
+    /// Bring the Run tool window forward on start.
+    pub activate_tool_window: bool,
+    /// Starting while this configuration runs restarts it instead of refusing.
+    pub restart_if_running: bool,
+}
+
+impl Default for RunConfig {
+    fn default() -> Self {
+        Self::new("Unnamed", RunKind::Shell)
+    }
+}
+
+impl RunConfig {
+    pub fn new(name: impl Into<String>, kind: RunKind) -> Self {
+        Self {
+            name: name.into(),
+            kind,
+            command: kind.default_command().into(),
+            program_args: String::new(),
+            working_dir: PROJECT_DIR.into(),
+            env: String::new(),
+            save_before_launch: true,
+            activate_tool_window: true,
+            restart_if_running: false,
+        }
+    }
+
+    /// The process to start, with build settings applied.
+    pub fn launch(&self, root: &Path, config: &Config) -> Result<Launch, String> {
+        let command = split_args(&self.command)?;
+        let program_args = split_args(&self.program_args)?;
+        let env = parse_env(&self.env)?;
+        let cwd = self.resolve_cwd(root);
+        let mut args: Vec<String> = Vec::new();
+        let mut extra_env: Vec<(String, String)> = Vec::new();
+        let program = match self.kind {
+            RunKind::Cargo => {
+                let mut it = command.into_iter();
+                args.push(it.next().unwrap_or_else(|| "run".into()));
+                args.extend(["--color".into(), "never".into()]);
+                args.extend(it);
+                args.extend(
+                    config
+                        .build
+                        .cargo_args
+                        .split_whitespace()
+                        .map(str::to_owned),
+                );
+                if !program_args.is_empty() {
+                    args.push("--".into());
+                    args.extend(program_args);
+                }
+                extra_env.push(("CARGO_TERM_COLOR".into(), "never".into()));
+                "cargo".to_owned()
+            }
+            RunKind::Gradle => {
+                args.extend(command);
+                args.push("--console=plain".into());
+                if config.build.gradle_offline {
+                    args.push("--offline".into());
+                }
+                if !self.program_args.trim().is_empty() {
+                    args.push(format!("--args={}", self.program_args.trim()));
+                }
+                wrapper_or(root, config.build.gradle_use_wrapper, "gradlew", "gradle")
+            }
+            RunKind::Maven => {
+                args.push("-B".into());
+                args.extend(command);
+                if !self.program_args.trim().is_empty() {
+                    args.push(format!("-Dexec.args={}", self.program_args.trim()));
+                }
+                wrapper_or(root, true, "mvnw", "mvn")
+            }
+            RunKind::Npm => {
+                args.push("run".into());
+                args.extend(command);
+                if !program_args.is_empty() {
+                    args.push("--".into());
+                    args.extend(program_args);
+                }
+                extra_env.push(("FORCE_COLOR".into(), "0".into()));
+                "npm".to_owned()
+            }
+            RunKind::Go => {
+                args.push("run".into());
+                if command.is_empty() {
+                    args.push(".".into());
+                }
+                args.extend(command);
+                args.extend(program_args);
+                "go".to_owned()
+            }
+            RunKind::Uv => {
+                args.push("run".into());
+                args.extend(command);
+                args.extend(program_args);
+                extra_env.push(("NO_COLOR".into(), "1".into()));
+                "uv".to_owned()
+            }
+            RunKind::Shell => {
+                let mut it = command.into_iter();
+                let program = it
+                    .next()
+                    .ok_or_else(|| format!("“{}” has no command to run", self.name))?;
+                args.extend(it);
+                args.extend(program_args);
+                program
+            }
+        };
+        extra_env.extend(env);
+        Ok(Launch {
+            name: self.name.clone(),
+            program,
+            args,
+            cwd,
+            env: extra_env,
+        })
+    }
+
+    pub fn resolve_cwd(&self, root: &Path) -> PathBuf {
+        let wd = self.working_dir.trim();
+        if wd.is_empty() || wd == PROJECT_DIR {
+            return root.to_path_buf();
+        }
+        let expanded = match wd.strip_prefix(PROJECT_DIR) {
+            Some(rest) => root.join(rest.trim_start_matches(['/', '\\'])),
+            None => PathBuf::from(wd),
+        };
+        if expanded.is_absolute() {
+            expanded
+        } else {
+            root.join(expanded)
+        }
+    }
+
+    /// Problems that would stop [`RunConfig::launch`] (shown in the dialog).
+    pub fn validate(&self) -> Option<String> {
+        if self.name.trim().is_empty() {
+            return Some("Name must not be empty".into());
+        }
+        if let Err(e) = split_args(&self.command).and(split_args(&self.program_args)) {
+            return Some(e);
+        }
+        if let Err(e) = parse_env(&self.env) {
+            return Some(e);
+        }
+        if self.kind == RunKind::Shell && self.command.trim().is_empty() {
+            return Some("Enter the executable to run".into());
+        }
+        None
+    }
+}
+
+/// `./gradlew` / `./mvnw` when present (and wanted), else the tool on PATH.
+fn wrapper_or(root: &Path, use_wrapper: bool, wrapper: &str, tool: &str) -> String {
+    let script = if cfg!(windows) {
+        root.join(format!("{wrapper}.bat"))
+    } else {
+        root.join(wrapper)
+    };
+    if use_wrapper && script.is_file() {
+        script.display().to_string()
+    } else {
+        tool.to_owned()
+    }
+}
+
+/// A process ready to start.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Launch {
+    pub name: String,
     pub program: String,
     pub args: Vec<String>,
     pub cwd: PathBuf,
     pub env: Vec<(String, String)>,
 }
 
-impl RunConfig {
+impl Launch {
     /// `$ cargo run --color never` line echoed at the top of the console.
     pub fn command_line(&self) -> String {
         std::iter::once(self.program.as_str())
             .chain(self.args.iter().map(String::as_str))
+            .map(|a| {
+                if a.is_empty() || a.contains(char::is_whitespace) {
+                    format!("'{a}'")
+                } else {
+                    a.to_owned()
+                }
+            })
             .collect::<Vec<_>>()
             .join(" ")
     }
+}
+
+/// Split a command line into words: whitespace separates, single and double
+/// quotes group, backslash escapes the next character (outside single quotes).
+pub fn split_args(s: &str) -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let mut in_word = false;
+    let mut quote: Option<char> = None;
+    let mut chars = s.chars();
+    while let Some(c) = chars.next() {
+        match (quote, c) {
+            (Some(q), c) if c == q => quote = None,
+            (Some('\''), c) => cur.push(c),
+            (_, '\\') => match chars.next() {
+                Some(n) => {
+                    cur.push(n);
+                    in_word = true;
+                }
+                None => return Err("Trailing backslash".into()),
+            },
+            (Some(_), c) => cur.push(c),
+            (None, '"' | '\'') => {
+                quote = Some(c);
+                in_word = true;
+            }
+            (None, c) if c.is_whitespace() => {
+                if in_word {
+                    out.push(std::mem::take(&mut cur));
+                    in_word = false;
+                }
+            }
+            (None, c) => {
+                cur.push(c);
+                in_word = true;
+            }
+        }
+    }
+    if let Some(q) = quote {
+        return Err(format!("Unclosed {q} quote"));
+    }
+    if in_word {
+        out.push(cur);
+    }
+    Ok(out)
+}
+
+/// Parse `KEY=value; OTHER=x` (or one pair per line).
+pub fn parse_env(s: &str) -> Result<Vec<(String, String)>, String> {
+    s.split([';', '\n'])
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(|pair| match pair.split_once('=') {
+            Some((k, v)) if !k.trim().is_empty() && !k.trim().contains(char::is_whitespace) => {
+                Ok((k.trim().to_owned(), v.trim().to_owned()))
+            }
+            Some((k, _)) if !k.trim().is_empty() => Err(format!(
+                "Environment variable name “{}” contains spaces",
+                k.trim()
+            )),
+            _ => Err(format!("Expected KEY=value, got “{pair}”")),
+        })
+        .collect()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,21 +372,26 @@ fn cargo_package_name(manifest: &Path) -> Option<String> {
 }
 
 /// `rootProject.name = "x"` from settings.gradle(.kts).
-fn gradle_project_name(root: &Path) -> Option<String> {
+pub(crate) fn gradle_project_name(root: &Path) -> Option<String> {
     ["settings.gradle.kts", "settings.gradle"]
         .iter()
         .filter_map(|f| std::fs::read_to_string(root.join(f)).ok())
         .flat_map(|text| text.lines().map(str::to_owned).collect::<Vec<_>>())
         .find(|l| l.contains("rootProject.name"))
-        .and_then(|l| {
-            let start = l.find(['"', '\''])? + 1;
-            let end = l[start..].find(['"', '\''])? + start;
-            Some(l[start..end].to_owned())
-        })
+        .and_then(|l| first_quoted(&l))
+}
+
+/// Text between the first pair of matching quotes on a line.
+pub(crate) fn first_quoted(l: &str) -> Option<String> {
+    let start = l.find(['"', '\''])?;
+    let q = l[start..].chars().next()?;
+    let rest = &l[start + 1..];
+    let end = rest.find(q)?;
+    Some(rest[..end].to_owned())
 }
 
 /// Detect runnable configurations for a project root.
-pub fn detect(root: &Path, config: &Config) -> Vec<RunConfig> {
+pub fn detect(root: &Path) -> Vec<RunConfig> {
     let dir_name = root
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -72,51 +399,99 @@ pub fn detect(root: &Path, config: &Config) -> Vec<RunConfig> {
     let mut out = Vec::new();
     let manifest = root.join("Cargo.toml");
     if manifest.is_file() {
-        let mut args: Vec<String> = ["run", "--color", "never"].map(String::from).to_vec();
-        args.extend(
-            config
-                .build
-                .cargo_args
-                .split_whitespace()
-                .map(str::to_owned),
-        );
-        out.push(RunConfig {
-            name: cargo_package_name(&manifest).unwrap_or_else(|| dir_name.clone()),
-            kind: RunKind::Cargo,
-            program: "cargo".into(),
-            args,
-            cwd: root.to_path_buf(),
-            env: vec![("CARGO_TERM_COLOR".into(), "never".into())],
-        });
+        let name = cargo_package_name(&manifest).unwrap_or_else(|| dir_name.clone());
+        out.push(RunConfig::new(name, RunKind::Cargo));
+        let mut test = RunConfig::new("cargo test", RunKind::Cargo);
+        test.command = "test".into();
+        out.push(test);
     }
-    let gradle = ["build.gradle.kts", "build.gradle"]
+    if ["build.gradle.kts", "build.gradle"]
         .iter()
-        .any(|f| root.join(f).is_file());
-    if gradle {
-        let wrapper = if cfg!(windows) {
-            "gradlew.bat"
-        } else {
-            "gradlew"
-        };
-        let program = if config.build.gradle_use_wrapper && root.join(wrapper).is_file() {
-            root.join(wrapper).display().to_string()
-        } else {
-            "gradle".into()
-        };
-        let mut args: Vec<String> = ["run", "--console=plain"].map(String::from).to_vec();
-        if config.build.gradle_offline {
-            args.push("--offline".into());
-        }
-        out.push(RunConfig {
-            name: gradle_project_name(root).unwrap_or(dir_name),
-            kind: RunKind::Gradle,
-            program,
-            args,
-            cwd: root.to_path_buf(),
-            env: Vec::new(),
-        });
+        .any(|f| root.join(f).is_file())
+    {
+        let name = gradle_project_name(root).unwrap_or_else(|| dir_name.clone());
+        out.push(RunConfig::new(name, RunKind::Gradle));
+        let mut test = RunConfig::new("gradle test", RunKind::Gradle);
+        test.command = "test".into();
+        out.push(test);
+    }
+    if root.join("pom.xml").is_file() {
+        out.push(RunConfig::new(dir_name.clone(), RunKind::Maven));
+    }
+    if let Some(script) = npm_script(root) {
+        let mut c = RunConfig::new(format!("npm {script}"), RunKind::Npm);
+        c.command = script;
+        out.push(c);
+    }
+    if root.join("go.mod").is_file() {
+        out.push(RunConfig::new(dir_name.clone(), RunKind::Go));
+    }
+    if let Some(script) = uv_script(root) {
+        let mut c = RunConfig::new(script.clone(), RunKind::Uv);
+        c.command = script;
+        out.push(c);
     }
     out
+}
+
+/// `dev` or `start` from package.json scripts.
+fn npm_script(root: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(root.join("package.json")).ok()?;
+    let v: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let scripts = v.get("scripts")?.as_object()?;
+    ["dev", "start"]
+        .into_iter()
+        .find(|s| scripts.contains_key(*s))
+        .map(str::to_owned)
+}
+
+/// First `[project.scripts]` entry from pyproject.toml.
+fn uv_script(root: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(root.join("pyproject.toml")).ok()?;
+    let v: toml::Table = text.parse().ok()?;
+    v.get("project")?
+        .get("scripts")?
+        .as_table()?
+        .keys()
+        .next()
+        .cloned()
+}
+
+/// Stored configurations of a project (`.daedalus/run.toml`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RunFile {
+    /// Name of the configuration the toolbar runs.
+    pub selected: String,
+    #[serde(rename = "config")]
+    pub configs: Vec<RunConfig>,
+}
+
+pub fn run_file_path(root: &Path) -> PathBuf {
+    root.join(".daedalus").join("run.toml")
+}
+
+/// Load stored configurations; `Ok(None)` when the project has none yet.
+pub fn load(root: &Path) -> Result<Option<RunFile>, String> {
+    let path = run_file_path(root);
+    match std::fs::read_to_string(&path) {
+        Ok(text) => toml::from_str(&text)
+            .map(Some)
+            .map_err(|e| format!("{}: {e}", path.display())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("{}: {e}", path.display())),
+    }
+}
+
+pub fn save(root: &Path, file: &RunFile) -> std::io::Result<()> {
+    let path = run_file_path(root);
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let text = toml::to_string_pretty(file).map_err(std::io::Error::other)?;
+    let tmp = path.with_extension("toml.tmp");
+    std::fs::write(&tmp, text)?;
+    std::fs::rename(tmp, path)
 }
 
 /// Remove ANSI escape sequences (tools that ignore `--color never`).
@@ -193,18 +568,23 @@ mod tests {
     }
 
     #[test]
-    fn detects_cargo_with_package_name_and_extra_args() {
+    fn detects_cargo_and_applies_extra_args_at_launch() {
         let d = tmp("cargo");
         std::fs::write(d.join("Cargo.toml"), "[package]\nname = \"maze\"\n").unwrap();
+        let r = detect(&d);
+        assert_eq!(r.len(), 2);
+        assert_eq!(r[0].name, "maze");
         let mut cfg = Config::default();
         cfg.build.cargo_args = "--release --features x".into();
-        let r = detect(&d, &cfg);
-        assert_eq!(r.len(), 1);
-        assert_eq!(r[0].name, "maze");
+        let mut c = r[0].clone();
+        c.program_args = "--size 64x48 \"two words\"".into();
+        let l = c.launch(&d, &cfg).unwrap();
         assert_eq!(
-            r[0].command_line(),
-            "cargo run --color never --release --features x"
+            l.command_line(),
+            "cargo run --color never --release --features x -- --size 64x48 'two words'"
         );
+        assert_eq!(l.cwd, d);
+        assert_eq!(r[1].launch(&d, &Config::default()).unwrap().args[0], "test");
         let _ = std::fs::remove_dir_all(d);
     }
 
@@ -218,9 +598,13 @@ mod tests {
         )
         .unwrap();
         let mut cfg = Config::default();
-        let r = detect(&d, &cfg);
+        let r = detect(&d);
         assert_eq!(r[0].name, "labyrinth-core");
-        assert_eq!(r[0].program, "gradle", "no wrapper script present");
+        assert_eq!(
+            r[0].launch(&d, &cfg).unwrap().program,
+            "gradle",
+            "no wrapper script present"
+        );
         std::fs::write(
             d.join(if cfg!(windows) {
                 "gradlew.bat"
@@ -231,10 +615,99 @@ mod tests {
         )
         .unwrap();
         cfg.build.gradle_offline = true;
-        let r = detect(&d, &cfg);
-        assert!(r[0].program.ends_with("gradlew") || r[0].program.ends_with("gradlew.bat"));
-        assert!(r[0].args.contains(&"--offline".to_string()));
-        assert!(detect(&tmp("empty"), &cfg).is_empty());
+        let mut c = r[0].clone();
+        c.program_args = "--seed 42".into();
+        let l = c.launch(&d, &cfg).unwrap();
+        assert!(l.program.ends_with("gradlew") || l.program.ends_with("gradlew.bat"));
+        assert_eq!(
+            l.args,
+            ["run", "--console=plain", "--offline", "--args=--seed 42"]
+        );
+        assert!(detect(&tmp("empty")).is_empty());
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn detects_npm_go_and_uv() {
+        let d = tmp("misc");
+        std::fs::write(
+            d.join("package.json"),
+            r#"{"scripts":{"build":"tsc","dev":"vite"}}"#,
+        )
+        .unwrap();
+        std::fs::write(d.join("go.mod"), "module x\n").unwrap();
+        std::fs::write(
+            d.join("pyproject.toml"),
+            "[project]\nname='p'\n[project.scripts]\nmaze = 'maze.__main__:main'\n",
+        )
+        .unwrap();
+        let kinds: Vec<_> = detect(&d)
+            .iter()
+            .map(|c| (c.kind, c.command.clone()))
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                (RunKind::Npm, "dev".into()),
+                (RunKind::Go, ".".into()),
+                (RunKind::Uv, "maze".into())
+            ]
+        );
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn shell_config_cwd_and_env() {
+        let root = Path::new("/p");
+        let mut c = RunConfig::new("script", RunKind::Shell);
+        assert!(c.validate().is_some(), "needs an executable");
+        c.command = "python3 -u tools/gen.py".into();
+        c.program_args = "--out 'a b'".into();
+        c.working_dir = "$PROJECT_DIR$/tools".into();
+        c.env = "A=1; B = two words\nC=".into();
+        assert_eq!(c.validate(), None);
+        let l = c.launch(root, &Config::default()).unwrap();
+        assert_eq!(l.program, "python3");
+        assert_eq!(l.args, ["-u", "tools/gen.py", "--out", "a b"]);
+        assert_eq!(l.cwd, Path::new("/p/tools"));
+        assert_eq!(
+            l.env,
+            [
+                ("A".to_owned(), "1".to_owned()),
+                ("B".into(), "two words".into()),
+                ("C".into(), "".into())
+            ]
+        );
+        c.working_dir = "sub".into();
+        assert_eq!(c.resolve_cwd(root), Path::new("/p/sub"));
+        c.env = "NOVALUE".into();
+        assert!(c.validate().unwrap().contains("KEY=value"));
+    }
+
+    #[test]
+    fn splits_args_like_a_shell() {
+        assert_eq!(
+            split_args(r#"a "b c" 'd "e"' f\ g "" h"#).unwrap(),
+            ["a", "b c", "d \"e\"", "f g", "", "h"]
+        );
+        assert!(split_args("\"open").is_err());
+        assert!(split_args("").unwrap().is_empty());
+    }
+
+    #[test]
+    fn run_file_round_trips() {
+        let d = tmp("file");
+        assert_eq!(load(&d).unwrap(), None);
+        let mut c = RunConfig::new("MazeApp", RunKind::Gradle);
+        c.program_args = "--size 64x48 --seed 42".into();
+        let file = RunFile {
+            selected: "MazeApp".into(),
+            configs: vec![c, RunConfig::new("x", RunKind::Shell)],
+        };
+        save(&d, &file).unwrap();
+        assert_eq!(load(&d).unwrap(), Some(file));
+        std::fs::write(run_file_path(&d), "config = 3").unwrap();
+        assert!(load(&d).is_err());
         let _ = std::fs::remove_dir_all(d);
     }
 

@@ -3,9 +3,13 @@
 pub mod confirm;
 pub mod main_window;
 pub mod modal;
+pub mod new_project;
 pub mod open_project;
 pub mod problems;
+pub mod project_structure;
+pub mod run_configurations;
 pub mod search_everywhere;
 pub mod settings;
 pub mod stub;
 pub mod terminal;
+pub mod welcome;

@@ -11,10 +11,12 @@ use std::path::PathBuf;
 use crate::index::ProjectIndex;
 use crate::language::Language;
 use crate::lsp::{ColumnUnit, Diagnostic, Severity};
+use crate::new_project::{ProjectSpec, Template};
 use crate::project::NodeId;
-use crate::run::{OutputStream, RunConfig};
+use crate::run::{Launch, OutputStream, RunConfig, RunKind};
 use crate::settings::{SettingValue, SettingsPage};
 use crate::state::ProblemsScope;
+use crate::structure::Sdk;
 
 /// Every window in the IDE, apart from the main window itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -146,6 +148,101 @@ impl WindowId {
     }
 }
 
+/// What the folder browser is choosing a folder for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BrowsePurpose {
+    OpenProject,
+    /// New Project wizard: the folder the project goes into.
+    ProjectLocation,
+}
+
+/// New Project wizard edits.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WizardAction {
+    Next,
+    Back,
+    SelectTemplate(Template),
+    SetFilter(String),
+    SetLanguage(Option<&'static str>),
+    SetName(String),
+    SetGroup(String),
+    /// Typed path (may start with `~`).
+    SetLocation(String),
+    /// A parent folder picked in the browser; the name is appended.
+    SetParent(PathBuf),
+    SetBuild(usize),
+    SetJdk(String),
+    SetKotlin(String),
+    ToggleMazeStarter,
+    ToggleSampleTests,
+    ToggleGit,
+    Create,
+}
+
+/// Run/Debug Configurations dialog edits (on its draft list).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RunConfigAction {
+    Select(usize),
+    Add(RunKind),
+    Duplicate,
+    Remove,
+    MoveUp,
+    MoveDown,
+    /// Replace the selected configuration.
+    Update(RunConfig),
+    /// Commit the draft and write `.daedalus/run.toml`.
+    Apply,
+    /// Apply and close.
+    Ok,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum StructurePage {
+    #[default]
+    Project,
+    Modules,
+    Libraries,
+    Artifacts,
+    Sdks,
+    Labyrinth,
+}
+
+impl StructurePage {
+    pub const ALL: [Self; 6] = [
+        Self::Project,
+        Self::Modules,
+        Self::Libraries,
+        Self::Artifacts,
+        Self::Sdks,
+        Self::Labyrinth,
+    ];
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Project => "Project",
+            Self::Modules => "Modules",
+            Self::Libraries => "Libraries",
+            Self::Artifacts => "Artifacts",
+            Self::Sdks => "SDKs",
+            Self::Labyrinth => "Daedalus Labyrinth",
+        }
+    }
+}
+
+/// Project Structure dialog edits.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StructureAction {
+    Page(StructurePage),
+    SetName(String),
+    SetLevel(String),
+    /// Re-read the build files and SDKs.
+    Refresh,
+    /// Write name / language level into the build files.
+    Apply,
+    /// Close the dialog and open the build file in the editor.
+    OpenBuildFile,
+}
+
 /// Text-editing actions applied to the active editor.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EditorAction {
@@ -200,6 +297,8 @@ pub enum Command {
     // File
     NewProject,
     OpenProjectDialog,
+    /// Show the folder browser for something other than opening a project.
+    BrowseFolder(BrowsePurpose),
     OpenProject(PathBuf),
     OpenFile(PathBuf),
     /// Open a file and put the caret on a zero-based line.
@@ -254,7 +353,10 @@ pub enum Command {
     Debug,
     Stop,
     /// Start a process (effect for the app layer).
-    StartRun(RunConfig),
+    StartRun(Launch),
+    /// Make a configuration the one Run starts (toolbar menu).
+    SelectRunConfig(usize),
+    RunConfigs(RunConfigAction),
     /// Kill the running process (effect for the app layer).
     StopRun,
     RunOutput(Vec<(OutputStream, String)>),
@@ -337,6 +439,21 @@ pub enum Command {
         unit: ColumnUnit,
     },
     ToggleProblemsSeverity(Severity),
+    // Welcome
+    SetWelcomeFilter(String),
+    RemoveRecent(PathBuf),
+    // New Project wizard
+    Wizard(WizardAction),
+    /// Write the project to disk (effect for the app layer, on a thread).
+    CreateProject(ProjectSpec),
+    /// A creation step started.
+    CreateProgress(String),
+    CreateFinished(Result<PathBuf, String>),
+    // Project Structure
+    Structure(StructureAction),
+    /// Look up toolchains on PATH (effect for the app layer, on a thread).
+    ProbeSdks,
+    SdksProbed(Vec<Sdk>),
     // Misc
     ToggleMinimap,
 }

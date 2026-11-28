@@ -33,7 +33,7 @@ pub fn show(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
     let tab = &state.editors[active];
     let modal_open = state.dialog.is_some()
         || state.search_open
-        || state.open_dialog
+        || state.open_dialog.is_some()
         || state.pending_close.is_some()
         || state.pending_quit;
     let opts = ViewOptions {

@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, TryRecvError};
+use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 use std::time::{Duration, Instant};
 
 use daedalus_core::config::{self, Config};
@@ -35,6 +35,10 @@ pub struct DaedalusApp {
     index_job: Option<IndexJob>,
     processes: Processes,
     lsp: Option<LanguageServer>,
+    /// Commands sent back by one-off background jobs (project creation,
+    /// SDK probing).
+    jobs_tx: Sender<Command>,
+    jobs_rx: Receiver<Command>,
 }
 
 /// A background project-index build.
@@ -58,8 +62,12 @@ impl DaedalusApp {
             .and_then(|v| v.parse::<f32>().ok())
             .map(|ppp| ppp / cc.egui_ctx.native_pixels_per_point().unwrap_or(1.0))
             .unwrap_or(1.0);
-        // placeholder: the artboard sample project is shown when no path is given, until the Welcome screen (milestone 6)
-        let mut state = AppState::placeholder();
+        // `DAEDALUS_SAMPLE=1`: the Main-window artboard's sample project (layout checks).
+        let mut state = if std::env::var_os("DAEDALUS_SAMPLE").is_some() {
+            AppState::placeholder()
+        } else {
+            AppState::default()
+        };
         let config_path = config::config_path();
         match config_path.as_deref().map(Config::load) {
             Some(Ok(c)) => state.config = c,
@@ -75,6 +83,7 @@ impl DaedalusApp {
             }
             None => {}
         }
+        let (jobs_tx, jobs_rx) = std::sync::mpsc::channel();
         Self {
             state,
             bus: CommandBus::new(),
@@ -89,6 +98,8 @@ impl DaedalusApp {
             index_job: None,
             processes: Processes::default(),
             lsp: None,
+            jobs_tx,
+            jobs_rx,
         }
         .with_startup_path()
     }
@@ -109,6 +120,10 @@ impl DaedalusApp {
 
     fn open_startup_path(&mut self) {
         let Some(arg) = std::env::args_os().nth(1) else {
+            if self.state.project.name.is_empty() {
+                self.bus
+                    .push(Command::ShowWindow(daedalus_core::WindowId::Welcome));
+            }
             return;
         };
         // `DAEDALUS_RUN=1`: start the run configuration once the project is open.
@@ -158,7 +173,7 @@ impl DaedalusApp {
         // While a dialog or overlay is up, its own widgets own the keyboard.
         let modal = self.state.search_open
             || self.state.dialog.is_some()
-            || self.state.open_dialog
+            || self.state.open_dialog.is_some()
             || self.state.pending_close.is_some()
             || self.state.pending_quit;
         if modal {
@@ -222,6 +237,34 @@ impl DaedalusApp {
         {
             ctx.request_repaint_after(Duration::from_millis(100));
         }
+    }
+
+    fn poll_jobs(&mut self) {
+        while let Ok(cmd) = self.jobs_rx.try_recv() {
+            self.bus.push(cmd);
+        }
+    }
+
+    /// Run `job` on a thread; it reports back through `jobs_tx`.
+    fn spawn_job(
+        &mut self,
+        ctx: &egui::Context,
+        name: &str,
+        job: impl FnOnce(&dyn Fn(Command)) + Send + 'static,
+    ) -> Result<(), String> {
+        let tx = self.jobs_tx.clone();
+        let ctx = ctx.clone();
+        std::thread::Builder::new()
+            .name(format!("daedalus-{name}"))
+            .spawn(move || {
+                let send = |c: Command| {
+                    let _ = tx.send(c);
+                    ctx.request_repaint();
+                };
+                job(&send);
+            })
+            .map(|_| ())
+            .map_err(|e| e.to_string())
     }
 
     fn poll_index(&mut self) {
@@ -338,6 +381,25 @@ impl DaedalusApp {
                 }
             }
             Command::StopRun => self.processes.stop_run(),
+            Command::CreateProject(spec) => {
+                let started = self.spawn_job(ctx, "create", move |send| {
+                    let result = daedalus_core::new_project::create(&spec, |step| {
+                        send(Command::CreateProgress(step.to_owned()))
+                    });
+                    send(Command::CreateFinished(result));
+                });
+                if let Err(e) = started {
+                    self.bus.push(Command::CreateFinished(Err(e)));
+                }
+            }
+            Command::ProbeSdks => {
+                let started = self.spawn_job(ctx, "sdks", |send| {
+                    send(Command::SdksProbed(sysinfo::probe_sdks()))
+                });
+                if started.is_err() {
+                    self.bus.push(Command::SdksProbed(Vec::new()));
+                }
+            }
             Command::StartLanguageServer { language, root } => {
                 if let Some(old) = self.lsp.take() {
                     old.shutdown();
@@ -409,6 +471,7 @@ impl eframe::App for DaedalusApp {
         self.intercept_close(&ctx);
         self.poll_system();
         self.poll_index();
+        self.poll_jobs();
         self.poll_processes(&ctx);
         self.poll_lsp();
         self.apply_zoom(&ctx);

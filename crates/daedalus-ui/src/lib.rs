@@ -13,21 +13,24 @@ use daedalus_core::{AppState, CommandBus, WindowId};
 /// Draw the whole UI for one frame.
 pub fn show(ui: &mut egui::Ui, state: &AppState, bus: &mut CommandBus) {
     if state.welcome {
-        windows::stub::screen(ui, WindowId::Welcome, bus);
+        windows::welcome::show(ui, state, bus);
     } else {
         windows::main_window::show(ui, state, bus);
     }
     let ctx = ui.ctx().clone();
     match state.dialog {
         Some(WindowId::Settings) => windows::settings::show(&ctx, state, bus),
+        Some(WindowId::NewProject) => windows::new_project::show(&ctx, state, bus),
+        Some(WindowId::RunConfigurations) => windows::run_configurations::show(&ctx, state, bus),
+        Some(WindowId::ProjectStructure) => windows::project_structure::show(&ctx, state, bus),
         Some(d) => windows::stub::dialog(&ctx, d, bus),
         None => {}
     }
     if state.search_open {
         windows::search_everywhere::show(&ctx, state, bus);
     }
-    if state.open_dialog {
-        windows::open_project::show(&ctx, state, bus);
+    if let Some(purpose) = state.open_dialog {
+        windows::open_project::show(&ctx, state, purpose, bus);
     }
     windows::confirm::show(&ctx, state, bus);
 }

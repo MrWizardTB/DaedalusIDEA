@@ -7,17 +7,23 @@ pub mod config;
 pub mod index;
 pub mod language;
 pub mod lsp;
+pub mod new_project;
 pub mod placeholder;
 pub mod project;
 pub mod run;
 pub mod search;
 pub mod settings;
 pub mod state;
+pub mod structure;
 pub mod syntax;
 pub mod terminal;
+pub mod welcome;
 
 pub use buffer::{LineCol, LineEnding, TextBuffer};
-pub use command::{Command, CommandBus, EditorAction, Placement, WindowId};
+pub use command::{
+    BrowsePurpose, Command, CommandBus, EditorAction, Placement, RunConfigAction, StructureAction,
+    StructurePage, WindowId, WizardAction,
+};
 pub use language::Language;
 pub use project::{NodeId, NodeKind, ProjectTree};
 pub use state::AppState;

@@ -177,17 +177,32 @@ fn title_bar_tail(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
         if widgets::icon_button(ui, icon, color, tip).clicked() {
             bus.push(cmd);
         }
-        if widgets::pill(
+        let pill = widgets::pill(
             ui,
             &state.run.config_name,
             Some(PillLead::Play(theme::SUCCESS)),
             120.0,
         )
-        .on_hover_text("Edit run configurations")
-        .clicked()
-        {
-            bus.push(Command::ShowWindow(WindowId::RunConfigurations));
-        }
+        .on_hover_text("Run configurations");
+        egui::Popup::menu(&pill).show(|ui| {
+            ui.set_min_width(220.0);
+            for (i, c) in state.run.configs.iter().enumerate() {
+                if ui
+                    .selectable_label(i == state.run.selected, &c.name)
+                    .clicked()
+                {
+                    bus.push(Command::SelectRunConfig(i));
+                    ui.close();
+                }
+            }
+            if !state.run.configs.is_empty() {
+                ui.separator();
+            }
+            if ui.button("Edit Configurations…").clicked() {
+                bus.push(Command::ShowWindow(WindowId::RunConfigurations));
+                ui.close();
+            }
+        });
     });
 }
 

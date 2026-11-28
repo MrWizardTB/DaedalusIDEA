@@ -23,6 +23,33 @@ pub fn show(
     body: impl FnOnce(&mut Ui),
     footer: impl FnOnce(&mut Ui),
 ) -> ModalResponse {
+    show_impl(ctx, id, title, size, 42.0, Some(56.0), body, footer)
+}
+
+/// Title row only: `body` gets everything below it (the wizard and the
+/// two-column dialogs put their buttons inside the content column).
+pub fn show_bare(
+    ctx: &egui::Context,
+    id: impl std::hash::Hash + std::fmt::Debug,
+    title: &str,
+    size: egui::Vec2,
+    title_h: f32,
+    body: impl FnOnce(&mut Ui),
+) -> ModalResponse {
+    show_impl(ctx, id, title, size, title_h, None, body, |_| {})
+}
+
+#[allow(clippy::too_many_arguments)]
+fn show_impl(
+    ctx: &egui::Context,
+    id: impl std::hash::Hash + std::fmt::Debug,
+    title: &str,
+    size: egui::Vec2,
+    title_h: f32,
+    footer_h: Option<f32>,
+    body: impl FnOnce(&mut Ui),
+    footer: impl FnOnce(&mut Ui),
+) -> ModalResponse {
     let screen = ctx.content_rect();
     let size = size.min(screen.size() - vec2(48.0, 48.0));
     let mut out = ModalResponse::default();
@@ -39,7 +66,7 @@ pub fn show(
             ui.set_min_size(size);
             ui.set_max_size(size);
             ui.spacing_mut().item_spacing = vec2(8.0, 0.0);
-            let (row, _) = ui.allocate_exact_size(vec2(size.x, 42.0), Sense::hover());
+            let (row, _) = ui.allocate_exact_size(vec2(size.x, title_h), Sense::hover());
             ui.painter().text(
                 pos2(row.left() + 16.0, row.center().y),
                 Align2::LEFT_CENTER,
@@ -68,8 +95,7 @@ pub fn show(
             );
             out.dismissed |= resp.clicked();
 
-            let footer_h = 56.0;
-            let body_h = (size.y - 42.0 - footer_h).max(0.0);
+            let body_h = (size.y - title_h - footer_h.unwrap_or(0.0)).max(0.0);
             let (body_rect, _) = ui.allocate_exact_size(vec2(size.x, body_h), Sense::hover());
             let mut body_ui = ui.new_child(
                 egui::UiBuilder::new()
@@ -79,6 +105,7 @@ pub fn show(
             body_ui.spacing_mut().item_spacing = vec2(8.0, 6.0);
             body(&mut body_ui);
 
+            let Some(footer_h) = footer_h else { return };
             let (foot, _) = ui.allocate_exact_size(vec2(size.x, footer_h), Sense::hover());
             ui.painter().hline(
                 foot.x_range(),

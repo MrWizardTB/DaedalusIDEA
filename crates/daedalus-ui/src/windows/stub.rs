@@ -158,38 +158,3 @@ fn dialog_body(ui: &mut Ui, w: WindowId, bus: &mut CommandBus) {
             });
         });
 }
-
-/// Full-screen stub (Welcome).
-pub fn screen(ui: &mut Ui, w: WindowId, bus: &mut CommandBus) {
-    egui::CentralPanel::no_frame().show(ui, |ui| {
-        let rect = ui.max_rect();
-        ui.painter().rect_filled(rect, 0.0, theme::BG_EDITOR);
-        ui.painter().text(
-            rect.center() - vec2(0.0, 30.0),
-            Align2::CENTER_CENTER,
-            "daedalusIDEA",
-            theme::semibold(20.0),
-            theme::TEXT_EMPHASIS,
-        );
-        ui.painter().text(
-            rect.center(),
-            Align2::CENTER_CENTER,
-            message(w),
-            theme::mono(13.0),
-            theme::TEXT_DIM,
-        );
-        let btn = egui::Rect::from_center_size(rect.center() + vec2(0.0, 40.0), vec2(180.0, 36.0));
-        let mut b = ui.new_child(egui::UiBuilder::new().max_rect(btn));
-        if widgets::button_sized(
-            &mut b,
-            ButtonKind::Accent,
-            "Back to project",
-            Some(180.0),
-            36.0,
-        )
-        .clicked()
-        {
-            bus.push(Command::CloseWindow(w));
-        }
-    });
-}

@@ -1,4 +1,4 @@
-//! File › Open: pick a project directory.
+//! File › Open: pick a project directory (also the wizard's Browse…).
 //!
 //! A small in-app directory browser (no native file dialog dependency). The
 //! typed path and the cached listing are transient widget state, kept in
@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use daedalus_core::{AppState, Command, CommandBus};
+use daedalus_core::{AppState, BrowsePurpose, Command, CommandBus, WizardAction};
 use egui::{Align2, Id, ScrollArea, Sense, Ui, pos2, vec2};
 
 use super::modal;
@@ -30,10 +30,7 @@ fn home() -> PathBuf {
 }
 
 fn expand(path: &str) -> PathBuf {
-    match path.strip_prefix('~') {
-        Some(rest) => home().join(rest.trim_start_matches(['/', '\\'])),
-        None => PathBuf::from(path),
-    }
+    daedalus_core::project::expand_tilde(path)
 }
 
 fn list(dir: &Path) -> Result<Vec<String>, String> {
@@ -48,16 +45,33 @@ fn list(dir: &Path) -> Result<Vec<String>, String> {
     Ok(dirs)
 }
 
-pub fn show(ctx: &egui::Context, state: &AppState, bus: &mut CommandBus) {
-    let id = Id::unique("open_project_dialog");
+pub fn show(ctx: &egui::Context, state: &AppState, purpose: BrowsePurpose, bus: &mut CommandBus) {
+    let id = Id::unique(("open_project_dialog", purpose == BrowsePurpose::OpenProject));
     let mut st: DialogState = ctx.data(|d| d.get_temp(id)).unwrap_or_default();
     if st.path.is_empty() {
-        let start = state
-            .project
-            .root
-            .as_deref()
-            .and_then(Path::parent)
-            .map(Path::to_path_buf)
+        let wizard_parent = state
+            .wizard
+            .as_ref()
+            .filter(|_| purpose == BrowsePurpose::ProjectLocation)
+            .map(|w| w.parent.clone());
+        let start = wizard_parent
+            .or_else(|| {
+                state
+                    .project
+                    .root
+                    .as_deref()
+                    .and_then(Path::parent)
+                    .map(Path::to_path_buf)
+            })
+            .or_else(|| {
+                state
+                    .config
+                    .recent_projects
+                    .first()
+                    .and_then(|r| r.path.parent())
+                    .filter(|p| p.is_dir())
+                    .map(Path::to_path_buf)
+            })
             .unwrap_or_else(home);
         st.path = daedalus_core::project::tilde(&start);
     }
@@ -78,16 +92,20 @@ pub fn show(ctx: &egui::Context, state: &AppState, bus: &mut CommandBus) {
     let mut open_from_body = false;
     let mut open = false;
     let mut cancel = false;
+    let (title, verb) = match purpose {
+        BrowsePurpose::OpenProject => ("Open Project", "Open"),
+        BrowsePurpose::ProjectLocation => ("Choose Parent Folder", "Select"),
+    };
     let r = modal::show(
         ctx,
-        "open_project",
-        "Open Project",
+        ("open_project", title),
+        title,
         vec2(640.0, 480.0),
         |ui| {
             modal::padded(ui, |ui| body(ui, &mut st, &mut open_from_body));
         },
         |ui| {
-            if widgets::button(ui, ButtonKind::Accent, "Open").clicked() {
+            if widgets::button(ui, ButtonKind::Accent, verb).clicked() {
                 open = true;
             }
             if widgets::button(ui, ButtonKind::Secondary, "Cancel").clicked() {
@@ -97,7 +115,11 @@ pub fn show(ctx: &egui::Context, state: &AppState, bus: &mut CommandBus) {
     );
     open |= open_from_body;
     if open {
-        bus.push(Command::OpenProject(expand(&st.path)));
+        let path = expand(&st.path);
+        bus.push(match purpose {
+            BrowsePurpose::OpenProject => Command::OpenProject(path),
+            BrowsePurpose::ProjectLocation => Command::Wizard(WizardAction::SetParent(path)),
+        });
     }
     if open || cancel || r.dismissed {
         bus.push(Command::CloseOpenDialog);

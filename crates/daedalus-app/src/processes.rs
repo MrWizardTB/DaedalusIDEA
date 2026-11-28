@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use daedalus_core::Command;
-use daedalus_core::run::{OutputStream, RunConfig};
+use daedalus_core::run::{Launch, OutputStream};
 use portable_pty::{CommandBuilder, MasterPty, PtySize, native_pty_system};
 
 /// Max bytes forwarded to one terminal per frame (keeps frames short when a
@@ -49,7 +49,7 @@ impl Processes {
 
     pub fn start_run(
         &mut self,
-        cfg: &RunConfig,
+        cfg: &Launch,
         repaint: impl Fn() + Send + Sync + 'static,
     ) -> Result<(), String> {
         let mut cmd = Process::new(&cfg.program);
@@ -109,14 +109,7 @@ impl Processes {
         run.stopped = true;
         if let Ok(mut child) = run.child.lock() {
             #[cfg(unix)]
-            {
-                // Signal the whole group (cargo and the program it started).
-                let _ = Process::new("kill")
-                    .args(["-TERM", &format!("-{}", child.id())])
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .status();
-            }
+            signal_group(child.id());
             let _ = child.kill();
         }
     }
@@ -305,6 +298,49 @@ impl Processes {
     }
 }
 
+/// Process group of `pid` (field 5 of `/proc/<pid>/stat`), if readable.
+#[cfg(unix)]
+fn process_group_of(pid: &str) -> Option<u32> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    // The command name may contain spaces; fields resume after the last ')'.
+    let rest = &stat[stat.rfind(')')? + 1..];
+    rest.split_whitespace().nth(2)?.parse().ok()
+}
+
+/// Arguments for `kill` that signal process group `pgid`, or `None` when that
+/// would be unsafe. procps-ng 4.0.4 parses `kill -TERM -<pgid>` as
+/// `kill(-1, SIGTERM)` (every process the user owns, which logs the desktop
+/// out), so the signal goes through `-s` and the group after `--`.
+#[cfg(unix)]
+fn group_kill_args(pgid: u32, own_group: Option<u32>) -> Option<Vec<String>> {
+    if pgid <= 1 || Some(pgid) == own_group {
+        return None;
+    }
+    Some(vec![
+        "-s".into(),
+        "TERM".into(),
+        "--".into(),
+        format!("-{pgid}"),
+    ])
+}
+
+/// SIGTERM the group led by `pid` (cargo and the program it started). Only
+/// signals when `pid` really leads its own group, never our group or -1.
+#[cfg(unix)]
+fn signal_group(pid: u32) {
+    if process_group_of(&pid.to_string()) != Some(pid) {
+        return;
+    }
+    let Some(args) = group_kill_args(pid, process_group_of("self")) else {
+        return;
+    };
+    let _ = Process::new("kill")
+        .args(args)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
 fn spawn_line_reader(
     stream: impl Read + Send + 'static,
     which: OutputStream,
@@ -339,10 +375,9 @@ fn spawn_line_reader(
 mod tests {
     use super::*;
 
-    fn cfg(program: &str, args: &[&str]) -> RunConfig {
-        RunConfig {
+    fn cfg(program: &str, args: &[&str]) -> Launch {
+        Launch {
             name: "t".into(),
-            kind: daedalus_core::run::RunKind::Cargo,
             program: program.into(),
             args: args.iter().map(|s| s.to_string()).collect(),
             cwd: std::env::temp_dir(),
@@ -390,6 +425,19 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn group_kill_never_targets_everything() {
+        assert_eq!(
+            group_kill_args(4242, Some(7)).unwrap(),
+            ["-s", "TERM", "--", "-4242"]
+        );
+        assert!(group_kill_args(0, None).is_none());
+        assert!(group_kill_args(1, None).is_none());
+        assert!(group_kill_args(7, Some(7)).is_none(), "never our own group");
+        assert!(process_group_of("self").is_some());
     }
 
     #[test]

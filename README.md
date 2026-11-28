@@ -19,12 +19,19 @@ effect handler.
 ## Build & run
 
 ```sh
-cargo run -p daedalus-app            # debug, sample project
+cargo run -p daedalus-app            # debug, starts on the Welcome screen
+DAEDALUS_SAMPLE=1 cargo run -p daedalus-app   # the placeholder sample project
 cargo run -p daedalus-app -- <dir>   # open a project (a file opens its project root + the file)
 cargo build --release                # ./target/release/daedalus
 cargo clippy --all-targets -- -D warnings
 cargo test
 ```
+
+On a machine with little RAM, build through `scripts/cargo-safe` (same
+arguments as `cargo`). It runs cargo in a memory-capped systemd scope, so a
+heavy link fails on its own instead of the desktop session being killed.
+`.cargo/config.toml` limits builds to 2 jobs, and debug builds keep only line
+tables.
 
 End-to-end LSP check against a real rust-analyzer (slow, so ignored by default):
 
@@ -53,6 +60,12 @@ Saved as TOML in `$XDG_CONFIG_HOME/daedalusIDEA/config.toml` (Linux,
 default `~/.config`), `~/Library/Application Support/daedalusIDEA` (macOS) or
 `%APPDATA%\daedalusIDEA` (Windows). An unreadable file is moved to
 `config.toml.bak` and defaults are used.
+
+## Run configurations
+
+Stored per project in `<project>/.daedalus/run.toml` and edited in
+Run → Edit Configurations…. Projects without the file get configurations
+detected from Cargo, Gradle, Maven, npm, Go or uv.
 
 ## Placeholders
 

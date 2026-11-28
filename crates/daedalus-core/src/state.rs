@@ -10,17 +10,23 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use crate::buffer::{LineCol, TextBuffer};
-use crate::command::{Command, EditorAction, Placement, WindowId};
+use crate::command::{
+    BrowsePurpose, Command, EditorAction, Placement, RunConfigAction, StructureAction,
+    StructurePage, WindowId, WizardAction,
+};
 use crate::config::{Config, unix_now};
 use crate::index::{ProjectIndex, SymbolKind};
 use crate::language::Language;
 use crate::lsp::{Diagnostic, Severity};
+use crate::new_project::{self, Progress, ProgressState, WizardState};
 use crate::project::{NodeId, NodeKind, ProjectTree};
 use crate::run::{self, RunConfig};
 use crate::search::{Candidate, Category, Target};
 use crate::settings::{self as settings_reg, SettingsPage};
+use crate::structure::{self, ProjectModel, Sdk};
 use crate::syntax::Syntax;
 use crate::terminal::Screen;
+use crate::welcome::WelcomeState;
 
 /// Files larger than this are refused (the editor is not a hex viewer).
 pub const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
@@ -218,9 +224,49 @@ pub struct RunState {
     pub config_name: String,
     pub status: RunStatus,
     pub console: Vec<ConsoleLine>,
-    /// Detected configurations for the open project.
+    /// Configurations of the open project (stored or detected).
     pub configs: Vec<RunConfig>,
     pub selected: usize,
+    /// `configs` came from `.daedalus/run.toml` (else detected).
+    pub stored: bool,
+    /// Start the selected configuration again once the current run ends.
+    pub pending_restart: bool,
+}
+
+/// Run/Debug Configurations dialog draft.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RunDialog {
+    pub configs: Vec<RunConfig>,
+    pub selected: usize,
+}
+
+impl RunDialog {
+    pub fn current(&self) -> Option<&RunConfig> {
+        self.configs.get(self.selected)
+    }
+}
+
+/// Project Structure dialog state.
+#[derive(Clone, Debug, Default)]
+pub struct StructureUi {
+    pub page: StructurePage,
+    pub model: Option<ProjectModel>,
+    /// Draft of the editable project name / language level.
+    pub name: String,
+    pub level: String,
+    /// `None` until probed (once per session).
+    pub sdks: Option<Vec<Sdk>>,
+    pub probing: bool,
+    /// Result of the last Apply.
+    pub message: Option<(String, bool)>,
+}
+
+impl StructureUi {
+    pub fn dirty(&self) -> bool {
+        self.model
+            .as_ref()
+            .is_some_and(|m| m.name != self.name || m.language_level != self.level)
+    }
 }
 
 impl RunState {
@@ -345,8 +391,8 @@ pub struct AppState {
     pub status: StatusInfo,
     /// Text the app layer should put on the system clipboard.
     pub clipboard_out: Option<String>,
-    /// File > Open dialog is showing.
-    pub open_dialog: bool,
+    /// Folder browser (File › Open, wizard Browse…) is showing.
+    pub open_dialog: Option<BrowsePurpose>,
     /// Tab waiting for a save / discard answer before closing.
     pub pending_close: Option<usize>,
     /// Exit waiting for a save / discard answer.
@@ -363,6 +409,12 @@ pub struct AppState {
     pub problems: ProblemsState,
     /// Language-server progress ("" when idle or no server).
     pub lsp_status: String,
+    pub welcome_ui: WelcomeState,
+    /// New Project wizard draft while it is open.
+    pub wizard: Option<WizardState>,
+    /// Run/Debug Configurations draft while it is open.
+    pub run_dialog: Option<RunDialog>,
+    pub structure: StructureUi,
     /// Effects queued by the command being applied.
     effects: Vec<Command>,
 }
@@ -429,16 +481,33 @@ impl AppState {
         self.active_editor = None;
         self.pending_close = None;
         self.welcome = false;
-        self.open_dialog = false;
-        let configs = run::detect(path, &self.config);
+        self.open_dialog = None;
+        let (configs, selected, stored) = match run::load(path) {
+            Ok(Some(file)) => {
+                let sel = file
+                    .configs
+                    .iter()
+                    .position(|c| c.name == file.selected)
+                    .unwrap_or(0);
+                (file.configs, sel, true)
+            }
+            Ok(None) => (run::detect(path), 0, false),
+            Err(e) => {
+                self.report(format!("Ignoring run configurations: {e}"), true);
+                (run::detect(path), 0, false)
+            }
+        };
         self.run = RunState {
             config_name: configs
-                .first()
+                .get(selected)
                 .map(|c| c.name.clone())
                 .unwrap_or_else(|| self.project.name.clone()),
             configs,
+            selected,
+            stored,
             ..RunState::default()
         };
+        self.structure.model = None;
         self.status.branch = self
             .project
             .root
@@ -463,8 +532,43 @@ impl AppState {
             self.effects.push(Command::SaveConfig);
             self.effects.push(Command::IndexProject(root));
         }
-        self.report(format!("Opened {name} · Indexing…"), false);
+        if !self.status.error {
+            self.report(format!("Opened {name} · Indexing…"), false);
+        }
         Ok(())
+    }
+
+    /// Back to the Welcome screen with no project. Refuses while tabs have
+    /// unsaved changes.
+    fn close_project(&mut self) {
+        if self.has_unsaved() {
+            self.report(
+                "Save or close modified tabs before closing the project",
+                true,
+            );
+            return;
+        }
+        if self.run.status == RunStatus::Running {
+            self.effects.push(Command::StopRun);
+        }
+        if self.project.root.is_some() {
+            self.effects.push(Command::StopLanguageServer);
+        }
+        self.project = ProjectInfo::default();
+        self.tree = ProjectTree::default();
+        self.selected_node = None;
+        self.editors.clear();
+        self.active_editor = None;
+        self.run = RunState::default();
+        self.problems.by_file.clear();
+        self.lsp_status.clear();
+        self.index = ProjectIndex::default();
+        self.indexing = false;
+        self.status.branch.clear();
+        self.structure.model = None;
+        self.dialog = None;
+        self.report("", false);
+        self.show_window(WindowId::Welcome);
     }
 
     pub fn open_file(&mut self, path: &Path) {
@@ -609,8 +713,9 @@ impl AppState {
 
     fn apply_inner(&mut self, cmd: Command) -> Option<Command> {
         match cmd {
-            Command::OpenProjectDialog => self.open_dialog = true,
-            Command::CloseOpenDialog => self.open_dialog = false,
+            Command::OpenProjectDialog => self.open_dialog = Some(BrowsePurpose::OpenProject),
+            Command::BrowseFolder(p) => self.open_dialog = Some(p),
+            Command::CloseOpenDialog => self.open_dialog = None,
             Command::OpenProject(path) => {
                 if let Err(e) = self.open_project(&path) {
                     self.report(format!("Cannot open {}: {e}", path.display()), true);
@@ -780,6 +885,11 @@ impl AppState {
                 millis,
                 stopped,
             } => {
+                if std::mem::take(&mut self.run.pending_restart) {
+                    self.run.status = RunStatus::Idle;
+                    self.start_run();
+                    return None;
+                }
                 let secs = millis as f32 / 1000.0;
                 let success = code == Some(0) && !stopped;
                 let (kind, text) = match (stopped, code) {
@@ -876,8 +986,42 @@ impl AppState {
                 self.config.editor.show_minimap = !self.config.editor.show_minimap;
                 self.effects.push(Command::SaveConfig);
             }
-            Command::NewProject => self.dialog = Some(WindowId::NewProject),
-            Command::CloseProject => self.welcome = true,
+            Command::NewProject => self.show_window(WindowId::NewProject),
+            Command::CloseProject => self.close_project(),
+            Command::SetWelcomeFilter(f) => self.welcome_ui.filter = f,
+            Command::RemoveRecent(path) => {
+                self.config.recent_projects.retain(|r| r.path != path);
+                self.welcome_ui.refresh(&self.config.recent_projects);
+                self.effects.push(Command::SaveConfig);
+            }
+            Command::Wizard(action) => return self.wizard(action),
+            Command::CreateProgress(text) => {
+                if let Some(w) = &mut self.wizard {
+                    for p in &mut w.progress {
+                        p.state = ProgressState::Done;
+                    }
+                    w.progress.push(Progress {
+                        text,
+                        state: ProgressState::Running,
+                    });
+                }
+            }
+            Command::CreateFinished(result) => self.create_finished(result),
+            Command::SelectRunConfig(i) => {
+                if let Some(c) = self.run.configs.get(i) {
+                    self.run.selected = i;
+                    self.run.config_name = c.name.clone();
+                    if self.run.stored {
+                        let _ = self.save_run_file();
+                    }
+                }
+            }
+            Command::RunConfigs(action) => self.run_configs(action),
+            Command::Structure(action) => self.structure_action(action),
+            Command::SdksProbed(sdks) => {
+                self.structure.sdks = Some(sdks);
+                self.structure.probing = false;
+            }
             // The app layer turns these into viewport commands.
             Command::ForceQuit
             | Command::PasteFromClipboard
@@ -888,7 +1032,9 @@ impl AppState {
             | Command::StopRun
             | Command::SpawnTerminal { .. }
             | Command::StartLanguageServer { .. }
-            | Command::StopLanguageServer => return Some(cmd),
+            | Command::StopLanguageServer
+            | Command::CreateProject(_)
+            | Command::ProbeSdks => return Some(cmd),
             other => return Some(other),
         }
         None
@@ -946,19 +1092,10 @@ impl AppState {
     }
 
     fn start_run(&mut self) {
-        if self.run.status == RunStatus::Running {
-            self.report(
-                "A process is already running; stop it first (Ctrl+F2)",
-                true,
-            );
-            return;
-        }
         let Some(root) = self.project.root.clone() else {
             self.report("Open a project to run it", true);
             return;
         };
-        // Re-detect so Settings changes (cargo args, Gradle wrapper) apply.
-        self.run.configs = run::detect(&root, &self.config);
         let Some(cfg) = self
             .run
             .configs
@@ -967,20 +1104,356 @@ impl AppState {
             .cloned()
         else {
             self.report(
-                "Nothing to run: no Cargo.toml or build.gradle(.kts) in the project root",
+                "Nothing to run: add a configuration in Run › Edit Configurations…",
                 true,
             );
             return;
         };
+        if self.run.status == RunStatus::Running {
+            if cfg.restart_if_running {
+                self.run.pending_restart = true;
+                self.effects.push(Command::StopRun);
+            } else {
+                self.report(
+                    "A process is already running; stop it first (Ctrl+F2)",
+                    true,
+                );
+            }
+            return;
+        }
+        let launch = match cfg.launch(&root, &self.config) {
+            Ok(l) => l,
+            Err(e) => {
+                self.report(format!("Cannot run {}: {e}", cfg.name), true);
+                return;
+            }
+        };
+        if cfg.save_before_launch && !self.save_all() {
+            return;
+        }
         self.run.config_name = cfg.name.clone();
         self.run.console.clear();
         self.run.push_line(ConsoleLine::new(
             ConsoleKind::Dim,
-            format!("$ {}", cfg.command_line()),
+            format!("$ {}", launch.command_line()),
         ));
         self.run.status = RunStatus::Running;
-        self.layout.bottom = Some(WindowId::Run);
-        self.effects.push(Command::StartRun(cfg));
+        if cfg.activate_tool_window {
+            self.layout.bottom = Some(WindowId::Run);
+        }
+        self.effects.push(Command::StartRun(launch));
+    }
+
+    fn save_run_file(&mut self) -> bool {
+        let Some(root) = self.project.root.clone() else {
+            return false;
+        };
+        let file = run::RunFile {
+            selected: self.run.config_name.clone(),
+            configs: self.run.configs.clone(),
+        };
+        match run::save(&root, &file) {
+            Ok(()) => {
+                self.run.stored = true;
+                true
+            }
+            Err(e) => {
+                self.report(format!("Cannot save run configurations: {e}"), true);
+                false
+            }
+        }
+    }
+
+    fn run_configs(&mut self, action: RunConfigAction) {
+        let Some(d) = &mut self.run_dialog else {
+            return;
+        };
+        let n = d.configs.len();
+        match action {
+            RunConfigAction::Select(i) if i < n => d.selected = i,
+            RunConfigAction::Select(_) => {}
+            RunConfigAction::Add(kind) => {
+                let base = match kind {
+                    run::RunKind::Shell => "Command".to_owned(),
+                    k => k.title().to_owned(),
+                };
+                let name = (1..)
+                    .map(|i| {
+                        if i == 1 {
+                            base.clone()
+                        } else {
+                            format!("{base} {i}")
+                        }
+                    })
+                    .find(|n| !d.configs.iter().any(|c| &c.name == n))
+                    .unwrap_or(base);
+                d.configs.push(RunConfig::new(name, kind));
+                d.selected = d.configs.len() - 1;
+            }
+            RunConfigAction::Duplicate => {
+                if let Some(c) = d.current().cloned() {
+                    let mut copy = c;
+                    copy.name = format!("{} (copy)", copy.name);
+                    d.configs.insert(d.selected + 1, copy);
+                    d.selected += 1;
+                }
+            }
+            RunConfigAction::Remove => {
+                if d.selected < n {
+                    d.configs.remove(d.selected);
+                    d.selected = d.selected.min(d.configs.len().saturating_sub(1));
+                }
+            }
+            // The list is grouped by kind, so moves swap within the group.
+            RunConfigAction::MoveUp | RunConfigAction::MoveDown => {
+                let Some(kind) = d.current().map(|c| c.kind) else {
+                    return;
+                };
+                let sel = d.selected;
+                let other = if action == RunConfigAction::MoveUp {
+                    (0..sel).rev().find(|&j| d.configs[j].kind == kind)
+                } else {
+                    (sel + 1..n).find(|&j| d.configs[j].kind == kind)
+                };
+                if let Some(j) = other {
+                    d.configs.swap(sel, j);
+                    d.selected = j;
+                }
+            }
+            RunConfigAction::Update(cfg) => {
+                if let Some(c) = d.configs.get_mut(d.selected) {
+                    *c = cfg;
+                }
+            }
+            RunConfigAction::Apply | RunConfigAction::Ok => {
+                if let Some(bad) = d
+                    .configs
+                    .iter()
+                    .find_map(|c| c.validate().map(|e| format!("{}: {e}", c.name)))
+                {
+                    self.report(bad, true);
+                    return;
+                }
+                let d = d.clone();
+                self.run.configs = d.configs;
+                self.run.selected = d.selected.min(self.run.configs.len().saturating_sub(1));
+                self.run.config_name = self
+                    .run
+                    .configs
+                    .get(self.run.selected)
+                    .map(|c| c.name.clone())
+                    .unwrap_or_else(|| self.project.name.clone());
+                if self.save_run_file() {
+                    self.report("Run configurations saved", false);
+                    if action == RunConfigAction::Ok {
+                        self.close_window(WindowId::RunConfigurations);
+                    }
+                }
+            }
+        }
+    }
+
+    fn wizard(&mut self, action: WizardAction) -> Option<Command> {
+        let w = self.wizard.as_mut()?;
+        if w.creating {
+            return None;
+        }
+        let spec = &mut w.spec;
+        match action {
+            WizardAction::Next => {
+                if w.can_advance() {
+                    w.step = match w.step {
+                        new_project::WizardStep::Template => new_project::WizardStep::Details,
+                        _ => new_project::WizardStep::Review,
+                    };
+                }
+            }
+            WizardAction::Back => {
+                w.progress.clear();
+                w.step = match w.step {
+                    new_project::WizardStep::Review => new_project::WizardStep::Details,
+                    _ => new_project::WizardStep::Template,
+                };
+            }
+            WizardAction::SelectTemplate(t) => w.select_template(t),
+            WizardAction::SetFilter(f) => w.filter = f,
+            WizardAction::SetLanguage(l) => w.language = l,
+            WizardAction::SetName(n) => spec.set_name(n),
+            WizardAction::SetGroup(g) => spec.group = g,
+            WizardAction::SetLocation(l) => spec.location = crate::project::expand_tilde(&l),
+            WizardAction::SetParent(p) => {
+                spec.location = p.join(spec.name.trim());
+                w.parent = p;
+            }
+            WizardAction::SetBuild(i) => spec.build = i,
+            WizardAction::SetJdk(v) => spec.jdk = v,
+            WizardAction::SetKotlin(v) => spec.kotlin = v,
+            WizardAction::ToggleMazeStarter => spec.maze_starter = !spec.maze_starter,
+            WizardAction::ToggleSampleTests => spec.sample_tests = !spec.sample_tests,
+            WizardAction::ToggleGit => spec.git_init = !spec.git_init,
+            WizardAction::Create => {
+                if let Err((_, e)) = spec.validate() {
+                    w.progress = vec![Progress {
+                        text: e,
+                        state: ProgressState::Failed,
+                    }];
+                    return None;
+                }
+                w.creating = true;
+                w.total_steps = new_project::step_count(spec);
+                w.progress.clear();
+                return Some(Command::CreateProject(spec.clone()));
+            }
+        }
+        None
+    }
+
+    fn create_finished(&mut self, result: Result<PathBuf, String>) {
+        let Some(w) = &mut self.wizard else {
+            return;
+        };
+        w.creating = false;
+        match result {
+            Ok(dir) => {
+                let main = w.spec.main_file();
+                self.wizard = None;
+                if self.dialog == Some(WindowId::NewProject) {
+                    self.dialog = None;
+                }
+                match self.open_project(&dir) {
+                    Ok(()) => {
+                        if let Some(rel) = main {
+                            self.open_file(&dir.join(rel));
+                        }
+                        self.report(format!("Created {}", crate::project::tilde(&dir)), false);
+                    }
+                    Err(e) => self.report(format!("Cannot open {}: {e}", dir.display()), true),
+                }
+            }
+            Err(e) => {
+                if let Some(last) = w.progress.last_mut() {
+                    last.state = ProgressState::Failed;
+                }
+                w.progress.push(Progress {
+                    text: e,
+                    state: ProgressState::Failed,
+                });
+            }
+        }
+    }
+
+    fn structure_action(&mut self, action: StructureAction) {
+        match action {
+            StructureAction::Page(p) => self.structure.page = p,
+            StructureAction::SetName(n) => self.structure.name = n,
+            StructureAction::SetLevel(l) => self.structure.level = l,
+            StructureAction::Refresh => {
+                self.load_structure();
+                self.structure.sdks = None;
+                self.probe_sdks();
+            }
+            StructureAction::OpenBuildFile => {
+                if let Some(file) = self
+                    .structure
+                    .model
+                    .as_ref()
+                    .and_then(|m| m.build_file.clone())
+                {
+                    self.close_window(WindowId::ProjectStructure);
+                    self.open_file(&file);
+                }
+            }
+            StructureAction::Apply => {
+                let msg = self.apply_structure();
+                self.structure.message = Some(match msg {
+                    Ok(m) => (m, false),
+                    Err(e) => (e, true),
+                });
+            }
+        }
+    }
+
+    fn apply_structure(&mut self) -> Result<String, String> {
+        let model = self.structure.model.clone().ok_or("No project")?;
+        let name = self.structure.name.trim().to_owned();
+        if name.is_empty() {
+            return Err("Project name must not be empty".into());
+        }
+        let edits = structure::apply_edits(&model, &name, self.structure.level.trim())?;
+        if edits.is_empty() {
+            return Ok("Nothing to change".into());
+        }
+        for (path, _) in &edits {
+            if self
+                .editors
+                .iter()
+                .any(|t| t.path.as_deref() == Some(path) && t.buffer.is_dirty())
+            {
+                return Err(format!(
+                    "{} has unsaved changes in the editor; save it first",
+                    path.file_name().unwrap_or_default().to_string_lossy()
+                ));
+            }
+        }
+        let mut written = Vec::new();
+        for (path, text) in &edits {
+            let tmp = path.with_extension("daedalus-tmp");
+            std::fs::write(&tmp, text)
+                .and_then(|_| std::fs::rename(&tmp, path))
+                .map_err(|e| format!("Cannot write {}: {e}", path.display()))?;
+            // Reload a clean open tab so it shows the new text.
+            if let Some(i) = self
+                .editors
+                .iter()
+                .position(|t| t.path.as_deref() == Some(path))
+                && let Ok(tab) = EditorTab::open(path)
+            {
+                self.editors[i] = tab;
+            }
+            written.push(
+                path.file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned(),
+            );
+        }
+        self.load_structure();
+        if !self.run.stored
+            && let Some(root) = &self.project.root
+        {
+            self.run.configs = run::detect(root);
+        }
+        Ok(format!("Updated {}", written.join(", ")))
+    }
+
+    fn load_structure(&mut self) {
+        let Some(root) = &self.project.root else {
+            self.structure.model = None;
+            return;
+        };
+        let m = structure::inspect(root);
+        self.structure.name = m.name.clone();
+        self.structure.level = m.language_level.clone();
+        self.structure.model = Some(m);
+    }
+
+    fn probe_sdks(&mut self) {
+        if self.structure.sdks.is_none() && !self.structure.probing {
+            self.structure.probing = true;
+            self.effects.push(Command::ProbeSdks);
+        }
+    }
+
+    /// Where the wizard puts new projects: next to the last project, else ~.
+    fn default_project_parent(&self) -> PathBuf {
+        self.config
+            .recent_projects
+            .iter()
+            .filter_map(|r| r.path.parent())
+            .find(|p| p.is_dir())
+            .map(Path::to_path_buf)
+            .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
+            .unwrap_or_else(|| PathBuf::from("."))
     }
 
     fn new_terminal(&mut self, shell: Option<&str>) {
@@ -1048,8 +1521,27 @@ impl AppState {
     }
 
     fn show_window(&mut self, w: WindowId) {
-        if w == WindowId::Settings && self.dialog != Some(w) {
-            self.settings.draft = Some(self.config.clone());
+        if w.placement() == Placement::Dialog && self.dialog == Some(w) {
+            return;
+        }
+        match w {
+            WindowId::Settings => self.settings.draft = Some(self.config.clone()),
+            WindowId::Welcome => self.welcome_ui.refresh(&self.config.recent_projects),
+            WindowId::NewProject => {
+                self.wizard = Some(WizardState::new(self.default_project_parent()));
+            }
+            WindowId::RunConfigurations => {
+                self.run_dialog = Some(RunDialog {
+                    configs: self.run.configs.clone(),
+                    selected: self.run.selected,
+                });
+            }
+            WindowId::ProjectStructure => {
+                self.load_structure();
+                self.structure.message = None;
+                self.probe_sdks();
+            }
+            _ => {}
         }
         match w.placement() {
             Placement::Screen => self.welcome = true,
@@ -1065,8 +1557,15 @@ impl AppState {
         if !self.is_window_open(w) {
             return;
         }
-        if w == WindowId::Settings {
-            self.settings.draft = None;
+        match w {
+            WindowId::Settings => self.settings.draft = None,
+            // The wizard stays up while files are being written.
+            WindowId::NewProject if self.wizard.as_ref().is_some_and(|w| w.creating) => return,
+            WindowId::NewProject => self.wizard = None,
+            WindowId::RunConfigurations => self.run_dialog = None,
+            // Without a project there is nothing behind the Welcome screen.
+            WindowId::Welcome if self.project.name.is_empty() => return,
+            _ => {}
         }
         match w.placement() {
             Placement::Screen => self.welcome = false,
@@ -1142,7 +1641,7 @@ impl AppState {
 
 /// Current branch from `.git/HEAD`, without libgit2.
 // placeholder: replaced by git2 in milestone 7
-fn read_git_branch(root: &Path) -> Option<String> {
+pub(crate) fn read_git_branch(root: &Path) -> Option<String> {
     let head = std::fs::read_to_string(root.join(".git/HEAD")).ok()?;
     Some(match head.trim().strip_prefix("ref: refs/heads/") {
         Some(branch) => branch.to_owned(),
@@ -1425,6 +1924,201 @@ mod tests {
                 ..
             }
         )));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    fn m6_dir(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("daedalus-m6-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn wizard_steps_create_and_opens_the_new_project() {
+        let parent = m6_dir("wizard");
+        let mut s = AppState::default();
+        s.config.touch_recent(&parent.join("old"), "old", 1);
+        std::fs::create_dir_all(parent.join("old")).unwrap();
+        s.apply(Command::NewProject);
+        assert_eq!(s.dialog, Some(WindowId::NewProject));
+        let w = s.wizard.as_ref().unwrap();
+        assert_eq!(w.parent, parent, "defaults next to the last project");
+        s.apply(Command::Wizard(WizardAction::SelectTemplate(
+            new_project::Template::RustCli,
+        )));
+        s.apply(Command::Wizard(WizardAction::Next));
+        s.apply(Command::Wizard(WizardAction::SetName("maze cli".into())));
+        s.apply(Command::Wizard(WizardAction::Next));
+        assert_eq!(
+            s.wizard.as_ref().unwrap().step,
+            new_project::WizardStep::Details,
+            "invalid name blocks Next"
+        );
+        s.apply(Command::Wizard(WizardAction::SetName("maze-cli".into())));
+        s.apply(Command::Wizard(WizardAction::Next));
+        let fx = s.apply(Command::Wizard(WizardAction::Create));
+        let Some(Command::CreateProject(spec)) = fx.first().cloned() else {
+            panic!("expected CreateProject, got {fx:?}");
+        };
+        assert!(s.wizard.as_ref().unwrap().creating);
+        s.apply(Command::CloseWindow(WindowId::NewProject));
+        assert!(s.wizard.is_some(), "cannot dismiss while creating");
+        // What the app layer's thread does:
+        let mut steps = Vec::new();
+        let result = new_project::create(&spec, |t| steps.push(t.to_owned()));
+        for t in steps {
+            s.apply(Command::CreateProgress(t));
+        }
+        assert!(s.wizard.as_ref().unwrap().fraction() > 0.5);
+        let fx = s.apply(Command::CreateFinished(result));
+        assert!(s.wizard.is_none() && s.dialog.is_none());
+        assert_eq!(s.project.name, "maze-cli");
+        assert_eq!(
+            s.active_tab().and_then(|t| t.path.clone()),
+            Some(parent.join("maze-cli/src/main.rs"))
+        );
+        assert_eq!(s.run.configs[0].kind, run::RunKind::Cargo);
+        assert!(
+            fx.iter()
+                .any(|c| matches!(c, Command::StartLanguageServer { .. }))
+        );
+        let _ = std::fs::remove_dir_all(parent);
+    }
+
+    #[test]
+    fn run_configurations_dialog_edits_and_persists() {
+        let dir = m6_dir("runcfg");
+        std::fs::write(dir.join("Cargo.toml"), "[package]\nname = \"maze\"\n").unwrap();
+        let mut s = AppState::default();
+        s.apply(Command::OpenProject(dir.clone()));
+        assert!(!s.run.stored);
+        s.apply(Command::ShowWindow(WindowId::RunConfigurations));
+        s.apply(Command::RunConfigs(RunConfigAction::Add(
+            run::RunKind::Shell,
+        )));
+        let mut c = s.run_dialog.as_ref().unwrap().current().unwrap().clone();
+        assert_eq!(c.name, "Command");
+        // An invalid draft is refused on OK.
+        s.apply(Command::RunConfigs(RunConfigAction::Ok));
+        assert!(s.status.error);
+        assert_eq!(s.dialog, Some(WindowId::RunConfigurations));
+        c.command = "echo hi".into();
+        s.apply(Command::RunConfigs(RunConfigAction::Update(c)));
+        s.apply(Command::RunConfigs(RunConfigAction::MoveUp));
+        assert_eq!(
+            s.run_dialog.as_ref().unwrap().selected,
+            2,
+            "no other Shell config"
+        );
+        s.apply(Command::RunConfigs(RunConfigAction::Ok));
+        assert_eq!(s.dialog, None);
+        assert!(s.run.stored);
+        assert_eq!(s.run.config_name, "Command");
+        let fx = s.apply(Command::Run);
+        assert!(matches!(fx.as_slice(), [Command::StartRun(l)] if l.program == "echo"));
+        // Reopening the project reads the stored file.
+        let mut s2 = AppState::default();
+        s2.apply(Command::OpenProject(dir.clone()));
+        assert!(s2.run.stored);
+        assert_eq!(s2.run.configs.len(), 3);
+        assert_eq!(s2.run.selected, 2);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn single_instance_restarts_after_stop() {
+        let dir = m6_dir("restart");
+        let mut s = AppState::default();
+        s.apply(Command::OpenProject(dir.clone()));
+        let mut c = RunConfig::new("loop", run::RunKind::Shell);
+        c.command = "sleep 10".into();
+        c.restart_if_running = true;
+        s.run.configs = vec![c];
+        assert!(matches!(
+            s.apply(Command::Run).as_slice(),
+            [Command::StartRun(_)]
+        ));
+        assert_eq!(s.apply(Command::Run), vec![Command::StopRun]);
+        let fx = s.apply(Command::RunFinished {
+            code: None,
+            millis: 5,
+            stopped: true,
+        });
+        assert!(matches!(fx.as_slice(), [Command::StartRun(_)]), "{fx:?}");
+        assert_eq!(s.run.status, RunStatus::Running);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn project_structure_apply_rewrites_and_reloads_tab() {
+        let dir = m6_dir("structure");
+        let manifest = dir.join("Cargo.toml");
+        std::fs::write(
+            &manifest,
+            "[package]\nname = \"maze\"\nedition = \"2021\"\n",
+        )
+        .unwrap();
+        let mut s = AppState::default();
+        s.apply(Command::OpenProject(dir.clone()));
+        s.apply(Command::OpenFile(manifest.clone()));
+        let fx = s.apply(Command::ShowWindow(WindowId::ProjectStructure));
+        assert_eq!(fx, vec![Command::ProbeSdks]);
+        assert_eq!(s.structure.level, "2021");
+        s.apply(Command::Structure(StructureAction::SetLevel("2024".into())));
+        assert!(s.structure.dirty());
+        // Unsaved edits in the open Cargo.toml block the rewrite.
+        s.apply(Command::Edit(EditorAction::Insert("# x\n".into())));
+        s.apply(Command::Structure(StructureAction::Apply));
+        assert!(s.structure.message.as_ref().unwrap().1);
+        s.apply(Command::Save);
+        s.apply(Command::Structure(StructureAction::Apply));
+        assert_eq!(
+            s.structure.message.as_ref().unwrap(),
+            &("Updated Cargo.toml".to_owned(), false)
+        );
+        assert!(
+            std::fs::read_to_string(&manifest)
+                .unwrap()
+                .starts_with("# x\n[package]")
+        );
+        assert!(
+            std::fs::read_to_string(&manifest)
+                .unwrap()
+                .contains("edition = \"2024\"")
+        );
+        assert!(
+            s.active_tab()
+                .unwrap()
+                .buffer
+                .rope()
+                .to_string()
+                .contains("2024")
+        );
+        assert!(!s.structure.dirty());
+        s.apply(Command::SdksProbed(vec![]));
+        assert!(!s.structure.probing);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn welcome_and_close_project() {
+        let dir = m6_dir("close");
+        let mut s = AppState::default();
+        s.apply(Command::ShowWindow(WindowId::Welcome));
+        s.apply(Command::CloseWindow(WindowId::Welcome));
+        assert!(s.welcome, "nothing behind Welcome without a project");
+        s.apply(Command::OpenProject(dir.clone()));
+        assert!(!s.welcome);
+        s.apply(Command::ShowWindow(WindowId::Welcome));
+        assert_eq!(s.welcome_ui.entries.len(), 1);
+        s.apply(Command::CloseWindow(WindowId::Welcome));
+        assert!(!s.welcome, "back to the open project");
+        s.apply(Command::CloseProject);
+        assert!(s.welcome && s.project.root.is_none() && s.editors.is_empty());
+        let fx = s.apply(Command::RemoveRecent(dir.clone()));
+        assert!(s.welcome_ui.entries.is_empty() && s.config.recent_projects.is_empty());
+        assert_eq!(fx, vec![Command::SaveConfig]);
         let _ = std::fs::remove_dir_all(dir);
     }
 }
