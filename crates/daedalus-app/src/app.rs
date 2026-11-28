@@ -41,7 +41,12 @@ pub struct DaedalusApp {
     /// SDK probing).
     jobs_tx: Sender<Command>,
     jobs_rx: Receiver<Command>,
+    /// Modification times of the folders the Project tree shows, checked
+    /// every [`TREE_WATCH_EVERY`] to pick up files made outside the IDE.
+    tree_watch: (Instant, Vec<(PathBuf, Option<std::time::SystemTime>)>),
 }
+
+const TREE_WATCH_EVERY: Duration = Duration::from_millis(1500);
 
 /// A background project-index build.
 struct IndexJob {
@@ -102,6 +107,7 @@ impl DaedalusApp {
             lsp: Default::default(),
             jobs_tx,
             jobs_rx,
+            tree_watch: (Instant::now(), Vec::new()),
         }
         .with_startup_path()
     }
@@ -177,7 +183,9 @@ impl DaedalusApp {
             || self.state.dialog.is_some()
             || self.state.open_dialog.is_some()
             || self.state.pending_close.is_some()
-            || self.state.pending_quit;
+            || self.state.pending_quit
+            || self.state.file_prompt.is_some()
+            || self.state.pending_delete.is_some();
         if modal {
             return;
         }
@@ -234,6 +242,35 @@ impl DaedalusApp {
         }
         if waiting {
             ctx.request_repaint_after(Duration::from_millis(100));
+        }
+    }
+
+    /// Reload the Project tree when a shown folder gains or loses entries
+    /// (a folder's mtime changes then). A different set of folders (the user
+    /// expanded one) only resets the baseline.
+    fn watch_tree(&mut self) {
+        if self.tree_watch.0.elapsed() < TREE_WATCH_EVERY || self.state.project.root.is_none() {
+            return;
+        }
+        let now: Vec<_> = self
+            .state
+            .tree
+            .loaded_dirs()
+            .into_iter()
+            .map(|d| {
+                let t = std::fs::metadata(&d).and_then(|m| m.modified()).ok();
+                (d, t)
+            })
+            .collect();
+        let old = std::mem::replace(&mut self.tree_watch, (Instant::now(), now));
+        let same_dirs = old.1.len() == self.tree_watch.1.len()
+            && old
+                .1
+                .iter()
+                .zip(&self.tree_watch.1)
+                .all(|(a, b)| a.0 == b.0);
+        if same_dirs && old.1 != self.tree_watch.1 {
+            self.bus.push(Command::TreeChangedOnDisk);
         }
     }
 
@@ -441,6 +478,30 @@ impl DaedalusApp {
                 }
             }
             Command::StopLanguageServer => self.stop_servers(),
+            Command::OpenExternally(path) => {
+                let opener = if cfg!(target_os = "macos") {
+                    "open"
+                } else if cfg!(windows) {
+                    "explorer"
+                } else {
+                    "xdg-open"
+                };
+                match std::process::Command::new(opener)
+                    .arg(&path)
+                    .stdin(std::process::Stdio::null())
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .spawn()
+                {
+                    // Reap it so it does not linger as a zombie.
+                    Ok(mut child) => {
+                        let _ = std::thread::Builder::new()
+                            .name("daedalus-open".into())
+                            .spawn(move || child.wait());
+                    }
+                    Err(e) => self.state.report(format!("Cannot run {opener}: {e}"), true),
+                }
+            }
             Command::SpawnTerminal {
                 id,
                 shell,
@@ -496,6 +557,7 @@ impl eframe::App for DaedalusApp {
         self.poll_jobs();
         self.poll_processes(&ctx);
         self.poll_lsp();
+        self.watch_tree();
         self.apply_zoom(&ctx);
         self.handle_input(&ctx);
         daedalus_ui::show(ui, &self.state, &mut self.bus);

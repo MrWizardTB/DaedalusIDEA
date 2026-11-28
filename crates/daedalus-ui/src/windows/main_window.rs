@@ -7,7 +7,7 @@
 use std::sync::LazyLock;
 
 use daedalus_core::{
-    AppState, Command, CommandBus, WindowId,
+    AppState, Command, CommandBus, FileAction, WindowId,
     state::{ConsoleKind, RunStatus},
 };
 use egui::{
@@ -320,14 +320,149 @@ fn project_panel(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
         bus.push(Command::CloseWindow(WindowId::Project));
     }
     let rows = state.tree.visible_rows();
+    // An invisible focusable widget over the panel holds keyboard focus for
+    // the tree (rows request it on click).
+    let _ = ui.interact(
+        ui.max_rect(),
+        tree_focus_id(),
+        Sense::focusable_noninteractive(),
+    );
+    tree_keys(ui, state, bus, &rows);
     ui.spacing_mut().item_spacing.y = 0.0;
-    ScrollArea::vertical()
-        .auto_shrink(false)
-        .show_rows(ui, TREE_ROW_H, rows.len(), |ui, range| {
+    let out = ScrollArea::vertical().auto_shrink(false).show_rows(
+        ui,
+        TREE_ROW_H,
+        rows.len(),
+        |ui, range| {
             for row in &rows[range] {
                 tree_row(ui, state, bus, row.id, row.depth);
             }
-        });
+        },
+    );
+    // Right-click on empty space below the rows: actions on the project root.
+    let content_bottom =
+        out.inner_rect.top() + rows.len() as f32 * TREE_ROW_H - out.state.clamped_offset().y;
+    if state.project.root.is_some() && content_bottom < out.inner_rect.bottom() {
+        let mut empty = out.inner_rect;
+        empty.min.y = content_bottom.max(empty.min.y);
+        let blank = ui.interact(
+            empty,
+            egui::Id::unique("project_tree_blank"),
+            Sense::click(),
+        );
+        if blank.secondary_clicked() {
+            bus.push(Command::SelectNode(state.tree.roots[0]));
+        }
+        blank.context_menu(|ui| tree_menu(ui, state, bus, true));
+    }
+}
+
+/// Focus id of the Project tree, so its keys (Delete, Shift+F6, arrows)
+/// only act while the tree, not the editor, has the keyboard.
+pub fn tree_focus_id() -> egui::Id {
+    egui::Id::unique("project_tree_focus")
+}
+
+fn tree_keys(
+    ui: &mut Ui,
+    state: &AppState,
+    bus: &mut CommandBus,
+    rows: &[daedalus_core::project::VisibleRow],
+) {
+    let id = tree_focus_id();
+    if !ui.memory(|m| m.has_focus(id)) {
+        return;
+    }
+    // Keep arrows and Tab from moving egui focus to other widgets.
+    ui.memory_mut(|m| {
+        m.set_focus_lock_filter(
+            id,
+            egui::EventFilter {
+                tab: true,
+                horizontal_arrows: true,
+                vertical_arrows: true,
+                escape: false,
+            },
+        )
+    });
+    use egui::{Key, Modifiers};
+    let pos = state
+        .selected_node
+        .and_then(|s| rows.iter().position(|r| r.id == s));
+    ui.input_mut(|i| {
+        let mut press = |m: Modifiers, k: Key| i.consume_key(m, k);
+        if press(Modifiers::NONE, Key::Delete) {
+            bus.push(Command::Files(FileAction::Delete));
+        } else if press(Modifiers::SHIFT, Key::F6) || press(Modifiers::NONE, Key::F2) {
+            bus.push(Command::Files(FileAction::Rename));
+        } else if press(Modifiers::ALT, Key::Insert) || press(Modifiers::ALT, Key::N) {
+            bus.push(Command::Files(FileAction::NewFile));
+        } else if press(Modifiers::NONE, Key::ArrowDown) {
+            let next = pos.map_or(0, |p| (p + 1).min(rows.len().saturating_sub(1)));
+            if let Some(r) = rows.get(next) {
+                bus.push(Command::SelectNode(r.id));
+            }
+        } else if press(Modifiers::NONE, Key::ArrowUp) {
+            if let Some(r) = rows.get(pos.map_or(0, |p| p.saturating_sub(1))) {
+                bus.push(Command::SelectNode(r.id));
+            }
+        } else if let Some(p) = pos {
+            let row = rows[p];
+            let node = state.tree.node(row.id);
+            let expandable = state.tree.is_expandable(row.id);
+            if press(Modifiers::NONE, Key::Enter) {
+                bus.push(Command::OpenNode(row.id));
+            } else if press(Modifiers::NONE, Key::ArrowRight) {
+                if expandable && !node.expanded {
+                    bus.push(Command::ToggleNode(row.id));
+                } else if let Some(child) = rows.get(p + 1).filter(|c| c.depth > row.depth) {
+                    bus.push(Command::SelectNode(child.id));
+                }
+            } else if press(Modifiers::NONE, Key::ArrowLeft) {
+                if expandable && node.expanded {
+                    bus.push(Command::ToggleNode(row.id));
+                } else if let Some(parent) = rows[..p].iter().rev().find(|r| r.depth < row.depth) {
+                    bus.push(Command::SelectNode(parent.id));
+                }
+            }
+        }
+    });
+}
+
+/// Context menu of a tree row (or the blank area: `root`).
+fn tree_menu(ui: &mut Ui, state: &AppState, bus: &mut CommandBus, root: bool) {
+    ui.set_min_width(220.0);
+    let mut item = |ui: &mut Ui, label: &str, hint: &str, action: FileAction, enabled: bool| {
+        let b = egui::Button::new(label).shortcut_text(hint);
+        if ui.add_enabled(enabled, b).clicked() {
+            bus.push(Command::Files(action));
+            ui.close();
+        }
+    };
+    ui.menu_button("New", |ui| {
+        item(ui, "File", "Alt+Insert", FileAction::NewFile, true);
+        item(ui, "Directory", "", FileAction::NewDirectory, true);
+    });
+    ui.separator();
+    let has_path = state
+        .selected_node
+        .and_then(|id| state.tree.nodes.get(id))
+        .is_some_and(|n| n.path.is_some());
+    let editable = has_path && !root && state.selected_node != state.tree.roots.first().copied();
+    item(ui, "Rename…", "Shift+F6", FileAction::Rename, editable);
+    item(ui, "Delete…", "Delete", FileAction::Delete, editable);
+    ui.separator();
+    item(ui, "Copy Path", "", FileAction::CopyPath, true);
+    item(
+        ui,
+        "Copy Path From Project Root",
+        "",
+        FileAction::CopyRelativePath,
+        true,
+    );
+    item(ui, "Open in Files", "", FileAction::RevealInFiles, true);
+    ui.separator();
+    item(ui, "Reload from Disk", "", FileAction::Reload, true);
 }
 
 fn tree_row(ui: &mut Ui, state: &AppState, bus: &mut CommandBus, id: usize, depth: usize) {
@@ -395,6 +530,15 @@ fn tree_row(ui: &mut Ui, state: &AppState, bus: &mut CommandBus, id: usize, dept
     let on_chevron = resp
         .interact_pointer_pos()
         .is_some_and(|pos| pos.x < text_x);
+    if resp.clicked() || resp.secondary_clicked() {
+        ui.memory_mut(|m| m.request_focus(tree_focus_id()));
+    }
+    if resp.secondary_clicked() && !selected {
+        bus.push(Command::SelectNode(id));
+    }
+    if node.path.is_some() {
+        resp.context_menu(|ui| tree_menu(ui, state, bus, false));
+    }
     if resp.double_clicked() {
         bus.push(Command::OpenNode(id));
     } else if resp.clicked() {

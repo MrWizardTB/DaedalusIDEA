@@ -11,10 +11,11 @@ use std::path::{Path, PathBuf};
 
 use crate::buffer::{LineCol, TextBuffer};
 use crate::command::{
-    BrowsePurpose, Command, EditorAction, Placement, RunConfigAction, StructureAction,
+    BrowsePurpose, Command, EditorAction, FileAction, Placement, RunConfigAction, StructureAction,
     StructurePage, WindowId, WizardAction,
 };
 use crate::config::{Config, unix_now};
+use crate::file_ops;
 use crate::index::{ProjectIndex, SymbolKind};
 use crate::language::Language;
 use crate::lsp::{Diagnostic, Severity};
@@ -382,6 +383,54 @@ pub struct StatusInfo {
     pub memory_total_mb: u64,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FilePromptKind {
+    NewFile,
+    NewDirectory,
+    Rename,
+}
+
+/// The New File / New Directory / Rename prompt.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FilePrompt {
+    pub kind: FilePromptKind,
+    /// Folder the new item goes in, or the path being renamed.
+    pub target: PathBuf,
+    pub value: String,
+    pub error: Option<String>,
+}
+
+impl FilePrompt {
+    pub fn title(&self) -> &'static str {
+        match self.kind {
+            FilePromptKind::NewFile => "New File",
+            FilePromptKind::NewDirectory => "New Directory",
+            FilePromptKind::Rename => "Rename",
+        }
+    }
+
+    /// Live validation shown under the field while typing.
+    pub fn problem(&self) -> Option<String> {
+        if let Some(e) = &self.error {
+            return Some(e.clone());
+        }
+        let nested = self.kind != FilePromptKind::Rename;
+        if self.value.trim().is_empty() {
+            return None;
+        }
+        if let Err(e) = file_ops::validate_name(&self.value, nested) {
+            return Some(e);
+        }
+        let base = match self.kind {
+            FilePromptKind::Rename => self.target.parent().unwrap_or(&self.target),
+            _ => &self.target,
+        };
+        let to = base.join(self.value.trim());
+        (to != self.target && to.exists())
+            .then(|| format!("'{}' already exists", self.value.trim()))
+    }
+}
+
 /// One language server, as the status bar and Problems window show it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ServerPhase {
@@ -466,6 +515,10 @@ pub struct AppState {
     pub status: StatusInfo,
     /// Text the app layer should put on the system clipboard.
     pub clipboard_out: Option<String>,
+    /// New File / New Directory / Rename prompt while it is open.
+    pub file_prompt: Option<FilePrompt>,
+    /// Path waiting for the "Delete …?" confirmation.
+    pub pending_delete: Option<PathBuf>,
     /// Folder browser (File › Open, wizard Browse…) is showing.
     pub open_dialog: Option<BrowsePurpose>,
     /// Tab waiting for a save / discard answer before closing.
@@ -975,6 +1028,23 @@ impl AppState {
             Command::Paste(text) => self.edit(EditorAction::Insert(text)),
             Command::ToggleNode(id) => self.tree.toggle(id),
             Command::SelectNode(id) => self.selected_node = Some(id),
+            Command::Files(action) => return self.file_action(action),
+            Command::FilePromptInput(v) => {
+                if let Some(p) = &mut self.file_prompt {
+                    p.value = v;
+                    p.error = None;
+                }
+            }
+            Command::FilePromptConfirm => self.confirm_file_prompt(),
+            Command::FilePromptCancel => self.file_prompt = None,
+            Command::ConfirmDelete(yes) => {
+                if let Some(path) = self.pending_delete.take()
+                    && yes
+                {
+                    self.delete_path(&path);
+                }
+            }
+            Command::TreeChangedOnDisk => self.reload_tree(),
             Command::OpenNode(id) => {
                 self.selected_node = Some(id);
                 let node = self.tree.node(id);
@@ -1196,7 +1266,8 @@ impl AppState {
             | Command::StartLanguageServer { .. }
             | Command::StopLanguageServer
             | Command::CreateProject(_)
-            | Command::ProbeSdks => return Some(cmd),
+            | Command::ProbeSdks
+            | Command::OpenExternally(_) => return Some(cmd),
             other => return Some(other),
         }
         None
@@ -1811,6 +1882,226 @@ pub(crate) fn read_git_branch(root: &Path) -> Option<String> {
     })
 }
 
+// ---- Project tree file actions --------------------------------------------------
+
+impl AppState {
+    /// The selected node's path and whether it is a folder; the project root
+    /// when nothing (or a synthetic group) is selected.
+    fn file_target(&self) -> Option<(PathBuf, bool)> {
+        let from_selection = self.selected_node.and_then(|id| {
+            let n = self.tree.nodes.get(id)?;
+            Some((n.path.clone()?, n.kind != NodeKind::File))
+        });
+        from_selection.or_else(|| self.project.root.clone().map(|r| (r, true)))
+    }
+
+    fn file_action(&mut self, action: FileAction) -> Option<Command> {
+        let (path, is_dir) = self.file_target()?;
+        let folder = if is_dir {
+            path.clone()
+        } else {
+            path.parent()?.to_path_buf()
+        };
+        let is_root = self.project.root.as_deref() == Some(path.as_path());
+        match action {
+            FileAction::NewFile | FileAction::NewDirectory => {
+                self.file_prompt = Some(FilePrompt {
+                    kind: if action == FileAction::NewFile {
+                        FilePromptKind::NewFile
+                    } else {
+                        FilePromptKind::NewDirectory
+                    },
+                    target: folder,
+                    value: String::new(),
+                    error: None,
+                });
+            }
+            FileAction::Rename if is_root => {
+                self.report("The project folder cannot be renamed from here", true)
+            }
+            FileAction::Rename => {
+                self.file_prompt = Some(FilePrompt {
+                    kind: FilePromptKind::Rename,
+                    value: path
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default(),
+                    target: path,
+                    error: None,
+                });
+            }
+            FileAction::Delete if is_root => {
+                self.report("The project folder cannot be deleted from here", true)
+            }
+            FileAction::Delete => self.pending_delete = Some(path),
+            FileAction::CopyPath => {
+                self.clipboard_out = Some(path.display().to_string());
+                self.report(format!("Copied {}", path.display()), false);
+            }
+            FileAction::CopyRelativePath => {
+                let rel = self
+                    .project
+                    .root
+                    .as_deref()
+                    .and_then(|r| path.strip_prefix(r).ok())
+                    .map(|r| r.display().to_string())
+                    .unwrap_or_else(|| path.display().to_string());
+                self.report(format!("Copied {rel}"), false);
+                self.clipboard_out = Some(rel);
+            }
+            FileAction::RevealInFiles => return Some(Command::OpenExternally(folder)),
+            FileAction::Reload => {
+                self.reload_tree();
+                self.report("Reloaded from disk", false);
+            }
+        }
+        None
+    }
+
+    fn confirm_file_prompt(&mut self) {
+        let Some(prompt) = self.file_prompt.clone() else {
+            return;
+        };
+        if prompt.problem().is_some() {
+            return;
+        }
+        let name = prompt.value.trim().to_owned();
+        let result = match prompt.kind {
+            FilePromptKind::NewFile => {
+                let contents = file_ops::template(&prompt.target.join(&name));
+                file_ops::create_file(&prompt.target, &name, &contents)
+            }
+            FilePromptKind::NewDirectory => file_ops::create_dir(&prompt.target, &name),
+            FilePromptKind::Rename => file_ops::rename(&prompt.target, &name),
+        };
+        let path = match result {
+            Ok(p) => p,
+            Err(e) => {
+                let msg = if name.is_empty() {
+                    "Enter a name".to_owned()
+                } else {
+                    e.to_string()
+                };
+                if let Some(p) = &mut self.file_prompt {
+                    p.error = Some(msg);
+                }
+                return;
+            }
+        };
+        self.file_prompt = None;
+        match prompt.kind {
+            FilePromptKind::Rename => self.renamed(&prompt.target, &path),
+            FilePromptKind::NewFile => {
+                self.reload_tree();
+                self.open_file(&path);
+                self.report(format!("Created {name}"), false);
+            }
+            FilePromptKind::NewDirectory => {
+                self.reload_tree();
+                self.selected_node = self.tree.reveal(&path).or(self.selected_node);
+                self.report(format!("Created {name}"), false);
+            }
+        }
+        self.reindex();
+    }
+
+    /// Follow a rename in open tabs, diagnostics and the tree.
+    fn renamed(&mut self, from: &Path, to: &Path) {
+        for tab in &mut self.editors {
+            let Some(new) = tab
+                .path
+                .as_deref()
+                .and_then(|p| file_ops::rebase(p, from, to))
+            else {
+                continue;
+            };
+            tab.title = new
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let lang = Language::from_path(&new);
+            if lang != tab.language && lang != Language::PlainText {
+                tab.language = lang;
+                tab.syntax = Syntax::new(lang, &mut tab.buffer);
+            }
+            tab.path = Some(new);
+        }
+        self.problems
+            .by_file
+            .retain(|p, _| file_ops::rebase(p, from, to).is_none());
+        // Point the old nodes at their new paths so the rescan keeps the
+        // renamed folder (and its sub-folders) expanded.
+        for node in &mut self.tree.nodes {
+            if let Some(new) = node
+                .path
+                .as_deref()
+                .and_then(|p| file_ops::rebase(p, from, to))
+            {
+                node.path = Some(new);
+            }
+        }
+        self.reload_tree();
+        self.selected_node = self.tree.reveal(to).or(self.selected_node);
+        let name = to.file_name().unwrap_or_default().to_string_lossy();
+        self.report(format!("Renamed to {name}"), false);
+    }
+
+    fn delete_path(&mut self, path: &Path) {
+        if let Err(e) = file_ops::delete(path) {
+            self.report(format!("Cannot delete {}: {e}", path.display()), true);
+            return;
+        }
+        // Tabs of deleted files close (the user confirmed, unsaved or not).
+        while let Some(i) = self
+            .editors
+            .iter()
+            .position(|t| t.path.as_deref().is_some_and(|p| p.starts_with(path)))
+        {
+            self.close_tab(i);
+        }
+        self.problems.by_file.retain(|p, _| !p.starts_with(path));
+        self.reload_tree();
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        self.report(format!("Deleted {name}"), false);
+        self.reindex();
+    }
+
+    /// Re-read the tree, keeping expansion and the selected path.
+    fn reload_tree(&mut self) {
+        if self.project.root.is_none() {
+            return;
+        }
+        let selected = self
+            .selected_node
+            .and_then(|id| self.tree.nodes.get(id))
+            .and_then(|n| n.path.clone());
+        match self.tree.rescan() {
+            Ok(t) => {
+                self.tree = t;
+                self.selected_node = selected.and_then(|p| self.tree.find_path(&p));
+            }
+            Err(e) => self.report(format!("Cannot read the project folder: {e}"), true),
+        }
+    }
+
+    fn reindex(&mut self) {
+        if let Some(root) = self.project.root.clone() {
+            self.effects.push(Command::IndexProject(root));
+        }
+    }
+
+    /// Open tabs whose file is in the tree at `id` and has unsaved changes
+    /// (shown in the Delete confirmation).
+    pub fn dirty_tabs_under(&self, path: &Path) -> usize {
+        self.editors
+            .iter()
+            .filter(|t| {
+                t.buffer.is_dirty() && t.path.as_deref().is_some_and(|p| p.starts_with(path))
+            })
+            .count()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2152,6 +2443,114 @@ mod tests {
         );
         // Reopening a Go file does not retry the missing server.
         assert!(starts(&s.apply(Command::OpenFile(dir.join("tool.go")))).is_empty());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn tree_new_rename_delete_follow_tabs() {
+        let dir = m6_dir("files");
+        std::fs::write(dir.join("Cargo.toml"), "[package]\nname = \"x\"\n").unwrap();
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::write(dir.join("src/main.rs"), "fn main() {}\n").unwrap();
+        let mut s = AppState::default();
+        s.apply(Command::OpenProject(dir.clone()));
+        let root = s.project.root.clone().unwrap();
+        let src = s.tree.find_path(&root.join("src")).unwrap();
+        s.apply(Command::ToggleNode(src));
+
+        // New File in the selected folder, with nested sub-folders.
+        s.apply(Command::SelectNode(src));
+        s.apply(Command::Files(FileAction::NewFile));
+        let p = s.file_prompt.as_ref().unwrap();
+        assert_eq!(p.target, root.join("src"));
+        s.apply(Command::FilePromptInput("maze/cell.rs".into()));
+        let fx = s.apply(Command::FilePromptConfirm);
+        let cell = root.join("src/maze/cell.rs");
+        assert!(cell.is_file() && s.file_prompt.is_none());
+        assert_eq!(
+            s.active_tab().unwrap().path.as_deref(),
+            Some(cell.as_path())
+        );
+        assert!(
+            fx.iter().any(|c| matches!(c, Command::IndexProject(_))),
+            "reindexes"
+        );
+        let sel = s.selected_node.unwrap();
+        assert_eq!(s.tree.node(sel).path.as_deref(), Some(cell.as_path()));
+        // The tree kept src expanded and now shows the new folder.
+        assert!(
+            s.tree
+                .node(s.tree.find_path(&root.join("src")).unwrap())
+                .expanded
+        );
+
+        // Existing name: live error, nothing created.
+        s.apply(Command::Files(FileAction::NewFile));
+        s.apply(Command::FilePromptInput("cell.rs".into()));
+        assert!(
+            s.file_prompt
+                .as_ref()
+                .unwrap()
+                .problem()
+                .unwrap()
+                .contains("exists")
+        );
+        s.apply(Command::FilePromptConfirm);
+        assert!(s.file_prompt.is_some());
+        s.apply(Command::FilePromptCancel);
+
+        // Rename the folder: the open tab follows.
+        let maze = s.tree.find_path(&root.join("src/maze")).unwrap();
+        s.apply(Command::SelectNode(maze));
+        s.apply(Command::Files(FileAction::Rename));
+        assert_eq!(s.file_prompt.as_ref().unwrap().value, "maze");
+        s.apply(Command::FilePromptInput("grid".into()));
+        s.apply(Command::FilePromptConfirm);
+        let moved = root.join("src/grid/cell.rs");
+        assert!(moved.is_file() && !cell.exists());
+        assert_eq!(
+            s.active_tab().unwrap().path.as_deref(),
+            Some(moved.as_path())
+        );
+        assert_eq!(s.active_tab().unwrap().title, "cell.rs");
+
+        // Rename a file to another language: highlighting follows.
+        let n = s.tree.find_path(&moved).unwrap();
+        s.apply(Command::SelectNode(n));
+        s.apply(Command::Files(FileAction::Rename));
+        s.apply(Command::FilePromptInput("cell.py".into()));
+        s.apply(Command::FilePromptConfirm);
+        assert_eq!(s.active_tab().unwrap().language, Language::Python);
+
+        // Delete asks first, then closes the tab.
+        let grid = s.tree.find_path(&root.join("src/grid")).unwrap();
+        s.apply(Command::SelectNode(grid));
+        s.apply(Command::Files(FileAction::Delete));
+        assert_eq!(
+            s.pending_delete.as_deref(),
+            Some(root.join("src/grid").as_path())
+        );
+        s.apply(Command::ConfirmDelete(false));
+        assert!(root.join("src/grid").exists(), "Cancel keeps it");
+        s.apply(Command::Files(FileAction::Delete));
+        s.apply(Command::ConfirmDelete(true));
+        assert!(!root.join("src/grid").exists());
+        assert!(s.editors.iter().all(|t| t.title != "cell.py"));
+
+        // The project root itself is protected; Copy Path works.
+        s.apply(Command::SelectNode(s.tree.roots[0]));
+        s.apply(Command::Files(FileAction::Delete));
+        assert!(s.pending_delete.is_none() && s.status.error);
+        s.apply(Command::SelectNode(
+            s.tree.find_path(&root.join("src/main.rs")).unwrap(),
+        ));
+        s.apply(Command::Files(FileAction::CopyRelativePath));
+        assert_eq!(s.clipboard_out.take().as_deref(), Some("src/main.rs"));
+
+        // A file made outside the IDE shows up after the disk-change notice.
+        std::fs::write(root.join("src/extern.rs"), "").unwrap();
+        s.apply(Command::TreeChangedOnDisk);
+        assert!(s.tree.find_path(&root.join("src/extern.rs")).is_some());
         let _ = std::fs::remove_dir_all(dir);
     }
 

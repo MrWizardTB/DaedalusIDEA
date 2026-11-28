@@ -4,6 +4,7 @@
 pub mod buffer;
 pub mod command;
 pub mod config;
+pub mod file_ops;
 pub mod index;
 pub mod language;
 pub mod lsp;
@@ -21,8 +22,8 @@ pub mod welcome;
 
 pub use buffer::{LineCol, LineEnding, TextBuffer};
 pub use command::{
-    BrowsePurpose, Command, CommandBus, EditorAction, Placement, RunConfigAction, StructureAction,
-    StructurePage, WindowId, WizardAction,
+    BrowsePurpose, Command, CommandBus, EditorAction, FileAction, Placement, RunConfigAction,
+    StructureAction, StructurePage, WindowId, WizardAction,
 };
 pub use language::Language;
 pub use project::{NodeId, NodeKind, ProjectTree};

@@ -1,7 +1,7 @@
 //! The action table: one list that drives the menu bar, the keymap and
 //! (from milestone 3) the "Actions" category of Search Everywhere.
 
-use daedalus_core::{Command, EditorAction, WindowId};
+use daedalus_core::{Command, EditorAction, FileAction, WindowId};
 use egui::{Key, KeyboardShortcut, Modifiers};
 
 #[derive(Clone, Debug)]
@@ -44,6 +44,16 @@ fn act(label: &'static str, command: Command, shortcut: Option<KeyboardShortcut>
         command,
         shortcut,
         shortcut_hint: None,
+    })
+}
+
+/// A menu entry whose keys only work in one place (shown, not bound).
+fn hinted(label: &'static str, command: Command, hint: &'static str) -> MenuEntry {
+    MenuEntry::Action(Action {
+        label,
+        command,
+        shortcut: None,
+        shortcut_hint: Some(hint),
     })
 }
 
@@ -100,6 +110,19 @@ pub fn menu_bar() -> Vec<(&'static str, Vec<MenuEntry>)> {
         (
             "File",
             vec![
+                MenuEntry::Submenu(
+                    "New",
+                    vec![
+                        window("Project…", NewProject, sc(NewProject)),
+                        MenuEntry::Separator,
+                        hinted(
+                            "File…",
+                            Command::Files(FileAction::NewFile),
+                            "Alt+Insert in Project",
+                        ),
+                        act("Directory…", Command::Files(FileAction::NewDirectory), None),
+                    ],
+                ),
                 window("New Project…", NewProject, sc(NewProject)),
                 act("Open…", Command::OpenProjectDialog, ks(CTRL, Key::O)),
                 act("Close Project", Command::CloseProject, None),
@@ -107,6 +130,18 @@ pub fn menu_bar() -> Vec<(&'static str, Vec<MenuEntry>)> {
                 act("Save", Command::Save, ks(CTRL, Key::S)),
                 act("Save All", Command::SaveAll, ks(or(CTRL, SHIFT), Key::S)),
                 act("Close Tab", Command::CloseActiveTab, ks(CTRL, Key::W)),
+                MenuEntry::Separator,
+                hinted(
+                    "Rename File…",
+                    Command::Files(FileAction::Rename),
+                    "Shift+F6 in Project",
+                ),
+                hinted(
+                    "Delete File…",
+                    Command::Files(FileAction::Delete),
+                    "Delete in Project",
+                ),
+                act("Reload from Disk", Command::Files(FileAction::Reload), None),
                 MenuEntry::Separator,
                 window("Settings…", Settings, sc(Settings)),
                 window("Project Structure…", ProjectStructure, sc(ProjectStructure)),

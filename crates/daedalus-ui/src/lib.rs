@@ -32,5 +32,6 @@ pub fn show(ui: &mut egui::Ui, state: &AppState, bus: &mut CommandBus) {
     if let Some(purpose) = state.open_dialog {
         windows::open_project::show(&ctx, state, purpose, bus);
     }
+    windows::file_prompt::show(&ctx, state, bus);
     windows::confirm::show(&ctx, state, bus);
 }

@@ -282,6 +282,44 @@ impl ProjectTree {
         out
     }
 
+    /// Re-read the tree from disk, keeping expanded folders expanded. Node
+    /// ids change; look nodes up again by path afterwards.
+    pub fn rescan(&self) -> io::Result<Self> {
+        let Some(root) = self.roots.first().and_then(|&r| self.nodes[r].path.clone()) else {
+            return Ok(self.clone());
+        };
+        let mut expanded: Vec<&Path> = self
+            .nodes
+            .iter()
+            .filter(|n| n.expanded && n.kind == NodeKind::Dir)
+            .filter_map(|n| n.path.as_deref())
+            .collect();
+        // Parents before children.
+        expanded.sort_by_key(|p| p.components().count());
+        let mut fresh = Self::scan(&root)?;
+        let root_id = fresh.roots[0];
+        fresh.nodes[root_id].expanded = self.nodes[self.roots[0]].expanded;
+        for path in expanded {
+            if let Some(id) = fresh.find_path(path)
+                && fresh.nodes[id].kind == NodeKind::Dir
+            {
+                let _ = fresh.load_children(id);
+                fresh.nodes[id].expanded = true;
+            }
+        }
+        Ok(fresh)
+    }
+
+    /// Directories whose listing the tree shows (root and loaded folders):
+    /// the ones to watch for added or removed entries.
+    pub fn loaded_dirs(&self) -> Vec<PathBuf> {
+        self.nodes
+            .iter()
+            .filter(|n| n.loaded && matches!(n.kind, NodeKind::Root | NodeKind::Dir))
+            .filter_map(|n| n.path.clone())
+            .collect()
+    }
+
     pub fn find_path(&self, path: &Path) -> Option<NodeId> {
         self.nodes
             .iter()

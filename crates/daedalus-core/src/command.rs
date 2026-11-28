@@ -148,6 +148,19 @@ impl WindowId {
     }
 }
 
+/// File actions of the Project tool window (context menu, File › New).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FileAction {
+    NewFile,
+    NewDirectory,
+    Rename,
+    Delete,
+    CopyPath,
+    CopyRelativePath,
+    RevealInFiles,
+    Reload,
+}
+
 /// What the folder browser is choosing a folder for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BrowsePurpose {
@@ -342,6 +355,18 @@ pub enum Command {
     SelectNode(NodeId),
     /// Activate a tree node: open files, toggle directories.
     OpenNode(NodeId),
+    /// New / Rename / Delete / Copy Path / Reload on the selected tree node.
+    Files(FileAction),
+    /// Text typed into the New File / New Directory / Rename prompt.
+    FilePromptInput(String),
+    FilePromptConfirm,
+    FilePromptCancel,
+    /// Answer to "Delete …?": true deletes.
+    ConfirmDelete(bool),
+    /// The app noticed a watched folder change on disk.
+    TreeChangedOnDisk,
+    /// Show a folder in the system file manager (effect for the app layer).
+    OpenExternally(PathBuf),
     // Windows
     ShowWindow(WindowId),
     ToggleWindow(WindowId),
