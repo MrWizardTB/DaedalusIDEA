@@ -1,5 +1,21 @@
 # daedalusIDEA
 
+> **Development continues in 10 separate editions**, one per language family.
+> Each is free and open source (MIT OR Apache-2.0) and includes only its own languages:
+>
+> | Edition | Languages |
+> |---|---|
+> | [Daedalus Java](https://github.com/MrWizardTB/DaedalusJava) | Java, Kotlin, Groovy |
+> | [Daedalus Web](https://github.com/MrWizardTB/DaedalusWeb) | HTML, CSS/SCSS/Less, JS/TS, React, Vue, Svelte |
+> | [Daedalus Rust](https://github.com/MrWizardTB/DaedalusRust) | Rust |
+> | [Daedalus Python](https://github.com/MrWizardTB/DaedalusPython) | Python |
+> | [Daedalus Go](https://github.com/MrWizardTB/DaedalusGo) | Go |
+> | [Daedalus C/C++ & Assembly](https://github.com/MrWizardTB/DaedalusCpp) | C, C++, Assembly |
+> | [Daedalus C#](https://github.com/MrWizardTB/DaedalusCSharp) | C#, F# |
+> | [Daedalus Scripting](https://github.com/MrWizardTB/DaedalusScripting) | Ruby, Lua, Luau, Fennel |
+> | [Daedalus Mobile & Apple](https://github.com/MrWizardTB/DaedalusMobile) | Swift, Dart, Flutter |
+> | [Daedalus DevOps & Data](https://github.com/MrWizardTB/DaedalusDevOps) | SQL, Shell, Dockerfile, YAML, Terraform |
+
 ![daedalusIDEA](docs/images/card.png)
 
 A free, native IDE written in Rust, inspired by IntelliJ IDEA. Packages for
