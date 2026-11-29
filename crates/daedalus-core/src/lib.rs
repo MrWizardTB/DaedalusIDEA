@@ -3,6 +3,7 @@
 
 pub mod bookmarks;
 pub mod buffer;
+pub mod cargo;
 pub mod command;
 pub mod config;
 pub mod dap;
@@ -41,9 +42,9 @@ pub mod welcome;
 
 pub use buffer::{LineCol, LineEnding, TextBuffer};
 pub use command::{
-    BookmarkAction, BrowsePurpose, Command, CommandBus, DapRequest, DbAction, DebugAction,
-    DiffAction, EditorAction, FileAction, GradleAction, InsightAction, MavenAction, Placement,
-    PluginAction, ProfilerAction, RunConfigAction, StructureAction, StructurePage,
+    BookmarkAction, BrowsePurpose, CargoAction, Command, CommandBus, DapRequest, DbAction,
+    DebugAction, DiffAction, EditorAction, FileAction, GradleAction, InsightAction, MavenAction,
+    Placement, PluginAction, ProfilerAction, RunConfigAction, StructureAction, StructurePage,
     StructureViewAction, VcsAction, WindowId, WizardAction,
 };
 pub use language::Language;

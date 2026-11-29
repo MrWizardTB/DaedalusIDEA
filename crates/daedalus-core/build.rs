@@ -37,8 +37,8 @@ fn main() {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let table = manifest.join("../../packaging/editions.tsv");
     println!("cargo:rerun-if-changed={}", table.display());
-    let text = std::fs::read_to_string(&table)
-        .unwrap_or_else(|e| panic!("{}: {e}", table.display()));
+    let text =
+        std::fs::read_to_string(&table).unwrap_or_else(|e| panic!("{}: {e}", table.display()));
 
     let mut rows = Vec::new();
     for (n, line) in text.lines().enumerate() {
@@ -46,10 +46,16 @@ fn main() {
             continue;
         }
         let f: Vec<&str> = line.split('\t').collect();
-        assert!(f.len() == 8, "editions.tsv line {}: want 8 tab-separated fields", n + 1);
+        assert!(
+            f.len() == 8,
+            "editions.tsv line {}: want 8 tab-separated fields",
+            n + 1
+        );
         let accent = f[4].trim().to_string();
         assert!(
-            accent.len() == 7 && accent.starts_with('#') && u32::from_str_radix(&accent[1..], 16).is_ok(),
+            accent.len() == 7
+                && accent.starts_with('#')
+                && u32::from_str_radix(&accent[1..], 16).is_ok(),
             "editions.tsv line {}: accent must be #RRGGBB",
             n + 1
         );
@@ -67,7 +73,10 @@ fn main() {
 
     // Enabled `edition-*` features, as slugs (`edition-cpp` -> `cpp`).
     let mut chosen: Vec<String> = std::env::vars()
-        .filter_map(|(k, _)| k.strip_prefix("CARGO_FEATURE_EDITION_").map(|s| s.to_lowercase()))
+        .filter_map(|(k, _)| {
+            k.strip_prefix("CARGO_FEATURE_EDITION_")
+                .map(|s| s.to_lowercase())
+        })
         .collect();
     chosen.sort();
 
@@ -78,7 +87,9 @@ fn main() {
     }
 
     let mut out = String::new();
-    out.push_str("/// Every edition in `packaging/editions.tsv`.\npub const EDITIONS: &[EditionInfo] = &[\n");
+    out.push_str(
+        "/// Every edition in `packaging/editions.tsv`.\npub const EDITIONS: &[EditionInfo] = &[\n",
+    );
     for r in &rows {
         let _ = writeln!(
             out,
@@ -133,7 +144,7 @@ fn main() {
             "#E0A458",
             "daedalusIDEA".to_string(),
             "[]".to_string(),
-            "[\"gradle\", \"maven\", \"database\"]".to_string(),
+            "[\"gradle\", \"maven\", \"cargo\", \"database\"]".to_string(),
         ),
     };
     let _ = write!(

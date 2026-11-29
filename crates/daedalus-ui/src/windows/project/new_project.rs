@@ -7,9 +7,9 @@ use daedalus_core::new_project::{
 use daedalus_core::{AppState, BrowsePurpose, Command, CommandBus, WindowId, WizardAction};
 use egui::{Align, Align2, Layout, Margin, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
-use crate::windows::modal;
 use crate::theme;
 use crate::widgets::{self, ButtonKind};
+use crate::windows::modal;
 
 const STEPPER_W: f32 = 220.0;
 

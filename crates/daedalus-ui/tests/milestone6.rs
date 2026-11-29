@@ -139,7 +139,7 @@ fn welcome_lists_recents_and_wizard_creates_a_project() {
     for width in [1440.0, 1280.0] {
         let h = Harness::new(state_clone(&state), width);
         for s in [
-            "daedalusIDEA",
+            daedalus_core::edition::PRODUCT_NAME,
             "Recent projects",
             "ariadne",
             "Rust · Cargo",
@@ -153,7 +153,11 @@ fn welcome_lists_recents_and_wizard_creates_a_project() {
     let mut h = Harness::new(state, 1440.0);
     h.click("New Project");
     assert_eq!(h.state.dialog, Some(WindowId::NewProject));
-    assert!(h.has("Language & template") && h.has("Maze Solver") && h.has("C++ CMake"));
+    assert!(h.has("Language & template") && h.has("Rust CLI"));
+    // Editions list only their own languages' templates.
+    if daedalus_core::edition::offers_language("C++", false) {
+        assert!(h.has("Maze Solver") && h.has("C++ CMake"));
+    }
     // The wizard proposes the parent of the most recent existing project.
     h.state
         .apply(Command::Wizard(daedalus_core::WizardAction::SetParent(

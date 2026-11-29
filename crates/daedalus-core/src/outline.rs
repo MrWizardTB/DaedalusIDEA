@@ -366,9 +366,8 @@ mod tests {
         let mut buf = TextBuffer::from_text(src);
         let syn = Syntax::new(Language::Rust, &mut buf).unwrap();
         let m = members(Language::Rust, &syn, buf.rope());
-        let names = |line| -> Vec<String> {
-            enclosing(&m, line).iter().map(|m| m.name.clone()).collect()
-        };
+        let names =
+            |line| -> Vec<String> { enclosing(&m, line).iter().map(|m| m.name.clone()).collect() };
         assert_eq!(names(3), ["A", "one"], "inside fn one");
         assert_eq!(names(5), ["A"], "blank line after one: only the impl");
         assert_eq!(names(8), ["main"]);

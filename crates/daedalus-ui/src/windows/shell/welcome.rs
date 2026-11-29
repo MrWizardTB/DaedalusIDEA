@@ -91,7 +91,12 @@ fn left_column(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
     let w = area.width();
     ui.spacing_mut().item_spacing.y = 10.0;
     let open_key = egui::KeyboardShortcut::new(egui::Modifiers::CTRL, egui::Key::O);
-    let buttons: [(&str, ButtonKind, Option<Command>, Option<egui::KeyboardShortcut>); 4] = [
+    let buttons: [(
+        &str,
+        ButtonKind,
+        Option<Command>,
+        Option<egui::KeyboardShortcut>,
+    ); 4] = [
         (
             "New Project",
             ButtonKind::Accent,

@@ -2,9 +2,9 @@
 
 use daedalus_core::{AppState, Command, CommandBus};
 
-use crate::windows::modal;
 use crate::theme;
 use crate::widgets::{self, ButtonKind};
+use crate::windows::modal;
 
 pub fn show(ctx: &egui::Context, state: &AppState, bus: &mut CommandBus) {
     if let Some(i) = state.pending_close {

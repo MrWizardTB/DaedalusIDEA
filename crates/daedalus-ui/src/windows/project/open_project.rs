@@ -9,10 +9,10 @@ use std::path::{Path, PathBuf};
 use daedalus_core::{AppState, BrowsePurpose, Command, CommandBus, WizardAction};
 use egui::{Align2, Id, ScrollArea, Sense, Ui, pos2, vec2};
 
-use crate::windows::modal;
 use crate::icons::{self, Icon};
 use crate::theme;
 use crate::widgets::{self, ButtonKind};
+use crate::windows::modal;
 
 #[derive(Clone, Default)]
 struct DialogState {

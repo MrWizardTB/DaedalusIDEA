@@ -1240,10 +1240,22 @@ mod tests {
         std::fs::create_dir_all(&lib).unwrap();
         std::fs::write(lib.join("typescript.js"), "// planted").unwrap();
         if let Some(spec) = find_server_in(Language::TypeScript, Some(&root)) {
-            assert!(!spec.program.starts_with(&root), "{}", spec.program.display());
-            assert!(spec.args.iter().all(|a| !a.contains(root.to_str().unwrap())));
+            assert!(
+                !spec.program.starts_with(&root),
+                "{}",
+                spec.program.display()
+            );
+            assert!(
+                spec.args
+                    .iter()
+                    .all(|a| !a.contains(root.to_str().unwrap()))
+            );
         }
-        assert!(crate::servers::search_dirs(Some(&root)).iter().all(|d| !d.starts_with(&root)));
+        assert!(
+            crate::servers::search_dirs(Some(&root))
+                .iter()
+                .all(|d| !d.starts_with(&root))
+        );
         assert!(
             crate::servers::typescript_sdk(&root, Language::TypeScript)
                 .is_none_or(|p| !p.starts_with(&root))

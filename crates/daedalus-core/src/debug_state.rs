@@ -254,7 +254,9 @@ impl AppState {
         let root = self.project.root.clone();
         self.debug.breakpoints = root
             .as_deref()
-            .and_then(|r| std::fs::read_to_string(crate::edition::project_file(r, "breakpoints.toml").0).ok())
+            .and_then(|r| {
+                std::fs::read_to_string(crate::edition::project_file(r, "breakpoints.toml").0).ok()
+            })
             .and_then(|t| toml::from_str::<BreakpointFile>(&t).ok())
             .map(|f| f.breakpoints)
             .unwrap_or_default();

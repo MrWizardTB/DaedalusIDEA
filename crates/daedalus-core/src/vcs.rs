@@ -746,7 +746,10 @@ mod tests {
         assert_eq!(snapshot(&d, 5).unwrap().stashes.len(), 2);
         std::fs::remove_file(d.join("new.txt")).unwrap();
         stash_apply(&d, 1, true).unwrap();
-        assert_eq!(std::fs::read_to_string(d.join("a.txt")).unwrap(), "two two\n");
+        assert_eq!(
+            std::fs::read_to_string(d.join("a.txt")).unwrap(),
+            "two two\n"
+        );
         assert_eq!(snapshot(&d, 5).unwrap().stashes.len(), 1);
         stash_drop(&d, 0).unwrap();
         assert!(snapshot(&d, 5).unwrap().stashes.is_empty());

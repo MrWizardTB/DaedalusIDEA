@@ -79,6 +79,7 @@ pub fn window_shortcut(w: WindowId) -> Option<KeyboardShortcut> {
         Terminal => ks(ALT, Key::F12),
         Gradle => ks(or(CTRL, ALT), Key::G),
         Maven => ks(or(CTRL, ALT), Key::M),
+        Cargo => ks(or(CTRL, ALT), Key::C),
         Database => ks(or(CTRL, ALT), Key::D),
         Settings => ks(or(CTRL, ALT), Key::S),
         ProjectStructure => ks(or(or(CTRL, ALT), SHIFT), Key::S),
@@ -137,6 +138,7 @@ fn all_menus() -> Vec<(&'static str, Vec<MenuEntry>)> {
         MenuEntry::Separator,
         window("Gradle", Gradle, sc(Gradle)),
         window("Maven", Maven, sc(Maven)),
+        window("Cargo", Cargo, sc(Cargo)),
         window("Database", Database, sc(Database)),
     ];
     vec![
@@ -482,7 +484,11 @@ mod tests {
     #[test]
     fn every_window_is_in_the_menu() {
         let actions = all_actions();
-        for w in WindowId::ALL {
+        // Windows an edition does not mount are left out of its menus.
+        for w in WindowId::ALL
+            .into_iter()
+            .filter(|w| daedalus_core::edition::has_tool_window(*w))
+        {
             assert!(
                 actions.iter().any(|a| a.command == Command::ShowWindow(w)),
                 "{w:?} missing from the menu bar"

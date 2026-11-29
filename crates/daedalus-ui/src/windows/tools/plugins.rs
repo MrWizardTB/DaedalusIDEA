@@ -9,10 +9,10 @@ use daedalus_core::plugins::{
 use daedalus_core::{AppState, Command, CommandBus, PluginAction, WindowId};
 use egui::{Align, Align2, Color32, Layout, Rect, ScrollArea, Sense, Stroke, Ui, pos2, vec2};
 
-use crate::windows::modal;
 use crate::icons::{self, FileIcon, Icon};
 use crate::theme;
 use crate::widgets::{self, ButtonKind};
+use crate::windows::modal;
 
 const NAV_W: f32 = 200.0;
 const HEADER_H: f32 = 46.0;

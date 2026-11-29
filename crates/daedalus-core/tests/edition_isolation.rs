@@ -96,28 +96,62 @@ fn child_environments_stay_in_their_vault() {
     let home = Path::new("/home/u");
     let all: Vec<_> = EDITIONS.iter().map(|e| (e, env_of(e, home))).collect();
     for (e, (d, vars, bins)) in &all {
-        assert!(vars.iter().any(|(k, v)| k == "DAEDALUS_EDITION" && v == e.slug));
-        for want in ["CARGO_HOME", "RUSTUP_HOME", "JAVA_HOME", "VIRTUAL_ENV", "GOPATH",
-            "GEM_HOME", "DOTNET_ROOT", "LUAROCKS_TREE", "OPAMROOT"]
-        {
-            assert!(vars.iter().any(|(k, _)| k == want), "{}: {want} not scoped", e.slug);
+        assert!(
+            vars.iter()
+                .any(|(k, v)| k == "DAEDALUS_EDITION" && v == e.slug)
+        );
+        for want in [
+            "CARGO_HOME",
+            "RUSTUP_HOME",
+            "JAVA_HOME",
+            "VIRTUAL_ENV",
+            "GOPATH",
+            "GEM_HOME",
+            "DOTNET_ROOT",
+            "LUAROCKS_TREE",
+            "OPAMROOT",
+        ] {
+            assert!(
+                vars.iter().any(|(k, _)| k == want),
+                "{}: {want} not scoped",
+                e.slug
+            );
         }
         let inside = |p: &Path| all_dirs(d).iter().any(|r| p.starts_with(r));
         for (k, v) in vars.iter().filter(|(k, _)| k != "DAEDALUS_EDITION") {
-            assert!(inside(Path::new(v)), "{}: {k}={v:?} outside its folders", e.slug);
+            assert!(
+                inside(Path::new(v)),
+                "{}: {k}={v:?} outside its folders",
+                e.slug
+            );
         }
         assert!(!bins.is_empty());
         for b in bins {
-            assert!(inside(b), "{}: PATH entry {} outside its folders", e.slug, b.display());
+            assert!(
+                inside(b),
+                "{}: PATH entry {} outside its folders",
+                e.slug,
+                b.display()
+            );
         }
     }
     // No value is shared between two editions.
     for (i, (a, (_, va, ba))) in all.iter().enumerate() {
         for (b, (_, vb, bb)) in &all[i + 1..] {
             for (k, v) in va {
-                assert!(!vb.iter().any(|(_, w)| w == v), "{}/{}: {k} shared", a.slug, b.slug);
+                assert!(
+                    !vb.iter().any(|(_, w)| w == v),
+                    "{}/{}: {k} shared",
+                    a.slug,
+                    b.slug
+                );
             }
-            assert!(!ba.iter().any(|p| bb.contains(p)), "{}/{}: PATH shared", a.slug, b.slug);
+            assert!(
+                !ba.iter().any(|p| bb.contains(p)),
+                "{}/{}: PATH shared",
+                a.slug,
+                b.slug
+            );
         }
     }
     // The all-languages build adds nothing.
@@ -132,9 +166,16 @@ fn tool_homes_only_move_when_vaulted() {
     let d = Dirs::resolve(&e.dir_name(), &fake_env(Path::new("/home/u"))).unwrap();
     let jdk = d.toolchains.join("jdk");
     let (vars, _) = edition::child_env(Some(e), &d, &|p| p == jdk || p == jdk.join("bin"));
-    assert!(vars.iter().any(|(k, v)| k == "JAVA_HOME" && Path::new(v) == jdk));
+    assert!(
+        vars.iter()
+            .any(|(k, v)| k == "JAVA_HOME" && Path::new(v) == jdk)
+    );
     // Not installed in the vault: the system's own toolchain stays in use.
-    assert!(!vars.iter().any(|(k, _)| k == "CARGO_HOME" || k == "RUSTUP_HOME"));
+    assert!(
+        !vars
+            .iter()
+            .any(|(k, _)| k == "CARGO_HOME" || k == "RUSTUP_HOME")
+    );
 }
 
 #[test]
@@ -151,7 +192,11 @@ fn one_monorepo_three_editions_no_overwrites() {
                 for name in ["run.toml", "bookmarks.toml"] {
                     let (read, write) = edition::project_file_for(&root, slug, name);
                     if name == "run.toml" {
-                        assert_eq!(read, root.join(".daedalus/run.toml"), "falls back to shared");
+                        assert_eq!(
+                            read,
+                            root.join(".daedalus/run.toml"),
+                            "falls back to shared"
+                        );
                     }
                     std::fs::create_dir_all(write.parent().unwrap()).unwrap();
                     for _ in 0..50 {
@@ -165,10 +210,16 @@ fn one_monorepo_three_editions_no_overwrites() {
         for name in ["run.toml", "bookmarks.toml"] {
             let (read, write) = edition::project_file_for(&root, slug, name);
             assert_eq!(read, write, "{slug} now reads its own copy");
-            assert_eq!(std::fs::read_to_string(&write).unwrap(), format!("{slug}:{name}"));
+            assert_eq!(
+                std::fs::read_to_string(&write).unwrap(),
+                format!("{slug}:{name}")
+            );
         }
     }
-    assert_eq!(std::fs::read_to_string(root.join(".daedalus/run.toml")).unwrap(), "shared");
+    assert_eq!(
+        std::fs::read_to_string(root.join(".daedalus/run.toml")).unwrap(),
+        "shared"
+    );
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -226,7 +277,13 @@ fn concurrent_child_processes_are_isolated() {
         .collect();
     let outs: Vec<_> = children
         .into_iter()
-        .map(|(e, d, c)| (e, d, String::from_utf8(c.wait_with_output().unwrap().stdout).unwrap()))
+        .map(|(e, d, c)| {
+            (
+                e,
+                d,
+                String::from_utf8(c.wait_with_output().unwrap().stdout).unwrap(),
+            )
+        })
         .collect();
     for (i, (e, d, out)) in outs.iter().enumerate() {
         let other = &outs[1 - i].1;
@@ -235,11 +292,17 @@ fn concurrent_child_processes_are_isolated() {
             .find_map(|l| l.strip_prefix("PATH="))
             .and_then(|p| p.split(':').next())
             .unwrap();
-        assert!(Path::new(first_path).starts_with(&d.data), "{}: PATH starts {first_path}", e.slug);
+        assert!(
+            Path::new(first_path).starts_with(&d.data),
+            "{}: PATH starts {first_path}",
+            e.slug
+        );
         assert!(out.contains(&format!("DAEDALUS_EDITION={}", e.slug)));
         for line in out.lines().filter(|l| l.contains("daedalusIDEA-")) {
             assert!(
-                !all_dirs(other).iter().any(|o| line.contains(&*o.to_string_lossy())),
+                !all_dirs(other)
+                    .iter()
+                    .any(|o| line.contains(&*o.to_string_lossy())),
                 "{} sees another edition: {line}",
                 e.slug
             );
@@ -253,8 +316,14 @@ fn curation_filters_by_edition() {
     let rust = EDITIONS.iter().find(|e| e.slug == "rust").unwrap();
     assert!(edition::offers_language_in(Some(rust), "Rust", false));
     assert!(!edition::offers_language_in(Some(rust), "Java", false));
-    assert!(edition::offers_language_in(Some(rust), "Java", true), "Show all languages");
-    assert!(edition::offers_language_in(None, "Java", false), "all-languages build");
+    assert!(
+        edition::offers_language_in(Some(rust), "Java", true),
+        "Show all languages"
+    );
+    assert!(
+        edition::offers_language_in(None, "Java", false),
+        "all-languages build"
+    );
     let java = EDITIONS.iter().find(|e| e.slug == "java").unwrap();
     assert!(java.tool_windows.contains(&"maven") && !rust.tool_windows.contains(&"maven"));
 }

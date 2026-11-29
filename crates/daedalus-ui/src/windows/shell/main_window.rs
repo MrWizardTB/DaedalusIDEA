@@ -132,6 +132,7 @@ pub fn show(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
             WindowId::Database => ("right_tool_database", 640.0),
             WindowId::Gradle => ("right_tool_gradle", 460.0),
             WindowId::Maven => ("right_tool_maven", 460.0),
+            WindowId::Cargo => ("right_tool_cargo", 460.0),
             _ => ("right_tool", 380.0),
         };
         Panel::right(id)
@@ -143,6 +144,7 @@ pub fn show(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
                 WindowId::Database => windows::database::show(ui, state, bus),
                 WindowId::Gradle => windows::gradle::show(ui, state, bus),
                 WindowId::Maven => windows::maven::show(ui, state, bus),
+                WindowId::Cargo => windows::cargo::show(ui, state, bus),
                 _ => {}
             });
     }
@@ -181,9 +183,9 @@ fn title_bar(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
 
 /// Accent-tinted chip naming the edition ("Rust") next to the logo.
 fn edition_chip(ui: &mut Ui, label: &str) {
-    let galley = ui
-        .painter()
-        .layout_no_wrap(label.to_owned(), theme::semibold(11.5), theme::ACCENT);
+    let galley =
+        ui.painter()
+            .layout_no_wrap(label.to_owned(), theme::semibold(11.5), theme::ACCENT);
     let (rect, resp) = ui.allocate_exact_size(galley.size() + vec2(16.0, 6.0), Sense::hover());
     let p = ui.painter();
     p.rect(
@@ -335,7 +337,10 @@ fn strip_button(
     if open {
         let r = resp.rect;
         ui.painter().rect_filled(
-            Rect::from_min_max(pos2(r.left() - 5.0, r.top() + 5.0), pos2(r.left() - 3.0, r.bottom() - 5.0)),
+            Rect::from_min_max(
+                pos2(r.left() - 5.0, r.top() + 5.0),
+                pos2(r.left() - 3.0, r.bottom() - 5.0),
+            ),
             1.0,
             theme::ACCENT,
         );
@@ -348,9 +353,14 @@ fn strip_button(
 fn right_strip(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
     ui.vertical_centered(|ui| {
         ui.spacing_mut().item_spacing.y = 6.0;
-        for w in [WindowId::Gradle, WindowId::Database, WindowId::Maven]
-            .into_iter()
-            .filter(|w| daedalus_core::edition::has_tool_window(*w))
+        for w in [
+            WindowId::Cargo,
+            WindowId::Gradle,
+            WindowId::Database,
+            WindowId::Maven,
+        ]
+        .into_iter()
+        .filter(|w| daedalus_core::edition::has_tool_window(*w))
         {
             if widgets::vertical_label(ui, w.title(), state.is_window_open(w)).clicked() {
                 bus.push(Command::ToggleWindow(w));
@@ -556,7 +566,9 @@ fn tree_menu(ui: &mut Ui, state: &AppState, bus: &mut CommandBus, root: bool) {
         let mut rest: Vec<NewKind> = NewKind::all()
             .into_iter()
             .filter(|k| !shown.contains(k))
-            .filter(|k| daedalus_core::edition::offers_language(k.language().display_name(), show_all))
+            .filter(|k| {
+                daedalus_core::edition::offers_language(k.language().display_name(), show_all)
+            })
             .collect();
         rest.sort_by_key(|k| k.label().to_lowercase());
         ui.menu_button("More Languages", |ui| {
@@ -859,7 +871,12 @@ pub(crate) fn run_console(ui: &mut Ui, state: &AppState) {
         if rect.height() > 110.0 {
             let c = rect.center() - vec2(0.0, 44.0);
             p.circle_filled(c, 20.0, theme::accent_tint(22));
-            icons::paint(p, icons::icon_rect(c, 18.0), Icon::Play, theme::accent_tint(200));
+            icons::paint(
+                p,
+                icons::icon_rect(c, 18.0),
+                Icon::Play,
+                theme::accent_tint(200),
+            );
         }
         p.text(
             rect.center() - vec2(0.0, 10.0),

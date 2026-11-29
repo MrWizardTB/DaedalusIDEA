@@ -633,7 +633,9 @@ fn runner_for(ext: &str) -> Option<Runner> {
             r#"nasm -f elf64 "$1" -o "$2.o" && cc -no-pie "$2.o" -o "$2" && "$2""#,
         ),
         "cpp" | "cc" | "cxx" | "c++" => Build("c++", r#"c++ -std=c++20 "$1" -o "$2" && "$2""#),
-        "f" | "f90" | "f95" | "f03" | "f08" => Build("gfortran", r#"gfortran "$1" -o "$2" && "$2""#),
+        "f" | "f90" | "f95" | "f03" | "f08" => {
+            Build("gfortran", r#"gfortran "$1" -o "$2" && "$2""#)
+        }
         "kt" => Build(
             "kotlinc",
             r#"kotlinc "$1" -include-runtime -d "$2.jar" && java -jar "$2.jar""#,
@@ -683,7 +685,9 @@ pub fn file_launch_with(
         if ext.is_empty() {
             format!("No runner for {name}: add a #! line or a run configuration.")
         } else {
-            format!("No runner for .{ext} files: add a run configuration (Run › Edit Configurations…).")
+            format!(
+                "No runner for .{ext} files: add a run configuration (Run › Edit Configurations…)."
+            )
         }
     };
     match runner_for(&ext).ok_or_else(no_runner)? {
@@ -751,7 +755,13 @@ mod tests {
         assert_eq!(l.program, "python");
         // #! wins over the extension.
         let l = file_launch_with(Path::new("/p/tool"), "#!/usr/bin/env ruby -w", none).unwrap();
-        assert_eq!((l.program.as_str(), l.args.clone()), ("/usr/bin/env", vec!["ruby".into(), "-w".into(), "/p/tool".into()]));
+        assert_eq!(
+            (l.program.as_str(), l.args.clone()),
+            (
+                "/usr/bin/env",
+                vec!["ruby".into(), "-w".into(), "/p/tool".into()]
+            )
+        );
         // Compiled: paths are sh positional args, not part of the script.
         let l = file_launch_with(Path::new("/p/$(rm -rf ~)/m.rs"), "", all).unwrap();
         assert_eq!(l.program, "sh");
@@ -765,8 +775,14 @@ mod tests {
         let e = file_launch_with(Path::new("x.unknownext"), "", all).unwrap_err();
         assert!(e.contains("No runner for .unknownext"), "{e}");
         // Every runner's program list is non-empty.
-        for ext in ["py", "js", "ts", "rb", "go", "java", "rs", "c", "cpp", "s", "asm", "cs", "kt", "hs", "zig", "lua", "sh"] {
-            assert!(file_launch_with(Path::new(&format!("f.{ext}")), "", all).is_ok(), "{ext}");
+        for ext in [
+            "py", "js", "ts", "rb", "go", "java", "rs", "c", "cpp", "s", "asm", "cs", "kt", "hs",
+            "zig", "lua", "sh",
+        ] {
+            assert!(
+                file_launch_with(Path::new(&format!("f.{ext}")), "", all).is_ok(),
+                "{ext}"
+            );
         }
     }
 

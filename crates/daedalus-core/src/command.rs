@@ -36,6 +36,7 @@ pub enum WindowId {
     Diff,
     Gradle,
     Maven,
+    Cargo,
     Profiler,
     Structure,
     Bookmarks,
@@ -61,7 +62,7 @@ pub enum Placement {
 }
 
 impl WindowId {
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 21] = [
         Self::Welcome,
         Self::NewProject,
         Self::Settings,
@@ -77,6 +78,7 @@ impl WindowId {
         Self::Diff,
         Self::Gradle,
         Self::Maven,
+        Self::Cargo,
         Self::Profiler,
         Self::Structure,
         Self::Bookmarks,
@@ -101,6 +103,7 @@ impl WindowId {
             Self::Diff => "Diff",
             Self::Gradle => "Gradle",
             Self::Maven => "Maven",
+            Self::Cargo => "Cargo",
             Self::Profiler => "Profiler",
             Self::Structure => "Structure",
             Self::Bookmarks => "Bookmarks",
@@ -125,7 +128,7 @@ impl WindowId {
             Self::Run | Self::Terminal | Self::Problems | Self::Debugger | Self::Profiler => {
                 Placement::Bottom
             }
-            Self::Gradle | Self::Maven | Self::Database => Placement::Right,
+            Self::Gradle | Self::Maven | Self::Cargo | Self::Database => Placement::Right,
         }
     }
 
@@ -143,6 +146,7 @@ impl WindowId {
             Self::Debugger
             | Self::Gradle
             | Self::Maven
+            | Self::Cargo
             | Self::Profiler
             | Self::Structure
             | Self::Database
@@ -256,6 +260,20 @@ pub enum MavenAction {
     Toggle(String),
     Select(String),
     /// Run phases / goals (`clean package`) through the Run pipeline.
+    Run(String),
+}
+
+/// Cargo tool window actions (Daedalus Rust).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CargoAction {
+    /// Re-read Cargo.toml.
+    Refresh,
+    /// Expand or collapse a group (Commands, Features, …).
+    Toggle(String),
+    Select(String),
+    /// Tick or untick a feature passed as `--features`.
+    ToggleFeature(String),
+    /// Run a cargo command (`test`, `build --release`) through the Run pipeline.
     Run(String),
 }
 
@@ -616,6 +634,7 @@ pub enum Command {
     Profiler(ProfilerAction),
     Plugin(PluginAction),
     Maven(MavenAction),
+    Cargo(CargoAction),
     /// Detect every plugin in the background (effect for the app layer).
     ScanPlugins,
     PluginsScanned(Vec<(String, crate::plugins::Detected)>),

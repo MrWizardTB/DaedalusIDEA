@@ -103,19 +103,30 @@ fn breadcrumbs(ui: &mut Ui, state: &AppState, tab: &EditorTab, bus: &mut Command
     let widths: Vec<f32> = parts
         .iter()
         .map(|(s, _)| {
-            ui.fonts_mut(|f| f.layout_no_wrap(s.clone(), font.clone(), theme::TEXT).size().x)
+            ui.fonts_mut(|f| {
+                f.layout_no_wrap(s.clone(), font.clone(), theme::TEXT)
+                    .size()
+                    .x
+            })
         })
         .collect();
     let avail = bar.width() - 24.0;
     let mut start = 0;
-    let total = |from: usize| widths[from..].iter().sum::<f32>() + sep_w * (widths.len() - from) as f32;
+    let total =
+        |from: usize| widths[from..].iter().sum::<f32>() + sep_w * (widths.len() - from) as f32;
     while start + 1 < parts.len() && total(start) > avail {
         start += 1;
     }
     let mut x = bar.left() + 12.0;
     let cy = bar.center().y;
     if start > 0 {
-        let r = p.text(pos2(x, cy), Align2::LEFT_CENTER, "…", font.clone(), theme::TEXT_SECONDARY);
+        let r = p.text(
+            pos2(x, cy),
+            Align2::LEFT_CENTER,
+            "…",
+            font.clone(),
+            theme::TEXT_SECONDARY,
+        );
         x = r.right() + 4.0;
     }
     let last = parts.len() - 1;
@@ -179,7 +190,10 @@ fn install_banner(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
         egui::StrokeKind::Inside,
     );
     p.rect_filled(
-        Rect::from_min_max(rect.min + vec2(1.0, 6.0), pos2(rect.left() + 4.0, rect.bottom() - 6.0)),
+        Rect::from_min_max(
+            rect.min + vec2(1.0, 6.0),
+            pos2(rect.left() + 4.0, rect.bottom() - 6.0),
+        ),
         1.5,
         edge,
     );
@@ -342,9 +356,21 @@ fn empty_editor(ui: &mut Ui, bus: &mut CommandBus) {
     let rect = ui.available_rect_before_wrap();
     ui.allocate_rect(rect, Sense::hover());
     let rows: [(&str, &[&str], Command); 4] = [
-        ("Search Everywhere", &["Shift", "Shift"], Command::ShowWindow(daedalus_core::WindowId::SearchEverywhere)),
-        ("Project view", &["Alt", "1"], Command::ToggleWindow(daedalus_core::WindowId::Project)),
-        ("Recent projects", &[], Command::ShowWindow(daedalus_core::WindowId::Welcome)),
+        (
+            "Search Everywhere",
+            &["Shift", "Shift"],
+            Command::ShowWindow(daedalus_core::WindowId::SearchEverywhere),
+        ),
+        (
+            "Project view",
+            &["Alt", "1"],
+            Command::ToggleWindow(daedalus_core::WindowId::Project),
+        ),
+        (
+            "Recent projects",
+            &[],
+            Command::ShowWindow(daedalus_core::WindowId::Welcome),
+        ),
         ("New project", &[], Command::NewProject),
     ];
     let row_h = 30.0;
@@ -391,7 +417,11 @@ fn empty_editor(ui: &mut Ui, bus: &mut CommandBus) {
         if resp.hovered() {
             p.rect_filled(r, 6.0, theme::HOVER);
         }
-        let color = if resp.hovered() { theme::TEXT_EMPHASIS } else { theme::TEXT };
+        let color = if resp.hovered() {
+            theme::TEXT_EMPHASIS
+        } else {
+            theme::TEXT
+        };
         p.text(
             pos2(r.left() + 10.0, r.center().y),
             Align2::LEFT_CENTER,
@@ -407,7 +437,13 @@ fn empty_editor(ui: &mut Ui, bus: &mut CommandBus) {
                 pos2(x - g.size().x - 12.0, r.center().y - 10.0),
                 pos2(x, r.center().y + 10.0),
             );
-            p.rect(cap, 4.0, theme::BG_BAR, Stroke::new(1.0, theme::BORDER_INPUT), egui::StrokeKind::Inside);
+            p.rect(
+                cap,
+                4.0,
+                theme::BG_BAR,
+                Stroke::new(1.0, theme::BORDER_INPUT),
+                egui::StrokeKind::Inside,
+            );
             p.galley(cap.center() - g.size() / 2.0, g, theme::TEXT_SECONDARY);
             x = cap.left() - 4.0;
         }

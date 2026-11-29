@@ -5,7 +5,7 @@
 4	c	Daedalus C	dev.daedalus.IDEA.C	#7D8CF0	C,Shell Script,Markdown		C11/C17/C23
 5	cpp	Daedalus C++	dev.daedalus.IDEA.Cpp	#F778BA	C++,C,Shell Script,Markdown		C++20/23
 6	asm	Daedalus Assembly	dev.daedalus.IDEA.Asm	#9DA7B3	C,Shell Script,Markdown		x86_64, ARM64, RISC-V assembly
-7	rust	Daedalus Rust	dev.daedalus.IDEA.Rust	#E8A27C	Rust,TOML,Markdown		Rust
+7	rust	Daedalus Rust	dev.daedalus.IDEA.Rust	#E8A27C	Rust,TOML,Markdown	cargo	Rust
 8	python	Daedalus Python	dev.daedalus.IDEA.Python	#FFD43B	Python,TOML,Markdown		Python
 9	ruby	Daedalus Ruby	dev.daedalus.IDEA.Ruby	#F2555A	Ruby,YAML,Markdown		Ruby, ERB
 10	lua	Daedalus Lua	dev.daedalus.IDEA.Lua	#2DD4BF	Lua,Luau,Fennel,Markdown		Lua 5.4, LuaJIT, Luau

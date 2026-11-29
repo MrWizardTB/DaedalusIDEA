@@ -5,9 +5,9 @@ use daedalus_core::state::FilePromptKind;
 use daedalus_core::{AppState, Command, CommandBus};
 use egui::vec2;
 
-use crate::windows::modal;
 use crate::theme;
 use crate::widgets::{self, ButtonKind};
+use crate::windows::modal;
 
 pub fn show(ctx: &egui::Context, state: &AppState, bus: &mut CommandBus) {
     if let Some(i) = state.vcs.pending_stash_drop {

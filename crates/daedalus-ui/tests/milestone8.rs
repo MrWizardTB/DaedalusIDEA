@@ -209,6 +209,10 @@ fn structure_lists_members_and_jumps() {
 
 #[test]
 fn database_shows_tables_and_runs_sql() {
+    // Not mounted in every edition.
+    if !daedalus_core::edition::has_tool_window(WindowId::Database) {
+        return;
+    }
     let dir = tmp("db");
     std::fs::create_dir_all(dir.join("data")).unwrap();
     let db = dir.join("data/maze.sqlite");
@@ -258,6 +262,10 @@ fn database_shows_tables_and_runs_sql() {
 #[cfg(unix)]
 #[test]
 fn gradle_lists_tasks_and_runs_one() {
+    // Not mounted in every edition.
+    if !daedalus_core::edition::has_tool_window(WindowId::Gradle) {
+        return;
+    }
     use std::os::unix::fs::PermissionsExt;
     let dir = tmp("gradle");
     std::fs::create_dir_all(dir.join("gradle/wrapper")).unwrap();
@@ -570,6 +578,10 @@ fn plugin_install_runs_in_background_and_disabled_server_is_skipped() {
 
 #[test]
 fn maven_window_shows_pom_and_runs_a_phase() {
+    // Not mounted in every edition.
+    if !daedalus_core::edition::has_tool_window(WindowId::Maven) {
+        return;
+    }
     let dir = tmp("maven");
     std::fs::write(
         dir.join("pom.xml"),
@@ -702,4 +714,67 @@ fn web_file_offers_one_click_server_install_and_comments() {
     h.state.apply(line_comment);
     assert_eq!(text(&h), "<body>\n  <p>maze</p>\n</body>\n");
     let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn cargo_window_shows_manifest_features_and_runs_a_command() {
+    let dir = tmp("cargo");
+    std::fs::write(
+        dir.join("Cargo.toml"),
+        "[package]\nname = \"labyrinth\"\nversion = \"0.4.1\"\nedition = \"2024\"\n\
+         [features]\ndefault = []\nserde = []\n[dependencies]\nropey = \"1.6\"\n",
+    )
+    .unwrap();
+    let mut state = AppState::default();
+    state.apply(Command::OpenProject(dir.clone()));
+    // Reachable from View › Tool Windows with Ctrl+Alt+C.
+    let (_, cmd) = daedalus_ui::actions::keymap()
+        .into_iter()
+        .find(|(k, _)| k.logical_key == Key::C && k.modifiers.alt && k.modifiers.command)
+        .expect("Cargo shortcut");
+    assert_eq!(cmd, Command::ShowWindow(WindowId::Cargo));
+    state.apply(cmd);
+    state.apply(Command::Cargo(daedalus_core::CargoAction::Toggle(
+        "Features".into(),
+    )));
+    let mut h = Harness::new(state);
+    for s in [
+        "Cargo",
+        "labyrinth",
+        "Commands",
+        "check",
+        "build --release",
+        "clippy",
+        "Features",
+        "Dependencies",
+        "Edition 2024 · default features",
+        "Not run yet",
+    ] {
+        assert!(h.has(s), "{s:?} missing: {:?}", h.texts);
+    }
+    h.click("   serde");
+    assert!(h.state.cargo.features.contains("serde"), "{:?}", h.texts);
+    assert!(h.has("Edition 2024 · serde"));
+    h.click("Dependencies");
+    assert!(h.has("ropey 1.6"));
+    let p = h.find("test");
+    for _ in 0..30 {
+        h.frame(vec![]);
+    }
+    h.frame(vec![Event::PointerMoved(p)]);
+    for pressed in [true, false, true, false] {
+        h.frame(vec![Event::PointerButton {
+            pos: p,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        }]);
+    }
+    h.settle();
+    assert_eq!(
+        h.state.run.config_name,
+        "cargo test --features serde --no-default-features"
+    );
+    assert_eq!(h.state.cargo.selected.as_deref(), Some("test"));
+    let _ = std::fs::remove_dir_all(dir);
 }

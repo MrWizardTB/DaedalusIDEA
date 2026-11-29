@@ -29,7 +29,7 @@ pub struct EditionInfo {
     pub accent_hex: &'static str,
     /// Language display names offered (New Project / New File); empty = all.
     pub languages: &'static [&'static str],
-    /// Optional tool windows: `gradle`, `maven`, `database`.
+    /// Optional tool windows: `gradle`, `maven`, `cargo`, `database`.
     pub tool_windows: &'static [&'static str],
     pub summary: &'static str,
 }
@@ -45,7 +45,9 @@ include!(concat!(env!("OUT_DIR"), "/edition_gen.rs"));
 
 /// This binary's edition; `None` for the all-languages build.
 pub fn current() -> Option<&'static EditionInfo> {
-    EDITIONS.iter().find(|e| e.id == EDITION_ID && EDITION_ID != 0)
+    EDITIONS
+        .iter()
+        .find(|e| e.id == EDITION_ID && EDITION_ID != 0)
 }
 
 /// Window title prefix and launcher name.
@@ -74,7 +76,11 @@ impl Dirs {
         let home = var("HOME").or_else(|| var("USERPROFILE"));
         let (config_base, data_base, cache_base) = if cfg!(target_os = "windows") {
             let local = var("LOCALAPPDATA");
-            (var("APPDATA"), local.clone(), local.map(|l| l.join(dir_name)))
+            (
+                var("APPDATA"),
+                local.clone(),
+                local.map(|l| l.join(dir_name)),
+            )
         } else if cfg!(target_os = "macos") {
             let support = home.as_ref().map(|h| h.join("Library/Application Support"));
             (
@@ -90,7 +96,11 @@ impl Dirs {
             )
         };
         // Windows keeps the cache inside the edition's LocalAppData folder.
-        let cache_leaf = if cfg!(target_os = "windows") { "cache" } else { dir_name };
+        let cache_leaf = if cfg!(target_os = "windows") {
+            "cache"
+        } else {
+            dir_name
+        };
         // Any set DAEDALUS_CONFIG_DIR wins (as before editions existed).
         let config = env("DAEDALUS_CONFIG_DIR")
             .map(PathBuf::from)
@@ -121,7 +131,11 @@ impl Dirs {
         env: &dyn Fn(&str) -> Option<OsString>,
     ) -> std::io::Result<()> {
         let defaults = Self::resolve(dir_name, &|k| {
-            if k.starts_with("DAEDALUS_") { None } else { env(k) }
+            if k.starts_with("DAEDALUS_") {
+                None
+            } else {
+                env(k)
+            }
         });
         for (dir, default) in [
             (&self.config, defaults.as_ref().map(|d| &d.config)),
@@ -158,7 +172,11 @@ const VAULT_HOMES: &[(&str, &str, &str)] = &[
     ("CARGO_HOME", "cargo", "bin"),
     ("RUSTUP_HOME", "rustup", ""),
     ("JAVA_HOME", "jdk", "bin"),
-    ("VIRTUAL_ENV", "venv", if cfg!(windows) { "Scripts" } else { "bin" }),
+    (
+        "VIRTUAL_ENV",
+        "venv",
+        if cfg!(windows) { "Scripts" } else { "bin" },
+    ),
     ("GOPATH", "go", "bin"),
     ("GEM_HOME", "gems", "bin"),
     ("DOTNET_ROOT", "dotnet", "."),
@@ -228,7 +246,11 @@ pub fn current_child_env() -> &'static ChildEnv {
 /// `.daedalus` in the all-languages build).
 pub fn project_dir_for(root: &Path, slug: &str) -> PathBuf {
     let base = root.join(".daedalus");
-    if slug.is_empty() { base } else { base.join(slug) }
+    if slug.is_empty() {
+        base
+    } else {
+        base.join(slug)
+    }
 }
 
 pub fn project_dir(root: &Path) -> PathBuf {
@@ -241,7 +263,11 @@ pub fn project_dir(root: &Path) -> PathBuf {
 pub fn project_file_for(root: &Path, slug: &str, name: &str) -> (PathBuf, PathBuf) {
     let own = project_dir_for(root, slug).join(name);
     let shared = root.join(".daedalus").join(name);
-    let read = if own.exists() || !shared.exists() { own.clone() } else { shared };
+    let read = if own.exists() || !shared.exists() {
+        own.clone()
+    } else {
+        shared
+    };
     (read, own)
 }
 
@@ -267,6 +293,7 @@ pub fn has_tool_window(w: crate::WindowId) -> bool {
     let key = match w {
         crate::WindowId::Gradle => "gradle",
         crate::WindowId::Maven => "maven",
+        crate::WindowId::Cargo => "cargo",
         // SQLite is only compiled in with the `database` feature.
         crate::WindowId::Database if !cfg!(feature = "database") => return false,
         crate::WindowId::Database => "database",

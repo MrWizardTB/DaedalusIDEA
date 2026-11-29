@@ -419,7 +419,12 @@ pub fn text_input_sized(
     } else if resp.has_focus() {
         // Focus ring in the edition's accent, with a soft outer glow.
         let p = ui.painter();
-        p.rect_stroke(resp.rect, 6.0, Stroke::new(1.0, theme::ACCENT), StrokeKind::Inside);
+        p.rect_stroke(
+            resp.rect,
+            6.0,
+            Stroke::new(1.0, theme::ACCENT),
+            StrokeKind::Inside,
+        );
         p.rect_stroke(
             resp.rect.expand(1.5),
             7.5,

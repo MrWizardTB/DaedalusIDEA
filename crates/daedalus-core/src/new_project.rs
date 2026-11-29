@@ -723,7 +723,10 @@ pub fn generate(spec: &ProjectSpec) -> Vec<(PathBuf, String)> {
     // Base files every project gets unless its template wrote its own.
     for (path, text) in [
         (".editorconfig", EDITORCONFIG.to_owned()),
-        ("docs/README.md", format!("# {name} docs\n\nNotes and design documents go here.\n")),
+        (
+            "docs/README.md",
+            format!("# {name} docs\n\nNotes and design documents go here.\n"),
+        ),
     ] {
         if !files.iter().any(|(p, _)| p == path) {
             files.push((path.to_owned(), text));
@@ -754,12 +757,22 @@ fn any_language_project(spec: &ProjectSpec, f: &mut impl FnMut(&str, String)) {
         Some(l) if l != L::PlainText => {
             let hello = match l {
                 L::Rust => format!("fn main() {{\n    println!(\"Hello from {name}!\");\n}}\n"),
-                L::Go => format!("package main\n\nimport \"fmt\"\n\nfunc main() {{\n\tfmt.Println(\"Hello from {name}!\")\n}}\n"),
-                L::Python => format!("def main() -> None:\n    print(\"Hello from {name}!\")\n\n\nif __name__ == \"__main__\":\n    main()\n"),
+                L::Go => format!(
+                    "package main\n\nimport \"fmt\"\n\nfunc main() {{\n\tfmt.Println(\"Hello from {name}!\")\n}}\n"
+                ),
+                L::Python => format!(
+                    "def main() -> None:\n    print(\"Hello from {name}!\")\n\n\nif __name__ == \"__main__\":\n    main()\n"
+                ),
                 L::JavaScript | L::TypeScript => format!("console.log(\"Hello from {name}!\");\n"),
-                L::Shell => format!("#!/usr/bin/env bash\nset -euo pipefail\n\necho \"Hello from {name}!\"\n"),
-                L::C => format!("#include <stdio.h>\n\nint main(void) {{\n    printf(\"Hello from {name}!\\n\");\n    return 0;\n}}\n"),
-                L::Cpp => format!("#include <iostream>\n\nint main() {{\n    std::cout << \"Hello from {name}!\\n\";\n}}\n"),
+                L::Shell => format!(
+                    "#!/usr/bin/env bash\nset -euo pipefail\n\necho \"Hello from {name}!\"\n"
+                ),
+                L::C => format!(
+                    "#include <stdio.h>\n\nint main(void) {{\n    printf(\"Hello from {name}!\\n\");\n    return 0;\n}}\n"
+                ),
+                L::Cpp => format!(
+                    "#include <iostream>\n\nint main() {{\n    std::cout << \"Hello from {name}!\\n\";\n}}\n"
+                ),
                 L::Kotlin => format!("fun main() {{\n    println(\"Hello from {name}!\")\n}}\n"),
                 _ => match (l.line_comment(), l.block_comment()) {
                     (Some(c), _) => format!("{c} {name}: start here.\n"),
@@ -779,8 +792,12 @@ fn any_language_project(spec: &ProjectSpec, f: &mut impl FnMut(&str, String)) {
         Some(L::JavaScript) => Some("node src/main.js"),
         Some(L::Shell) => Some("bash src/main.sh"),
         Some(L::Go) => Some("go run ./src"),
-        Some(L::Rust) => Some("sh -c \"mkdir -p build && rustc src/main.rs -o build/main && ./build/main\""),
-        Some(L::C) => Some("sh -c \"mkdir -p build && cc src/main.c -o build/main && ./build/main\""),
+        Some(L::Rust) => {
+            Some("sh -c \"mkdir -p build && rustc src/main.rs -o build/main && ./build/main\"")
+        }
+        Some(L::C) => {
+            Some("sh -c \"mkdir -p build && cc src/main.c -o build/main && ./build/main\"")
+        }
         Some(L::Cpp) => Some(
             "sh -c \"mkdir -p build && c++ -std=c++20 src/main.cpp -o build/main && ./build/main\"",
         ),
@@ -1473,12 +1490,20 @@ mod tests {
                 ".editorconfig",
                 "README.md",
             ] {
-                assert!(paths.iter().any(|p| p == want), "{}: {want}", l.display_name());
+                assert!(
+                    paths.iter().any(|p| p == want),
+                    "{}: {want}",
+                    l.display_name()
+                );
             }
         }
         w.set_language(Some("Python"));
         let dir = create(&w.spec, |_| {}).unwrap();
-        assert!(std::fs::read_to_string(dir.join("src/main.py")).unwrap().contains("print("));
+        assert!(
+            std::fs::read_to_string(dir.join("src/main.py"))
+                .unwrap()
+                .contains("print(")
+        );
         let run = crate::run::load(&dir).unwrap().expect("run.toml");
         assert_eq!(run.configs[0].command, "python3 src/main.py");
         // Commands with && must go through a shell: run configs are split
@@ -1505,7 +1530,11 @@ mod tests {
         // The search box finds templates by language name.
         w.set_language(None);
         w.filter = "zig".into();
-        assert!(w.visible_templates().iter().any(|t| t.title() == "Zig Program"));
+        assert!(
+            w.visible_templates()
+                .iter()
+                .any(|t| t.title() == "Zig Program")
+        );
         let _ = std::fs::remove_dir_all(parent);
     }
 }
