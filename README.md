@@ -1,6 +1,6 @@
 # daedalusIDEA
 
-> **Development continues in 10 separate editions**, one per language family.
+> **Development continues in 11 separate editions**, one per language family.
 > Each is free and open source (MIT OR Apache-2.0) and includes only its own languages:
 >
 > | Edition | Languages |
