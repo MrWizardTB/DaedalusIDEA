@@ -15,6 +15,7 @@
 > | [Daedalus Scripting](https://github.com/MrWizardTB/DaedalusScripting) | Ruby, Lua, Luau, Fennel |
 > | [Daedalus Mobile & Apple](https://github.com/MrWizardTB/DaedalusMobile) | Swift, Dart, Flutter |
 > | [Daedalus DevOps & Data](https://github.com/MrWizardTB/DaedalusDevOps) | SQL, Shell, Dockerfile, YAML, Terraform |
+> | [Daedalus PHP](https://github.com/MrWizardTB/DaedalusPHP) | PHP 8, MySQL & SQL, HTML/CSS/JS |
 
 ![daedalusIDEA](docs/images/card.png)
 
