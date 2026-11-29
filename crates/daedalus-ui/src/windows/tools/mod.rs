@@ -5,4 +5,5 @@ pub mod debugger;
 pub mod plugins;
 pub mod profiler;
 pub mod settings;
+pub mod settings_extra;
 pub mod terminal;

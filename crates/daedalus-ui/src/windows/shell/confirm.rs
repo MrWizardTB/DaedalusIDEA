@@ -31,7 +31,7 @@ pub fn show(ctx: &egui::Context, state: &AppState, bus: &mut CommandBus) {
         };
         prompt(
             ctx,
-            "Exit daedalusIDEA",
+            &format!("Exit {}", daedalus_core::edition::PRODUCT_NAME),
             &text,
             ["Save All and Exit", "Exit Without Saving"],
             bus,

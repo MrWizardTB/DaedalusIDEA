@@ -125,7 +125,7 @@ pub fn show(ctx: &egui::Context, state: &AppState, bus: &mut CommandBus) {
         let r = modal::show(
             ctx,
             ("file_prompt", p.kind as u8),
-            p.title(),
+            &p.title(),
             vec2(460.0, 214.0),
             |ui| {
                 modal::padded(ui, |ui| {

@@ -75,7 +75,9 @@ fn left_column(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
             // widening it (Web: "HTML, CSS/SCSS/Less, JS/TS, React, …").
             ui.set_max_width(area.width() - 48.0);
             let summary = daedalus_core::edition::current()
-                .map_or("Build your way out of any labyrinth", |e| e.summary);
+                .map_or("An IDE for every language, with nothing to download", |e| {
+                    e.summary
+                });
             ui.add(
                 egui::Label::new(
                     egui::RichText::new(summary)
@@ -123,7 +125,7 @@ fn left_column(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
         ),
     ];
     // Gradle import only where the Gradle tool window exists (Java, all-languages).
-    let gradle = daedalus_core::edition::has_tool_window(WindowId::Gradle);
+    let gradle = WindowId::Gradle.in_edition();
     for (label, kind, cmd, key) in buttons {
         if label == "Import Gradle project" && !gradle {
             continue;
@@ -296,18 +298,18 @@ fn right_column(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
             pos2(first.right() + 16.0, cards.top()),
             vec2(card_w, cards_h),
         );
-        tip_card(ui, second, "Daedalus Labyrinth", |ui| {
+        tip_card(ui, second, "Language Servers", |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 widgets::text(
                     ui,
-                    "Maze engine and grid defaults",
+                    "Daedalus Basic serves every language,",
                     theme::ui_font(13.0),
                     theme::TEXT_SECONDARY,
                 );
                 widgets::text(
                     ui,
-                    "live in Settings.",
+                    "with nothing to download.",
                     theme::ui_font(13.0),
                     theme::TEXT_SECONDARY,
                 );
@@ -320,7 +322,7 @@ fn right_column(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
                     .sense(Sense::click()),
                 );
                 if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                    bus.push(Command::ShowSettingsPage(SettingsPage::Labyrinth));
+                    bus.push(Command::ShowSettingsPage(SettingsPage::LanguageServers));
                 }
             });
         });
