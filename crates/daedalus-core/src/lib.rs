@@ -25,6 +25,7 @@ pub mod insight_state;
 pub mod maven;
 pub mod plugins;
 pub mod profiler;
+pub mod scratch;
 pub mod search;
 pub mod state;
 
@@ -34,7 +35,8 @@ mod isolation_tests;
 pub use buffer::{LineCol, LineEnding, TextBuffer};
 pub use command::{
     BookmarkAction, BrowsePurpose, CargoAction, Command, CommandBus, DapRequest, DbAction,
-    DebugAction, DiffAction, EditorAction, FileAction, GradleAction, InsightAction, MavenAction,
+    DebugAction, DiffAction, EditorAction, FileAction, GradleAction,
+    InsightAction, MavenAction,
     Placement, PluginAction, ProfilerAction, RunConfigAction, StructureAction, StructurePage,
     StructureViewAction, VcsAction, WindowId, WizardAction,
 };
