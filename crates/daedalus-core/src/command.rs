@@ -43,6 +43,8 @@ pub enum WindowId {
     Bookmarks,
     Database,
     Plugins,
+    /// Find Usages results (bottom).
+    Usages,
 }
 
 /// Where a window is shown.
@@ -78,7 +80,7 @@ impl WindowId {
         crate::edition::tool_window_mounted(key)
     }
 
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 22] = [
         Self::Welcome,
         Self::NewProject,
         Self::Settings,
@@ -100,6 +102,7 @@ impl WindowId {
         Self::Bookmarks,
         Self::Database,
         Self::Plugins,
+        Self::Usages,
     ];
 
     pub fn title(self) -> &'static str {
@@ -125,6 +128,7 @@ impl WindowId {
             Self::Bookmarks => "Bookmarks",
             Self::Database => "Database",
             Self::Plugins => "Plugins",
+            Self::Usages => "Usages",
         }
     }
 
@@ -141,9 +145,12 @@ impl WindowId {
             Self::Project | Self::Structure | Self::Bookmarks | Self::VersionControl => {
                 Placement::Left
             }
-            Self::Run | Self::Terminal | Self::Problems | Self::Debugger | Self::Profiler => {
-                Placement::Bottom
-            }
+            Self::Run
+            | Self::Terminal
+            | Self::Problems
+            | Self::Debugger
+            | Self::Profiler
+            | Self::Usages => Placement::Bottom,
             Self::Gradle | Self::Maven | Self::Cargo | Self::Database => Placement::Right,
         }
     }
@@ -154,7 +161,7 @@ impl WindowId {
             Self::Project => 1,
             Self::SearchEverywhere | Self::Settings => 3,
             Self::Run | Self::Terminal => 4,
-            Self::Problems => 5,
+            Self::Problems | Self::Usages => 5,
             Self::Welcome | Self::NewProject | Self::RunConfigurations | Self::ProjectStructure => {
                 6
             }
@@ -353,6 +360,14 @@ pub enum InsightAction {
     GotoDefinition(Option<usize>),
     /// Ctrl+P: parameter info for the call around the caret.
     ParameterInfo,
+    /// Alt+F7: every use of the name under the caret, in the Usages window.
+    FindUsages,
+    /// Usages window: open this result (index into the list).
+    OpenUsage(usize),
+    /// Shift+F6 in the editor: ask for a new name for the symbol at the caret.
+    RenameSymbol,
+    RenameConfirm,
+    RenameCancel,
 }
 
 /// Git tool window actions.
@@ -719,7 +734,14 @@ pub enum Command {
         line_text: String,
         /// Completion opened by typing this server trigger character.
         trigger: Option<char>,
+        /// The new name, for Rename Symbol.
+        new_name: Option<String>,
     },
+    /// Text typed into the Rename Symbol dialog.
+    RenameSymbolInput(String),
+    /// Rename Symbol: write these edits to files that are not open in a
+    /// tab (effect for the app layer; open tabs are edited in place).
+    WriteFileEdits(Vec<crate::lsp::FileEdit>),
     InsightResult {
         seq: u64,
         result: crate::lsp::InsightResult,

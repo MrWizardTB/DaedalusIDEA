@@ -21,7 +21,7 @@ No need to build from source: get an installer from
 | Debian / Ubuntu | `daedalus-rust_<version>_amd64.deb`, then `sudo apt install ./daedalus-rust_*.deb` |
 | Other Linux | `daedalus-rust-<version>-linux-x86_64.tar.gz`, unpack and run `./install.sh` |
 
-- **v3** (3.0.1: themes, fonts, keymap, dev tools; New Project template grid and UI polish): [latest release](https://github.com/MrWizardTB/DaedalusRust/releases/latest), branch `v2`.
+- **v3** (3.1.0: Find Usages, Rename Symbol, highlights of every use and parameter info from the language server; 3.0: themes, fonts, keymap, dev tools): [latest release](https://github.com/MrWizardTB/DaedalusRust/releases/latest), branch `v2`.
 - **v1** (0.1.0, the original look): [release v0.1.0](https://github.com/MrWizardTB/DaedalusRust/releases/tag/v0.1.0), branch `v1`.
 
 Builds are unsigned: on Windows choose *More info › Run anyway*; on macOS
@@ -31,7 +31,7 @@ right-click the app › *Open* the first time. `SHA256SUMS.txt` lists the checks
 
 - **Built-in language server.** `daedalus-ls` ships next to the IDE and serves every language of this edition
   (Rust, TOML, Markdown). It provides outline, folding, completion, go to definition, hover, find
-  references, project-wide rename, syntax errors and TODO/FIXME hints. If you installed your own server, it
+  references, project-wide rename, parameter info, highlights of every use of a name, Go to Symbol, syntax errors and TODO/FIXME hints. If you installed your own server, it
   is found on PATH and can be picked in *Settings › Language Servers*.
 - **Edition only.** Only this edition's languages and grammars are compiled in.
 - **Run anything.** `Shift+F10` runs the project's configuration, detected from its build files and

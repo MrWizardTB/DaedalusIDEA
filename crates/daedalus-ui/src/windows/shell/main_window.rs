@@ -789,6 +789,9 @@ fn bottom_tool(ui: &mut Ui, state: &AppState, bus: &mut CommandBus, active: Wind
         hui.spacing_mut().item_spacing.x = 10.0;
         windows::problems::header(&mut hui, state, bus);
     }
+    if active == WindowId::Usages {
+        windows::usages::header(&mut hui, state);
+    }
     hui.with_layout(Layout::right_to_left(Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         if widgets::icon_toggle(
@@ -860,6 +863,7 @@ fn bottom_tool(ui: &mut Ui, state: &AppState, bus: &mut CommandBus, active: Wind
         WindowId::Run => run_console(ui, state),
         WindowId::Terminal => windows::terminal::body(ui, state, bus),
         WindowId::Problems => windows::problems::body(ui, state, bus),
+        WindowId::Usages => windows::usages::body(ui, state, bus),
         WindowId::Profiler => windows::profiler::body(ui, state, bus),
         WindowId::Debugger => windows::debugger::body(ui, state, bus),
         _ => {}

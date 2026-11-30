@@ -598,6 +598,12 @@ pub struct AppState {
     pub signature: Option<crate::intellisense::SignatureState>,
     pub(crate) insight_seq: u64,
     pub(crate) pending_definition: Option<u64>,
+    /// Find Usages results (the Usages window).
+    pub usages: Option<crate::insight_state::UsagesState>,
+    /// Rename Symbol dialog.
+    pub rename: Option<crate::insight_state::RenameState>,
+    /// Uses of the name under the caret, highlighted in the editor.
+    pub highlights: Option<crate::insight_state::HighlightState>,
     /// Folder browser (File › Open, wizard Browse…) is showing.
     pub open_dialog: Option<BrowsePurpose>,
     /// Tab waiting for a save / discard answer before closing.
@@ -1310,6 +1316,7 @@ impl AppState {
                 }
             },
             Command::InsightResult { seq, result } => self.insight_result(seq, result),
+            Command::RenameSymbolInput(v) => self.rename_input(v),
             Command::Diff(a) => self.diff_action(a),
             Command::CompareWithHead => {
                 self.diff_active_tab();
@@ -1605,6 +1612,7 @@ impl AppState {
             | Command::ProfilerDetach
             | Command::DbRun { .. }
             | Command::LspInsight { .. }
+            | Command::WriteFileEdits(_)
             | Command::VcsCommit { .. }
             | Command::RunGit(_) => return Some(cmd),
         }
@@ -2306,7 +2314,7 @@ impl AppState {
         };
     }
 
-    fn show_window(&mut self, w: WindowId) {
+    pub(crate) fn show_window(&mut self, w: WindowId) {
         if w.placement() == Placement::Dialog && self.dialog == Some(w) {
             return;
         }
