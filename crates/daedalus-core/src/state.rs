@@ -1341,6 +1341,7 @@ impl AppState {
             Command::Maven(a) => self.maven_action(a),
             Command::Cargo(a) => self.cargo_action(a),
             Command::PluginsScanned(found) => self.plugins_scanned(found),
+            Command::PluginsUsed(used) => self.plugins_used(used),
             Command::Debug(a) => self.debug_action(a),
             Command::DebugPrepared(r) => self.debug_prepared(r),
             Command::Dap(ev) => self.dap_event(ev),
