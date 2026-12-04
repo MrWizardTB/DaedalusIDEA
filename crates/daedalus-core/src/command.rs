@@ -18,6 +18,8 @@ use crate::settings::{SettingValue, SettingsPage};
 use crate::state::ProblemsScope;
 use crate::structure::Sdk;
 use crate::toolchains::Tool;
+use crate::update_state::UpdateAction;
+use crate::updates::UpdateInfo;
 
 /// Every window in the IDE, apart from the main window itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -45,6 +47,8 @@ pub enum WindowId {
     Plugins,
     /// Find Usages results (bottom).
     Usages,
+    /// Release notes and publishing of a Daedalus website project (right).
+    Website,
 }
 
 /// Where a window is shown.
@@ -75,12 +79,13 @@ impl WindowId {
             // SQLite is only compiled in with the `database` feature.
             Self::Database if !cfg!(feature = "database") => return false,
             Self::Database => "database",
+            Self::Website => "website",
             _ => return true,
         };
         crate::edition::tool_window_mounted(key)
     }
 
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 23] = [
         Self::Welcome,
         Self::NewProject,
         Self::Settings,
@@ -103,6 +108,7 @@ impl WindowId {
         Self::Database,
         Self::Plugins,
         Self::Usages,
+        Self::Website,
     ];
 
     pub fn title(self) -> &'static str {
@@ -129,6 +135,7 @@ impl WindowId {
             Self::Database => "Database",
             Self::Plugins => "Plugins",
             Self::Usages => "Usages",
+            Self::Website => "Website",
         }
     }
 
@@ -151,7 +158,9 @@ impl WindowId {
             | Self::Debugger
             | Self::Profiler
             | Self::Usages => Placement::Bottom,
-            Self::Gradle | Self::Maven | Self::Cargo | Self::Database => Placement::Right,
+            Self::Gradle | Self::Maven | Self::Cargo | Self::Database | Self::Website => {
+                Placement::Right
+            }
         }
     }
 
@@ -173,7 +182,8 @@ impl WindowId {
             | Self::Profiler
             | Self::Structure
             | Self::Database
-            | Self::Plugins => 8,
+            | Self::Plugins
+            | Self::Website => 8,
         }
     }
 }
@@ -661,6 +671,10 @@ pub enum Command {
     NextTab,
     PrevTab,
     Edit(EditorAction),
+    /// Find / Replace / Go to Line bar.
+    Find(crate::text_ops::FindAction),
+    /// Edit › Line operations.
+    Lines(crate::text_ops::LineOp),
     Copy,
     Cut,
     /// Paste text that arrived from the clipboard.
@@ -693,6 +707,8 @@ pub enum Command {
     Gradle(GradleAction),
     Profiler(ProfilerAction),
     Plugin(PluginAction),
+    /// Website tool window.
+    Website(crate::website_state::WebsiteAction),
     Maven(MavenAction),
     Cargo(CargoAction),
     /// Detect every plugin in the background (effect for the app layer).
@@ -804,6 +820,41 @@ pub enum Command {
     /// Kill the running process (effect for the app layer).
     StopRun,
     RunOutput(Vec<(OutputStream, String)>),
+    /// Text on `stream` since its last newline (a prompt like "Name: "):
+    /// shown as an open last line that later output completes.
+    RunPartial(OutputStream, String),
+    /// Run console input box: send this text (one line per `\n`) to the
+    /// running program's stdin.
+    RunInput(String),
+    /// Run console: end the program's input (Ctrl+D).
+    RunInputEof,
+    /// Write to the running program's stdin, then close it when `close`
+    /// (effect for the app layer).
+    WriteRunInput {
+        bytes: Vec<u8>,
+        close: bool,
+    },
+    // Updates
+    /// Help › Check for Updates… (`manual`) or the once-a-day startup check.
+    CheckForUpdates {
+        manual: bool,
+    },
+    /// Read the update feed (effect for the app layer).
+    FetchUpdate {
+        manual: bool,
+    },
+    UpdateChecked {
+        manual: bool,
+        result: Box<Result<Option<UpdateInfo>, String>>,
+    },
+    /// Buttons of the update window.
+    Update(UpdateAction),
+    /// Download, verify and install (effect for the app layer).
+    InstallUpdate(Box<UpdateInfo>),
+    UpdateProgress(String),
+    UpdateInstalled(Result<String, String>),
+    /// Start this program again and quit (effect for the app layer).
+    RestartApp,
     /// The run's program could not be started (not found, not executable).
     RunNotStarted(String),
     RunFinished {

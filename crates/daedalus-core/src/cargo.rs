@@ -383,6 +383,9 @@ path = "src/bin/solve.rs"
 
     #[test]
     fn running_a_command_uses_the_run_pipeline() {
+        if !crate::WindowId::Cargo.in_edition() {
+            return; // Daedalus Lite: no Cargo window
+        }
         let d = tmp("run");
         std::fs::write(d.join("Cargo.toml"), MANIFEST).unwrap();
         let mut s = AppState::default();

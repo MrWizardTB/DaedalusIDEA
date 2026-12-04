@@ -712,6 +712,9 @@ fn web_file_has_no_install_bar_and_comments() {
 
 #[test]
 fn cargo_window_shows_manifest_features_and_runs_a_command() {
+    if !WindowId::Cargo.in_edition() {
+        return; // Daedalus Lite: no Cargo window
+    }
     let dir = tmp("cargo");
     std::fs::write(
         dir.join("Cargo.toml"),
