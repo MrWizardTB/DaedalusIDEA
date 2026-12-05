@@ -1004,7 +1004,7 @@ pub struct Sdk {
 }
 
 /// Tools listed on the SDKs page: (display name, executable, version flag).
-pub const SDK_TOOLS: [(&str, &str, &str); 14] = [
+pub const SDK_TOOLS: [(&str, &str, &str); 15] = [
     ("Rust compiler", "rustc", "--version"),
     ("Cargo", "cargo", "--version"),
     ("rust-analyzer", "rust-analyzer", "--version"),
@@ -1016,6 +1016,7 @@ pub const SDK_TOOLS: [(&str, &str, &str); 14] = [
     ("Python", "python3", "--version"),
     ("uv", "uv", "--version"),
     ("Go", "go", "version"),
+    (".NET SDK", "dotnet", "--version"),
     ("CMake", "cmake", "--version"),
     ("Git", "git", "--version"),
     ("LLDB DAP", "lldb-dap", "--version"),

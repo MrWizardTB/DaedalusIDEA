@@ -21,16 +21,18 @@ pub enum Tool {
     Python,
     Jdk,
     Gradle,
+    Dotnet,
 }
 
 impl Tool {
-    pub const ALL: [Tool; 6] = [
+    pub const ALL: [Tool; 7] = [
         Tool::Rust,
         Tool::Go,
         Tool::Node,
         Tool::Python,
         Tool::Jdk,
         Tool::Gradle,
+        Tool::Dotnet,
     ];
 
     pub fn label(self) -> &'static str {
@@ -41,6 +43,7 @@ impl Tool {
             Tool::Python => "Python (via uv)",
             Tool::Jdk => "Java JDK 25 (Eclipse Temurin)",
             Tool::Gradle => "Gradle",
+            Tool::Dotnet => ".NET SDK (newest LTS: dotnet, C#, F#)",
         }
     }
 
@@ -53,6 +56,7 @@ impl Tool {
             Tool::Python => "Python",
             Tool::Jdk => "JDK",
             Tool::Gradle => "Gradle",
+            Tool::Dotnet => ".NET SDK",
         }
     }
 
@@ -65,6 +69,7 @@ impl Tool {
             Tool::Python => &["Python", "uv"],
             Tool::Jdk => &["Java"],
             Tool::Gradle => &["Gradle"],
+            Tool::Dotnet => &[".NET SDK"],
         }
     }
 }
@@ -81,7 +86,8 @@ pub fn for_edition(slug: Option<&str>) -> &'static [Tool] {
         Some("mobile") => &[Tool::Jdk, Tool::Gradle, Tool::Node],
         Some("scripting") => &[Tool::Python, Tool::Node],
         Some("devops") => &[Tool::Go, Tool::Python],
-        // C#, C/C++ and PHP: no checksummed official archive yet.
+        Some("cs") => &[Tool::Dotnet],
+        // C/C++ and PHP: no checksummed official archive yet.
         Some(_) => &[],
     }
 }
@@ -97,6 +103,17 @@ pub fn tool_for_sdk(name: &str) -> Option<Tool> {
         .iter()
         .copied()
         .find(|t| t.provides().contains(&name))
+}
+
+/// The toolchain that installs `program` (`dotnet`, `go`, a full path to
+/// one), if this build offers one.
+pub fn tool_for_program(program: &str) -> Option<Tool> {
+    let name = Path::new(program).file_name()?.to_str()?;
+    let name = name.strip_suffix(".exe").unwrap_or(name);
+    crate::structure::SDK_TOOLS
+        .iter()
+        .filter(|(_, exe, _)| *exe == name)
+        .find_map(|(row, _, _)| tool_for_sdk(row))
 }
 
 /// The vault folder, or an error when there is no data folder.
@@ -125,6 +142,7 @@ pub fn install(tool: Tool, vault: &Path, progress: &dyn Fn(&str)) -> Result<Stri
         Tool::Python => python(&p, vault, &work, progress),
         Tool::Jdk => jdk(&p, vault, &work, progress),
         Tool::Gradle => gradle(vault, &work, progress),
+        Tool::Dotnet => dotnet(&p, vault, &work, progress),
     };
     let _ = std::fs::remove_dir_all(&work);
     result
@@ -156,6 +174,53 @@ fn rust(
         "Rust installed in {}",
         vault.join("cargo").display()
     ))
+}
+
+/// The newest active LTS .NET SDK from Microsoft's release metadata, its
+/// archive checked against the SHA-512 listed there.
+fn dotnet(
+    p: &Platform,
+    vault: &Path,
+    work: &Path,
+    progress: &dyn Fn(&str),
+) -> Result<String, String> {
+    const INDEX: &str =
+        "https://builds.dotnet.microsoft.com/dotnet/release-metadata/releases-index.json";
+    progress("Looking up the current .NET LTS…");
+    let index: serde_json::Value =
+        serde_json::from_str(&fetch_text(INDEX)?).map_err(|e| format!("release index: {e}"))?;
+    let channel = index["releases-index"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|r| r["release-type"] == "lts" && r["support-phase"] == "active")
+        .ok_or("No active .NET LTS channel in the release index.")?;
+    let releases_url = channel["releases.json"].as_str().unwrap_or_default();
+    if !releases_url.starts_with("https://builds.dotnet.microsoft.com/") {
+        return Err(format!("Unexpected release list URL: {releases_url}"));
+    }
+    let list: serde_json::Value = serde_json::from_str(&fetch_text(releases_url)?)
+        .map_err(|e| format!("release list: {e}"))?;
+    let version = list["latest-sdk"].as_str().unwrap_or_default();
+    let rid = p.dotnet_rid();
+    let file = list["releases"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|r| r["sdk"]["version"] == version)
+        .flat_map(|r| r["sdk"]["files"].as_array().into_iter().flatten())
+        .find(|f| f["rid"] == rid && f["url"].as_str().is_some_and(|u| u.ends_with(".tar.gz")))
+        .ok_or_else(|| format!("No .NET SDK {version} archive for {rid}."))?;
+    let url = file["url"].as_str().unwrap_or_default();
+    if !url.starts_with("https://builds.dotnet.microsoft.com/") {
+        return Err(format!("Unexpected download URL: {url}"));
+    }
+    let hash = file["hash"].as_str().unwrap_or_default();
+    let archive = work.join("dotnet-sdk.tar.gz");
+    download(url, &archive, hash, progress)?;
+    let sdk = unpack_single_dir(&archive, work, &vault.join("sdk/dotnet"), progress)?;
+    link_all(&sdk, &["dotnet"], vault)?;
+    Ok(format!(".NET SDK {version} installed in {}", sdk.display()))
 }
 
 fn go(p: &Platform, vault: &Path, work: &Path, progress: &dyn Fn(&str)) -> Result<String, String> {
@@ -435,6 +500,10 @@ impl Platform {
     fn node_arch(&self) -> &'static str {
         if self.arm { "arm64" } else { "x64" }
     }
+    fn dotnet_rid(&self) -> String {
+        let os = if self.macos { "osx" } else { "linux" };
+        format!("{os}-{}", self.node_arch())
+    }
     fn adoptium_os(&self) -> &'static str {
         if self.macos { "mac" } else { "linux" }
     }
@@ -471,15 +540,21 @@ pub(crate) fn download(
     sha256: &str,
     progress: &dyn Fn(&str),
 ) -> Result<(), String> {
-    if sha256.len() != 64 || !sha256.chars().all(|c| c.is_ascii_hexdigit()) {
+    // A SHA-256 (64 hex digits) or, as .NET publishes, a SHA-512 (128).
+    let bits = match sha256.len() {
+        64 => 256,
+        128 => 512,
+        _ => 0,
+    };
+    if bits == 0 || !sha256.chars().all(|c| c.is_ascii_hexdigit()) {
         return Err(format!(
             "No valid SHA-256 published for {url}; not installing."
         ));
     }
     progress(&format!("Downloading {url}…"));
     run(curl().arg("-o").arg(to).arg(url))?;
-    progress("Checking SHA-256…");
-    let got = sha256_of(to)?;
+    progress(&format!("Checking SHA-{bits}…"));
+    let got = sha_of(to, bits)?;
     if !got.eq_ignore_ascii_case(sha256) {
         let _ = std::fs::remove_file(to);
         return Err(format!(
@@ -489,7 +564,7 @@ pub(crate) fn download(
     Ok(())
 }
 
-fn sha256_of(file: &Path) -> Result<String, String> {
+fn sha_of(file: &Path, bits: u32) -> Result<String, String> {
     let try_cmd = |mut c: Command| -> Option<String> {
         let out = c.arg(file).stdin(Stdio::null()).output().ok()?;
         out.status.success().then(|| {
@@ -500,14 +575,14 @@ fn sha256_of(file: &Path) -> Result<String, String> {
                 .to_owned()
         })
     };
-    try_cmd(Command::new("sha256sum"))
+    try_cmd(Command::new(format!("sha{bits}sum")))
         .or_else(|| {
             let mut c = Command::new("shasum");
-            c.args(["-a", "256"]);
+            c.args(["-a", &bits.to_string()]);
             try_cmd(c)
         })
         .filter(|s| !s.is_empty())
-        .ok_or_else(|| "Neither sha256sum nor shasum is available.".to_owned())
+        .ok_or_else(|| format!("Neither sha{bits}sum nor shasum is available."))
 }
 
 /// Unpack `archive` (one top folder inside) and move that folder to `dest`.
@@ -623,7 +698,8 @@ mod tests {
     fn editions_offer_only_their_languages() {
         assert_eq!(for_edition(Some("rust")), &[Tool::Rust]);
         assert_eq!(for_edition(Some("java")), &[Tool::Jdk, Tool::Gradle]);
-        assert!(for_edition(Some("cs")).is_empty());
+        assert_eq!(for_edition(Some("cs")), &[Tool::Dotnet]);
+        assert!(for_edition(Some("cpp")).is_empty());
         assert_eq!(for_edition(None).len(), Tool::ALL.len());
     }
 
@@ -671,6 +747,7 @@ mod tests {
                 Tool::Python => ("bin/python3", "--version"),
                 Tool::Jdk => ("jdk/bin/java", "-version"),
                 Tool::Gradle => continue,
+                Tool::Dotnet => ("bin/dotnet", "--version"),
             };
             let out = Command::new(vault.join(exe)).arg(arg).output().unwrap();
             assert!(out.status.success(), "{exe} {arg} failed");
@@ -683,6 +760,20 @@ mod tests {
             );
         }
         let _ = std::fs::remove_dir_all(&vault);
+    }
+
+    #[test]
+    fn programs_map_to_their_installer() {
+        assert_eq!(
+            for_edition(Some("cs")),
+            &[Tool::Dotnet],
+            "C# offers the .NET SDK"
+        );
+        assert!(Tool::Dotnet.provides().iter().all(|p| {
+            crate::structure::SDK_TOOLS
+                .iter()
+                .any(|(row, _, _)| row == p)
+        }));
     }
 
     #[test]
