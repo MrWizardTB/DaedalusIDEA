@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Usage: scripts/thin-edition <edition repo checkout> <slug> [platform ref]
+# Turns a full edition repo (DaedalusWeb, ...) into a release repo: its code
+# now lives here in DaedalusIDEA. Keeps README.md, brand/, the licences and
+# .gitignore; removes the crates, Cargo files and build scripts; writes
+# PLATFORM (the DaedalusIDEA ref its releases build) and a release workflow
+# that calls this repo's build.yml. Stages the change; does not commit.
+set -euo pipefail
+REPO=${1:?usage: thin-edition <repo> <slug> [platform ref]}
+SLUG=${2:?usage: thin-edition <repo> <slug> [platform ref]}
+REF=${3:-v5}
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+row=$(awk -F'\t' -v s="$SLUG" '!/^#/ && $2 == s { print $3 }' "$ROOT/packaging/editions.tsv")
+[[ -n "$row" ]] || { echo "unknown edition $SLUG" >&2; exit 1; }
+cd "$REPO"
+[[ -z "$(git status --porcelain)" ]] || { echo "$REPO has uncommitted changes" >&2; exit 1; }
+
+keep='^(README\.md|LICENSE-APACHE|LICENSE-MIT|\.gitignore|brand/.*)$'
+git ls-files | grep -Ev "$keep" | xargs -r git rm -q --
+echo "$REF" > PLATFORM
+mkdir -p .github/workflows
+cat > .github/workflows/release.yml <<EOF
+# $row is built from the shared Daedalus platform,
+# https://github.com/MrWizardTB/DaedalusIDEA (editions/$SLUG there).
+# This repo keeps the releases, so download and update links never change.
+# - PLATFORM names the DaedalusIDEA tag (or branch) a release builds.
+# - Pushing a tag vX.Y.Z publishes a release; a tag with "-" (v5.0.0-alpha.1)
+#   makes a draft to review. Run workflow builds without releasing.
+# Secrets: PLUGINS_TOKEN (read access to DaedalusPlugins); signing secrets optional.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  platform:
+    runs-on: ubuntu-latest
+    outputs:
+      ref: \${{ steps.ref.outputs.ref }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: ref
+        run: echo "ref=\$(tr -d '[:space:]' < PLATFORM)" >> "\$GITHUB_OUTPUT"
+
+  build:
+    needs: platform
+    uses: MrWizardTB/DaedalusIDEA/.github/workflows/build.yml@v5
+    with:
+      edition: $SLUG
+      platform_ref: \${{ needs.platform.outputs.ref }}
+      release_tag: \${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
+    secrets: inherit
+EOF
+if ! grep -q '^## Source' README.md; then
+  cat >> README.md <<EOF
+
+## Source
+
+$row is built from the shared Daedalus platform,
+[DaedalusIDEA](https://github.com/MrWizardTB/DaedalusIDEA), together with the
+other Daedalus IDEs. This repository holds its releases, brand and README;
+the code up to 4.3.1 is in this repository's history (tag \`v4.3.1\`).
+
+Build it from a DaedalusIDEA checkout:
+
+    cargo run --release -p daedalus-app --no-default-features --features edition-$SLUG
+EOF
+fi
+git add -A PLATFORM .github README.md
+git status --short | awk '{print $1}' | sort | uniq -c

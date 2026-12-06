@@ -1,0 +1,68 @@
+# The platform's gates, once for all editions: format, the all-languages
+# lints and tests, then lints + core tests for every edition in editions.tsv.
+name: ci
+
+on:
+  push:
+    branches: [v5]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  PLUGINS_REF: v4.1.0
+
+jobs:
+  all-languages:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shared plugins (private DaedalusPlugins, next to this repo)
+        env:
+          TOKEN: ${{ secrets.PLUGINS_TOKEN }}
+        run: |
+          [ -n "$TOKEN" ] || { echo "::error::Add the PLUGINS_TOKEN secret (read access to DaedalusPlugins)"; exit 1; }
+          git clone --depth 1 --branch "$PLUGINS_REF" "https://x-access-token:${TOKEN}@github.com/MrWizardTB/DaedalusPlugins.git" ../../AdditionalTools/DaedalusPlugins
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - name: System libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev \
+            libxrandr-dev libxi-dev libgl1-mesa-dev zlib1g-dev
+      - name: Format
+        run: find crates -name '*.rs' -not -path '*/fixtures/*' | xargs rustfmt --edition 2024 --check
+      - name: Lints
+        run: cargo clippy -q --workspace --all-targets -- -D warnings
+      - name: Tests
+        run: cargo test -q --workspace
+
+  editions:
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [web, java, cs, cpp, rust, python, scripting, go, mobile, devops, php, data, lite]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shared plugins (private DaedalusPlugins, next to this repo)
+        env:
+          TOKEN: ${{ secrets.PLUGINS_TOKEN }}
+        run: |
+          [ -n "$TOKEN" ] || { echo "::error::Add the PLUGINS_TOKEN secret (read access to DaedalusPlugins)"; exit 1; }
+          git clone --depth 1 --branch "$PLUGINS_REF" "https://x-access-token:${TOKEN}@github.com/MrWizardTB/DaedalusPlugins.git" ../../AdditionalTools/DaedalusPlugins
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: System libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev \
+            libxrandr-dev libxi-dev libgl1-mesa-dev zlib1g-dev
+      - name: Lints
+        run: cargo clippy -q -p daedalus-app --no-default-features --features "edition-${{ matrix.edition }}" -- -D warnings
+      - name: Edition tests
+        run: cargo test -q -p daedalus-core -p daedalus-lang --no-default-features --features "daedalus-core/edition-${{ matrix.edition }}"

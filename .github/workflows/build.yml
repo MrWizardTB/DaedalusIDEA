@@ -1,76 +1,55 @@
-# Build, test and package Daedalus Rust on Linux, macOS and Windows.
-# - Every run (manual or tag) uploads the packages as workflow artifacts.
-# - Pushing a tag like v0.2.0 also creates a GitHub release with them.
-# - Manual runs can pick other editions: Run workflow › editions = "rust,go" (default: rust).
-# Optional secrets: MACOS_SIGN_IDENTITY / MACOS_CERT_P12 / MACOS_CERT_PASSWORD,
-# WINDOWS_SIGN_PFX_BASE64 / WINDOWS_SIGN_PASSWORD. Without them builds are unsigned.
-name: release
+# The one build of a Daedalus edition, called by each edition's release
+# repo (DaedalusWeb, DaedalusLite, ...): checks out this platform at
+# `platform_ref`, builds and packages `edition` on Linux, macOS and Windows,
+# and with `release_tag` publishes the packages + SHA256SUMS.txt as a release
+# of the *calling* repository (its downloads and update links stay the same).
+#
+# Caller:
+#   jobs:
+#     build:
+#       uses: MrWizardTB/DaedalusIDEA/.github/workflows/build.yml@<platform tag>
+#       with: { edition: lite, platform_ref: <platform tag>, release_tag: ... }
+#       secrets: inherit
+# Secrets (the caller's): PLUGINS_TOKEN (required); optional signing secrets
+# MACOS_SIGN_IDENTITY / MACOS_CERT_P12 / MACOS_CERT_PASSWORD,
+# WINDOWS_SIGN_PFX_BASE64 / WINDOWS_SIGN_PASSWORD.
+name: build
 
 on:
-  push:
-    tags: ["v*"]
-  workflow_dispatch:
+  workflow_call:
     inputs:
-      editions:
-        description: 'Comma-separated slugs from packaging/editions.tsv ("default" = all-languages build), or "all"'
-        default: rust
+      edition:
+        description: A slug from packaging/editions.tsv
+        type: string
+        required: true
+      platform_ref:
+        description: The DaedalusIDEA tag (or branch) to build
+        type: string
+        required: true
+      release_tag:
+        description: Publish a release with this tag in the calling repo (empty = artifacts only)
+        type: string
+        default: ""
 
 permissions:
   contents: write
 
 env:
   CARGO_TERM_COLOR: always
-  # The DaedalusPlugins tag this release builds with (Cargo.toml: path = "../../AdditionalTools/DaedalusPlugins").
+  # The DaedalusPlugins tag the platform builds with (Cargo.toml: path = "../../AdditionalTools/DaedalusPlugins").
   # DaedalusPlugins is private: the PLUGINS_TOKEN secret is a read-only token for it.
   PLUGINS_REF: v4.1.0
 
 jobs:
-  # Tests once (all-languages build + isolation suite), and picks the editions.
-  test:
-    runs-on: ubuntu-22.04
-    outputs:
-      editions: ${{ steps.pick.outputs.editions }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Shared plugins (private DaedalusPlugins, next to this repo)
-        shell: bash
-        env:
-          TOKEN: ${{ secrets.PLUGINS_TOKEN }}
-        run: |
-          [ -n "$TOKEN" ] || { echo "::error::Add the PLUGINS_TOKEN secret (read access to DaedalusPlugins)"; exit 1; }
-          git clone --depth 1 --branch "$PLUGINS_REF" "https://x-access-token:${TOKEN}@github.com/MrWizardTB/DaedalusPlugins.git" ../../AdditionalTools/DaedalusPlugins
-      - uses: dtolnay/rust-toolchain@stable
-      - name: System libraries
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev \
-            libxrandr-dev libxi-dev libgl1-mesa-dev zlib1g-dev
-      - name: Test
-        run: cargo test --release --workspace
-      - name: Pick editions
-        id: pick
-        env:
-          WANT: ${{ github.event.inputs.editions || 'rust' }}
-        run: |
-          all=$(awk -F'\t' '!/^#/ && NF { print $2 }' packaging/editions.tsv)
-          if [ "$WANT" = all ]; then list="default $all"; else list=$(echo "$WANT" | tr ',' ' '); fi
-          for s in $list; do
-            [ "$s" = default ] || echo "$all" | grep -qx "$s" || { echo "unknown edition $s"; exit 1; }
-          done
-          echo "editions=$(printf '%s\n' $list | jq -R . | jq -cs .)" >> "$GITHUB_OUTPUT"
-
   linux:
-    needs: test
     runs-on: ubuntu-22.04 # oldest supported glibc: the binary runs on newer ones too
-    strategy:
-      fail-fast: false
-      matrix:
-        edition: ${{ fromJSON(needs.test.outputs.editions) }}
     env:
-      EDITION: ${{ matrix.edition != 'default' && matrix.edition || '' }}
+      EDITION: ${{ inputs.edition }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          repository: MrWizardTB/DaedalusIDEA
+          ref: ${{ inputs.platform_ref }}
       - name: Shared plugins (private DaedalusPlugins, next to this repo)
         shell: bash
         env:
@@ -91,26 +70,24 @@ jobs:
           pip install pillow
       - name: Edition tests
         if: env.EDITION != ''
-        run: cargo test -q -p daedalus-core --features "edition-$EDITION"
+        run: cargo test -q -p daedalus-core --no-default-features --features "edition-$EDITION"
       - name: Package
         run: scripts/package-linux
       - uses: actions/upload-artifact@v4
         with:
-          name: linux-${{ matrix.edition }}
+          name: linux-${{ inputs.edition }}
           path: dist/*
 
   macos:
-    needs: test
     runs-on: macos-15
-    strategy:
-      fail-fast: false
-      matrix:
-        edition: ${{ fromJSON(needs.test.outputs.editions) }}
     env:
-      EDITION: ${{ matrix.edition != 'default' && matrix.edition || '' }}
+      EDITION: ${{ inputs.edition }}
       HAS_CERT: ${{ secrets.MACOS_CERT_P12 != '' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          repository: MrWizardTB/DaedalusIDEA
+          ref: ${{ inputs.platform_ref }}
       - name: Shared plugins (private DaedalusPlugins, next to this repo)
         shell: bash
         env:
@@ -144,21 +121,19 @@ jobs:
         run: scripts/package-macos
       - uses: actions/upload-artifact@v4
         with:
-          name: macos-${{ matrix.edition }}
+          name: macos-${{ inputs.edition }}
           path: dist/*
 
   windows:
-    needs: test
     runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        edition: ${{ fromJSON(needs.test.outputs.editions) }}
     env:
-      EDITION: ${{ matrix.edition != 'default' && matrix.edition || '' }}
+      EDITION: ${{ inputs.edition }}
       HAS_CERT: ${{ secrets.WINDOWS_SIGN_PFX_BASE64 != '' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          repository: MrWizardTB/DaedalusIDEA
+          ref: ${{ inputs.platform_ref }}
       - name: Shared plugins (private DaedalusPlugins, next to this repo)
         shell: bash
         env:
@@ -190,11 +165,11 @@ jobs:
         run: .\scripts\package-windows.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-${{ matrix.edition }}
+          name: windows-${{ inputs.edition }}
           path: dist/*
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: inputs.release_tag != ''
     needs: [linux, macos, windows]
     runs-on: ubuntu-latest
     steps:
@@ -207,4 +182,9 @@ jobs:
       - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+          TAG: ${{ inputs.release_tag }}
+        # A tag with a "-" (v5.0.0-alpha.1, a test tag) becomes a draft to review
+        # and publish by hand; a plain vX.Y.Z is published at once.
+        run: |
+          draft=(); [[ "$TAG" == *-* ]] && draft=(--draft --prerelease)
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --title "$TAG" --generate-notes --verify-tag "${draft[@]}"

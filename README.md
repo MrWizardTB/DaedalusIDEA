@@ -1,73 +1,61 @@
-<p align="center"><img src="brand/banner.png" alt="Daedalus Rust" width="100%"></p>
+# DaedalusIDEA
 
-<p align="center">
-  <img src="brand/icon-64.png" alt="" width="40" align="middle">&nbsp;
-  <b>Daedalus Rust</b>: a free, native IDE for Rust.
-</p>
+The shared platform of the Daedalus IDEs: one source tree that builds all
+thirteen of them. Each IDE is an *edition*: the same native Rust (egui) IDE
+with its own languages, tool windows, name, accent and icon, chosen at build
+time by one Cargo feature, `edition-<slug>`, from
+[packaging/editions.tsv](packaging/editions.tsv).
 
-Daedalus Rust is an IntelliJ-style desktop IDE written in Rust (egui). It has no JVM and no Electron, so
-it starts fast and stays light. Its language server and tree-sitter grammars are built in, so outline,
-completion, navigation and diagnostics work from the first launch, offline, with nothing to download.
+Downloads are not here: each IDE keeps its releases in its own repository,
+built from this one by [build.yml](.github/workflows/build.yml).
+See [mrwizardtb.github.io](https://mrwizardtb.github.io/) for every download.
 
-## Download
+| IDE (releases) | Slug | Languages |
+|---|---|---|
+| [Daedalus Web](https://github.com/MrWizardTB/DaedalusWeb) | `web` | HTML, CSS/SCSS/Less, JS/TS, React, Vue, Svelte |
+| [Daedalus Java](https://github.com/MrWizardTB/DaedalusJava) | `java` | Java, Kotlin, Groovy |
+| [Daedalus C#](https://github.com/MrWizardTB/DaedalusCSharp) | `cs` | C#, F#, Razor (.NET) |
+| [Daedalus C/C++ & Assembly](https://github.com/MrWizardTB/DaedalusCpp) | `cpp` | C, C++20/23, Assembly (.s/.asm run via Run Current File) |
+| [Daedalus Rust](https://github.com/MrWizardTB/DaedalusRust) | `rust` | Rust |
+| [Daedalus Python](https://github.com/MrWizardTB/DaedalusPython) | `python` | Python |
+| [Daedalus Scripting](https://github.com/MrWizardTB/DaedalusScripting) | `scripting` | Ruby, ERB, Lua, Luau, Fennel |
+| [Daedalus Go](https://github.com/MrWizardTB/DaedalusGo) | `go` | Go |
+| [Daedalus Mobile & Apple](https://github.com/MrWizardTB/DaedalusMobile) | `mobile` | Swift, Dart, Flutter |
+| [Daedalus DevOps & Data](https://github.com/MrWizardTB/DaedalusDevOps) | `devops` | SQL, Shell, Dockerfile, YAML, Terraform |
+| [Daedalus PHP](https://github.com/MrWizardTB/DaedalusPHP) | `php` | PHP 8, Laravel/Slim/Symfony, HTML/CSS/JS, MySQL & SQL |
+| [Daedalus Data](https://github.com/MrWizardTB/DaedalusData) | `data` | SQL, SQLite & MySQL, JSON, YAML |
+| [Daedalus Lite](https://github.com/MrWizardTB/DaedalusLite) | `lite` | Lightweight editor for every language, with website release tools |
 
-No need to build from source: get an installer from
-[Releases](https://github.com/MrWizardTB/DaedalusRust/releases/latest).
-
-| System | File |
-|---|---|
-| Windows 10/11 | `daedalus-rust-<version>-windows-x64-setup.exe` (installer) or `-windows-x64.zip` (portable) |
-| macOS (Intel + Apple silicon) | `daedalus-rust-<version>-macos-universal.dmg` |
-| Debian / Ubuntu | `daedalus-rust_<version>_amd64.deb`, then `sudo apt install ./daedalus-rust_*.deb` |
-| Other Linux | `daedalus-rust-<version>-linux-x86_64.tar.gz`, unpack and run `./install.sh` |
-
-- **v4** (4.0.0: shared plugins for Docker, Kubernetes, Spring Boot, Flutter, PostgreSQL, React and 270 more, with a This project tab and a Run menu; scratch files; open file:line from the command line): [latest release](https://github.com/MrWizardTB/DaedalusRust/releases/latest), branch `v2`.
-- **v3** (3.1.0: Find Usages, Rename Symbol, highlights of every use and parameter info from the language server; 3.0: themes, fonts, keymap, dev tools): [release v3.1.0](https://github.com/MrWizardTB/DaedalusRust/releases/tag/v3.1.0).
-- **v1** (0.1.0, the original look): [release v0.1.0](https://github.com/MrWizardTB/DaedalusRust/releases/tag/v0.1.0), branch `v1`.
-
-Builds are unsigned: on Windows choose *More info › Run anyway*; on macOS
-right-click the app › *Open* the first time. `SHA256SUMS.txt` lists the checksums.
-
-## Highlights
-
-- **Built-in language server.** `daedalus-ls` ships next to the IDE and serves every language of this edition
-  (Rust, TOML, Markdown). It provides outline, folding, completion, go to definition, hover, find
-  references, rename of parameters and local variables (project-wide rename needs a language server), parameter info, highlights of every use of a name, Go to Symbol, completion of the project's functions with signatures, doc comments on hover, syntax errors and TODO/FIXME hints. If you installed your own server, it
-  is found on PATH and can be picked in *Settings › Language Servers*.
-- **Edition only.** Only this edition's languages and grammars are compiled in.
-- **Run anything.** `Shift+F10` runs the project's configuration, detected from its build files and
-  saved in `.daedalus/run.toml`. *Run Current File* runs a single file on its own.
-- **Git built in.** Changes, Log, Stash and Remotes. Pull, Push and Fetch use your own `git` and credentials.
-- **Tool windows.** Project (`Alt+1`), Run (`Alt+4`), Problems (`Alt+6`), Structure (`Alt+7`), Profiler (`Alt+8`), Git (`Alt+9`), Terminal (`Alt+F12`), Cargo, Debugger (`Alt+5`, gdb or lldb-dap).
-
-### Run the current file
-
-| File | Runs with |
-|---|---|
-| `.rs` | rustc, then run |
-
-Toolchains are the ones already on your machine. The IDE never downloads them.
-
-### Shortcuts
-
-| Action | Keys |
-|---|---|
-| Search Everywhere / Find Action | `Shift Shift` / `Ctrl+Shift+A` |
-| Run / Stop | `Shift+F10` / `Ctrl+F2` |
-| Completion / Parameter info | `Ctrl+Space` / `Ctrl+P` |
-| Go to declaration | `Ctrl+B` or `Ctrl+click` |
-| Line / block comment | `Ctrl+/` / `Ctrl+Shift+/` |
-| Compare with HEAD | `Ctrl+D` |
-| Bookmark / numbered set / jump | `F11` / `Ctrl+Shift+0-9` / `Ctrl+0-9` |
-| Settings | `Ctrl+Alt+S` |
-
-## Build from source
+## Build and run
 
 ```sh
-cargo build --release      # edition `rust` by default -> ./target/release/daedalus
-cargo run -p daedalus-app -- <dir>   # open a project
-scripts/check              # fmt, clippy, tests, cargo deny, cargo audit
+cargo run -p daedalus-app -- <dir>      # all-languages development build
+cargo run -p daedalus-app --no-default-features --features edition-web   # one IDE
+scripts/check                           # fmt, clippy, tests, cargo deny, cargo audit
+scripts/build-editions                  # release builds of every edition
 ```
+
+Needs the shared plugins next to this checkout:
+`../../AdditionalTools/DaedalusPlugins` (see [Cargo.toml](Cargo.toml)).
+
+## Layout
+
+- `crates/`: `daedalus-lang`, `-services`, `-core`, `-ui`, `-app`, shared by every edition.
+- `editions/<slug>/`: each IDE's welcome image (`hero.png`), app icons and
+  README; `editions/default/` for the all-languages build. `SOURCE` records
+  where they came from.
+- `packaging/editions.tsv`: the edition table (languages, tool windows, accent, app ID).
+- `docs/v5-plan.md`, [docs/v5-platform-extraction.md](docs/v5-platform-extraction.md):
+  the 5.0 plan and how the editions became one platform.
+
+## Releasing an IDE
+
+1. Tag the platform (`vX.Y.Z`); [ci.yml](.github/workflows/ci.yml) has checked every edition.
+2. In each IDE's repository, set `PLATFORM` to that tag and push a tag
+   `vX.Y.Z`: its release workflow builds the IDE from this repository and
+   publishes the installers there. A tag with `-` makes a draft release.
+
+`scripts/thin-edition` turned the former full edition repositories into these release repositories.
 
 ## Documentation
 
@@ -90,10 +78,6 @@ The full guide is in [docs/REFERENCE.md](docs/REFERENCE.md):
 - [Fonts](docs/REFERENCE.md#fonts)
 
 Also see [Packaging](docs/Packaging.md) and the [brand guidelines](brand/README.md).
-
-## The Daedalus family
-
-[Web](https://github.com/MrWizardTB/DaedalusWeb) · [Java](https://github.com/MrWizardTB/DaedalusJava) · [C#](https://github.com/MrWizardTB/DaedalusCSharp) · [C/C++ & Assembly](https://github.com/MrWizardTB/DaedalusCpp) · **Rust** · [Python](https://github.com/MrWizardTB/DaedalusPython) · [Scripting](https://github.com/MrWizardTB/DaedalusScripting) · [Go](https://github.com/MrWizardTB/DaedalusGo) · [Mobile & Apple](https://github.com/MrWizardTB/DaedalusMobile) · [DevOps & Data](https://github.com/MrWizardTB/DaedalusDevOps) · [PHP](https://github.com/MrWizardTB/DaedalusPHP)
 
 ## License
 
