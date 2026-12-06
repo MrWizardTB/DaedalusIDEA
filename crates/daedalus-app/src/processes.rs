@@ -262,6 +262,9 @@ impl Processes {
         for (k, v) in daedalus_core::lsp::tool_env() {
             cmd.env(k, v);
         }
+        for k in daedalus_core::lsp::renderer_env_to_remove() {
+            cmd.env_remove(k);
+        }
         cmd.env("TERM", "xterm-256color");
         cmd.env("COLORTERM", "truecolor");
         cmd.env("TERM_PROGRAM", daedalus_core::edition::PRODUCT_NAME);
@@ -623,6 +626,9 @@ fn start_pty(
     cmd.env("PATH", daedalus_core::lsp::tool_path());
     for (k, v) in daedalus_core::lsp::tool_env() {
         cmd.env(k, v);
+    }
+    for k in daedalus_core::lsp::renderer_env_to_remove() {
+        cmd.env_remove(k);
     }
     // No cursor tricks or colours: the console shows plain lines.
     cmd.env("TERM", "dumb");

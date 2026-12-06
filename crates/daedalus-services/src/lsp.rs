@@ -1323,7 +1323,29 @@ pub fn tool_command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Comma
     let mut cmd = std::process::Command::new(program);
     cmd.env("PATH", tool_path());
     cmd.envs(tool_env());
+    for k in renderer_env_to_remove() {
+        cmd.env_remove(k);
+    }
     cmd
+}
+
+/// Variables the IDE sets on itself to load only its GPU's Vulkan driver
+/// (Linux; `daedalus-app/src/gpu.rs`). They are for the IDE's own window:
+/// programs it starts get the environment the IDE was started with.
+pub const RENDERER_ENV: &[&str] = &[
+    "DAEDALUS_GPU",
+    "WGPU_BACKEND",
+    "VK_DRIVER_FILES",
+    "VK_ICD_FILENAMES",
+];
+
+/// [`RENDERER_ENV`] when the IDE set those variables itself (it then also set
+/// `DAEDALUS_GPU`; `DAEDALUS_GPU=all` is the user's own opt-out), else none.
+pub fn renderer_env_to_remove() -> &'static [&'static str] {
+    match std::env::var_os("DAEDALUS_GPU") {
+        Some(v) if v == "selected" || v == "fallback" => RENDERER_ENV,
+        _ => &[],
+    }
 }
 
 /// Edition-scoped variables every child process gets (tool homes in the

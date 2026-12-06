@@ -26,6 +26,8 @@ if ($Edition) {
 $Cargo = Get-Content (Join-Path $Root 'Cargo.toml') -Raw
 if ($Cargo -notmatch '(?ms)^\[workspace\.package\].*?^version\s*=\s*"([^"]+)"') { throw 'version not found in Cargo.toml' }
 $Version = $Matches[1]
+# Windows version fields take numbers only: 5.0.0-alpha.1 -> 5.0.0.
+$NumVersion = ($Version -split '[-+]')[0]
 $Dist = Join-Path $Root 'dist'
 New-Item -ItemType Directory -Force -Path $Dist | Out-Null
 
@@ -84,7 +86,7 @@ if (-not $Iscc) {
 }
 if ($Iscc) {
     $Iss = Join-Path $Root 'packaging\windows\daedalus.iss'
-    $Defs = @("/DAppVersion=$Version", "/DSourceExe=$Exe", "/DSourceLs=$(Join-Path (Split-Path $Exe) 'daedalus-ls.exe')", "/DOutDir=$Dist", "/DAppName=$Product",
+    $Defs = @("/DAppVersion=$Version", "/DNumVersion=$NumVersion", "/DSourceExe=$Exe", "/DSourceLs=$(Join-Path (Split-Path $Exe) 'daedalus-ls.exe')", "/DOutDir=$Dist", "/DAppName=$Product",
         "/DExeName=$Bin.exe", "/DIconFile=$Ico", "/DOutBase=$Name-setup", "/DAppUserModelId=$AppId")
     if ($InstallerId) { $Defs += "/DAppIdStr=$InstallerId" }
     & $Iscc /Q @Defs $Iss

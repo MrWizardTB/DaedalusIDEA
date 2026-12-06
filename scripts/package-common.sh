@@ -50,15 +50,18 @@ cargo_build() {
     fi
 }
 
-# Fill @NAME@ @APP_ID@ @BIN@ @VERSION@ @SUMMARY@ @SLUG@ in a template (stdin -> stdout).
+# Fill @NAME@ @APP_ID@ @BIN@ @VERSION@ @NUMVERSION@ @SUMMARY@ @SLUG@ in a template
+# (stdin -> stdout). NUMVERSION is VERSION without a pre-release part
+# (5.0.0-alpha.1 -> 5.0.0), for fields that take numbers only.
 # Values pass through the environment, so "&", "#" or "/" in names are safe.
 # XML=1 escapes them for plists.
 render() {
     perl -pe '
         my %v = (NAME => $ENV{PRODUCT}, APP_ID => $ENV{APP_ID}, BIN => $ENV{BIN},
                  VERSION => $ENV{VERSION}, SUMMARY => $ENV{SUMMARY}, SLUG => $ENV{SLUG});
+        ($v{NUMVERSION} = $ENV{VERSION}) =~ s/[-+].*//;
         if ($ENV{XML}) { for (values %v) { s/&/&amp;/g; s/</&lt;/g; s/>/&gt;/g } }
-        s/\@(NAME|APP_ID|BIN|VERSION|SUMMARY|SLUG)\@/$v{$1}/g;
+        s/\@(NAME|APP_ID|BIN|VERSION|NUMVERSION|SUMMARY|SLUG)\@/$v{$1}/g;
     '
 }
 

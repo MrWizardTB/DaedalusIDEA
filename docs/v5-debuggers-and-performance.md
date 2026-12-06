@@ -125,6 +125,17 @@ Vulkan instance — the loader opens **every** installed ICD — *and* a GL inst
 
 ### 1. Load only the GPU driver that is present (measured: −70 MB, −20–40 ms)
 
+**Done in 5.0.0-alpha.1** (`daedalus-app/src/gpu.rs`). Same binary, same machine,
+`scripts/measure-startup`, 4 warm runs: idle RSS **64–67 MB** (was 131–132 MB with
+`DAEDALUS_GPU=all`, the 4.3.1 behaviour), window in **99–119 ms** (was 131–143 ms;
+CPU 76–87 ms vs 98–106 ms), cold first launch 272 ms vs 412 ms. The restart costs
+less than it saves. A forced failure (`VK_DRIVER_FILES` pointing nowhere) falls
+back to the default renderer and opens the window. Programs the IDE starts get the
+user's environment (`lsp::RENDERER_ENV` removed; test `renderer_env.rs`).
+Opt out: `DAEDALUS_GPU=all`.
+
+The plan as written:
+
 - Linux: wgpu backends `VULKAN` only (via `NativeOptions::wgpu_options`), with GL as
   the fallback when no Vulkan adapter is found.
 - Before the instance exists, select the Vulkan driver of the GPU in use:

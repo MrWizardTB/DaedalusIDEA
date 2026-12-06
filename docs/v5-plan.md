@@ -174,7 +174,7 @@ pub trait LocalHistoryStore {
 | Milestone | Content | Exit criteria |
 |---|---|---|
 | 4.3.1 (released 2026-12-06) | Phase 1 fixes above, ported to 12 editions | Gates green in 13 repos (done) |
-| 5.0-alpha | M1: DaedalusIDEA extraction; M2: `daedalus-academy` wired in, then Learn retired with the SQLite progress migrator; GPU driver selection (−70 MB); `daedalus-history`; Alt+Enter with first 10 tree-sitter intentions; Ctrl+W / Ctrl+Shift+W | No startup or RAM regression vs §5 baseline |
+| 5.0-alpha (alpha.1 2026-12-06: M1 + GPU driver selection) | M1: DaedalusIDEA extraction (done); M2: `daedalus-academy` wired in, then Learn retired with the SQLite progress migrator; GPU driver selection (done: 131 → 65 MB idle, 131–143 → 99–119 ms warm); `daedalus-history`; Alt+Enter with first 10 tree-sitter intentions; Ctrl+W / Ctrl+Shift+W | No startup or RAM regression vs §5 baseline |
 | 5.0-beta | `daedalus-academy` (course model, Check, placeholders, Learn migration, 3 project tracks: Rust HTTP server, Python task API, Web reactive app); inline debug values; test runner tree | Academy closed ⇒ 0 extra allocations at start (measured) |
 | 5.0-rc | Educator Studio + `.dacademy` export; JDWP and js-debug adapters; `.http` client; `daedalus-db` shared grid; HUB Learn card → Academy migrator | All 13 editions pass gates; migration tested on a real v4 DB |
 | 5.0.0 | Per-edition extras in priority order, release | Guardrails below hold on Linux, macOS, Windows CI |

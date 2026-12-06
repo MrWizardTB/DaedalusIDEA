@@ -832,7 +832,7 @@ impl DaedalusApp {
             Command::RestartApp => {
                 // The new program opens the same project, then this one quits.
                 let mut cmd = match std::env::current_exe() {
-                    Ok(exe) => std::process::Command::new(exe),
+                    Ok(exe) => crate::gpu::clean(std::process::Command::new(exe)),
                     Err(e) => {
                         self.state.report(format!("Cannot restart: {e}"), true);
                         return;
@@ -1188,7 +1188,7 @@ impl DaedalusApp {
                 } else {
                     "xdg-open"
                 };
-                match std::process::Command::new(opener)
+                match crate::gpu::clean(std::process::Command::new(opener))
                     .arg(&path)
                     .stdin(std::process::Stdio::null())
                     .stdout(std::process::Stdio::null())
@@ -1215,7 +1215,7 @@ impl DaedalusApp {
                     return;
                 }
                 let started = std::env::current_exe().and_then(|exe| {
-                    std::process::Command::new(exe)
+                    crate::gpu::clean(std::process::Command::new(exe))
                         .arg(&path)
                         .stdin(std::process::Stdio::null())
                         .stdout(std::process::Stdio::null())

@@ -96,11 +96,50 @@ pub fn parse_version(s: &str) -> Option<(u64, u64, u64)> {
     Some((major, minor, patch))
 }
 
-/// `candidate` is a strictly newer version than `current`.
+/// `candidate` is a strictly newer version than `current`. A pre-release
+/// comes before its release (5.0.0-alpha.1 < 5.0.0), and pre-releases are
+/// ordered part by part, numbers as numbers (alpha.2 < alpha.10 < beta.1).
 pub fn is_newer(candidate: &str, current: &str) -> bool {
     match (parse_version(candidate), parse_version(current)) {
-        (Some(a), Some(b)) => a > b,
+        (Some(a), Some(b)) if a != b => a > b,
+        (Some(_), Some(_)) => pre_release_cmp(pre_release(candidate), pre_release(current)).is_gt(),
         _ => false,
+    }
+}
+
+/// The part after `-` (before any `+build`), if any.
+fn pre_release(v: &str) -> Option<&str> {
+    let v = v.trim().split('+').next().unwrap_or("");
+    v.split_once('-').map(|(_, p)| p).filter(|p| !p.is_empty())
+}
+
+fn pre_release_cmp(a: Option<&str>, b: Option<&str>) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    match (a, b) {
+        (None, None) => Ordering::Equal,
+        (None, Some(_)) => Ordering::Greater,
+        (Some(_), None) => Ordering::Less,
+        (Some(a), Some(b)) => {
+            let (mut x, mut y) = (a.split('.'), b.split('.'));
+            loop {
+                match (x.next(), y.next()) {
+                    (None, None) => return Ordering::Equal,
+                    (None, Some(_)) => return Ordering::Less,
+                    (Some(_), None) => return Ordering::Greater,
+                    (Some(p), Some(q)) => {
+                        let o = match (p.parse::<u64>(), q.parse::<u64>()) {
+                            (Ok(m), Ok(n)) => m.cmp(&n),
+                            (Ok(_), Err(_)) => Ordering::Less,
+                            (Err(_), Ok(_)) => Ordering::Greater,
+                            (Err(_), Err(_)) => p.cmp(q),
+                        };
+                        if o.is_ne() {
+                            return o;
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -429,6 +468,14 @@ mod tests {
         assert!(!is_newer("4.0.0", "4.0.0"));
         assert!(!is_newer("next", "4.0.0"));
         assert_eq!(parse_version("4.1.0-beta.1"), Some((4, 1, 0)));
+        // Pre-releases: before their release, after the previous one.
+        assert!(is_newer("5.0.0", "5.0.0-alpha.1"));
+        assert!(!is_newer("5.0.0-alpha.1", "5.0.0"));
+        assert!(is_newer("5.0.0-alpha.1", "4.3.1"));
+        assert!(!is_newer("4.3.1", "5.0.0-alpha.1"));
+        assert!(is_newer("5.0.0-alpha.10", "5.0.0-alpha.2"));
+        assert!(is_newer("5.0.0-beta.1", "5.0.0-alpha.10"));
+        assert!(!is_newer("5.0.0-alpha.1", "5.0.0-alpha.1"));
     }
 
     #[test]

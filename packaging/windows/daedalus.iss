@@ -7,6 +7,9 @@
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
+#ifndef NumVersion
+  #define NumVersion "0.0.0"
+#endif
 #ifndef SourceExe
   #define SourceExe "..\..\target\dist\daedalus.exe"
 #endif
@@ -40,6 +43,7 @@
 AppId={#AppIdStr}
 AppName={#AppName}
 AppVersion={#AppVersion}
+VersionInfoVersion={#NumVersion}
 AppPublisher=daedalus
 DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}

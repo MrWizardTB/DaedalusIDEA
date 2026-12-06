@@ -7,6 +7,7 @@ mod app;
 mod debug_adapter;
 mod file_edits;
 mod git_jobs;
+mod gpu;
 mod language_server;
 mod live_edit_sync;
 mod processes;
@@ -15,6 +16,8 @@ mod shift_shift;
 mod sysinfo;
 
 fn main() -> eframe::Result {
+    // Linux: first of all, as it may start the program again (see gpu.rs).
+    gpu::prepare();
     // Each edition's settings, servers, toolchains and caches are private to the user.
     if let Err(e) = daedalus_core::edition::Dirs::make_current_private() {
         eprintln!("daedalus: could not create private folders: {e}");
@@ -42,4 +45,5 @@ fn main() -> eframe::Result {
         options,
         Box::new(|cc| Ok(Box::new(app::DaedalusApp::new(cc)))),
     )
+    .inspect_err(gpu::fallback)
 }
