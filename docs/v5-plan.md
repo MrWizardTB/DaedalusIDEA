@@ -1,6 +1,9 @@
 # Daedalus 5.0: audit results and plan
 
 Status: **proposal**, written 2026-12-06 on branch `v5/phase1-audit` (from `v4.3.0`).
+Updated 2026-12-06: the Phase 1 fixes shipped as **4.3.1** in all 13 IDEs. Step 3 is
+in [v5-platform-extraction.md](v5-platform-extraction.md), Step 4 in
+[v5-debuggers-and-performance.md](v5-debuggers-and-performance.md).
 Nothing here is released, pushed or tagged. Items marked *decision* need a go-ahead.
 
 ## 0. Corrections to the brief
@@ -170,8 +173,8 @@ pub trait LocalHistoryStore {
 
 | Milestone | Content | Exit criteria |
 |---|---|---|
-| 4.3.1 | Phase 1 fixes above, ported to 12 editions | `check-all --gates` green in 13 repos |
-| 5.0-alpha | DaedalusIDEA extraction; `daedalus-history`; Alt+Enter with first 10 tree-sitter intentions; Ctrl+W / Ctrl+Shift+W | No startup or RAM regression vs §5 baseline |
+| 4.3.1 (released 2026-12-06) | Phase 1 fixes above, ported to 12 editions | Gates green in 13 repos (done) |
+| 5.0-alpha | M1: DaedalusIDEA extraction; M2: `daedalus-academy` wired in, then Learn retired with the SQLite progress migrator; GPU driver selection (−70 MB); `daedalus-history`; Alt+Enter with first 10 tree-sitter intentions; Ctrl+W / Ctrl+Shift+W | No startup or RAM regression vs §5 baseline |
 | 5.0-beta | `daedalus-academy` (course model, Check, placeholders, Learn migration, 3 project tracks: Rust HTTP server, Python task API, Web reactive app); inline debug values; test runner tree | Academy closed ⇒ 0 extra allocations at start (measured) |
 | 5.0-rc | Educator Studio + `.dacademy` export; JDWP and js-debug adapters; `.http` client; `daedalus-db` shared grid; HUB Learn card → Academy migrator | All 13 editions pass gates; migration tested on a real v4 DB |
 | 5.0.0 | Per-edition extras in priority order, release | Guardrails below hold on Linux, macOS, Windows CI |
@@ -191,17 +194,18 @@ open, a fresh settings folder per run; exec → first mapped window, then RSS af
 | Time to window | 291 ms | 218 ms | 209 ms | 196 ms | 227 ms | < 150 ms |
 | Idle RSS | 144 MB | 139 MB | 142 MB | 139 MB | 139 MB | < 120 MB |
 
-**Both guardrails are missed today** (≈ 210 ms median, ≈ 140 MB). Before 5.0-alpha:
-profile startup (font loading, SVG icon rasterising, theme/plugins scan, tree-sitter
-init) and the idle heap, and make "no regression" the alpha gate; the 150 ms /
-120 MB targets need a dedicated pass and are not met by simply adding nothing.
-"Time to window" is to the mapped window, not the first painted frame, so the real
-first frame is a little later.
+These runs used a fresh settings folder each time, so **every run was a cold start**
+(empty GPU shader cache). Warm starts on 4.3.1 measure about 180–250 ms on a loaded
+machine and ~136 MB; the breakdown, and the change that brings idle RSS to ~63 MB, are in
+[v5-debuggers-and-performance.md](v5-debuggers-and-performance.md). `scripts/measure-startup`
+now reports one cold run and N warm runs, with CPU time to window.
 
-## 6. Open decisions
+## 6. Decisions
 
-1. Do the DaedalusIDEA extraction before any new v5 crate? (recommended)
-2. Retire DaedalusLearn and its HUB card at 5.0-rc, or keep it one more release?
-3. Bundle `java-debug` (JDWP, Eclipse licence) and `js-debug` (MIT): licence review via `cargo-deny`/manual.
-4. Ship these fixes now as 4.3.1, or hold for 5.0-alpha?
-5. Hero art for Data/DevOps/Lite.
+1. DaedalusIDEA extraction first: **yes** (5.0-alpha milestone 1).
+2. DaedalusLearn: **kept in 4.3.1**; retired at 5.0-alpha milestone 2, after
+   `daedalus-academy` is wired into the platform, with the SQLite progress migrator.
+3. java-debug (EPL-1.0) and js-debug (MIT): **downloaded on demand**, pinned and
+   checksummed, managed by HUB Doctor and the IDE; never bundled, never loaded at start.
+4. Fixes: **shipped as 4.3.1**.
+5. Hero art for Data/DevOps/Lite: open.

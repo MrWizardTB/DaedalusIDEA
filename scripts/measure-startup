@@ -1,26 +1,55 @@
 #!/usr/bin/env bash
-# Usage: scripts/measure-startup <binary> <runs>
+# Usage: scripts/measure-startup [--cold] <binary> [runs]
 # X11 only (needs wmctrl). Linux baseline for the v5 guardrails, see docs/v5-plan.md.
-# Time from exec to a mapped X window with the app's pid, then RSS after 5 s idle.
-# Uses a throwaway HOME/XDG dirs so the user's settings are never touched.
+#
+# For each run: wall time from exec to a mapped X window with the app's pid,
+# CPU time all threads had used by then (steadier than wall time on a busy
+# machine), and RSS after 5 s idle.
+#
+# Default: one throwaway HOME shared by all runs. Run 0 is reported as
+# "cold" (empty GPU shader cache, as on a first launch or after a driver
+# update); runs 1..N are warm, as users normally start the IDE.
+# --cold: a fresh HOME for every run (every run is a first launch).
+# The user's own settings and caches are never touched.
 set -u
-BIN=$1; RUNS=${2:-5}
-for i in $(seq 1 "$RUNS"); do
-  H=$(mktemp -d)
+COLD=0
+[[ ${1:-} == --cold ]] && { COLD=1; shift; }
+BIN=${1:?usage: scripts/measure-startup [--cold] <binary> [runs]}
+RUNS=${2:-5}
+
+one() { # $1 = HOME; prints "<wall ms> <cpu ms> <rss MB>"
+  local h=$1 t0 pid ms="" cpu="" rss
   t0=$(date +%s%N)
-  HOME=$H XDG_CONFIG_HOME=$H/.config XDG_DATA_HOME=$H/.local/share XDG_CACHE_HOME=$H/.cache \
+  HOME=$h XDG_CONFIG_HOME=$h/.config XDG_DATA_HOME=$h/.local/share XDG_CACHE_HOME=$h/.cache \
     "$BIN" >/dev/null 2>&1 &
   pid=$!
-  ms=""
   for _ in $(seq 1 1000); do
     if wmctrl -lp 2>/dev/null | awk -v p="$pid" '$3==p{f=1} END{exit !f}'; then
-      ms=$(( ($(date +%s%N) - t0) / 1000000 )); break
+      ms=$(( ($(date +%s%N) - t0) / 1000000 ))
+      cpu=$(cat /proc/$pid/task/*/schedstat 2>/dev/null | awk '{s+=$1} END{print int(s/1e6)}')
+      break
     fi
     sleep 0.005
   done
   sleep 5
   rss=$(awk '/VmRSS/{print int($2/1024)}' /proc/$pid/status 2>/dev/null)
   kill $pid 2>/dev/null; wait $pid 2>/dev/null
-  rm -rf "$H"
-  echo "run $i: window ${ms:-timeout} ms, idle RSS ${rss:-?} MB"
-done
+  echo "${ms:-timeout} ${cpu:-?} ${rss:-?}"
+}
+
+report() { # label, "<wall> <cpu> <rss>"
+  set -- "$1" $2
+  echo "$1: window $2 ms (CPU $3 ms), idle RSS $4 MB"
+}
+
+if (( COLD )); then
+  for i in $(seq 1 "$RUNS"); do
+    h=$(mktemp -d); report "cold run $i" "$(one "$h")"; rm -rf "$h"
+  done
+else
+  h=$(mktemp -d)
+  report "cold run 0" "$(one "$h")"
+  for i in $(seq 1 "$RUNS"); do report "warm run $i" "$(one "$h")"; done
+  rm -rf "$h"
+fi
+echo "load average: $(cut -d' ' -f1-3 /proc/loadavg)"
