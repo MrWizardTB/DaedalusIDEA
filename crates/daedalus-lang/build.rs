@@ -6,7 +6,8 @@
 //! - the constants of the edition this build is for (`EDITION_ID`,
 //!   `EDITION_SLUG`, `PRODUCT_NAME`, `APP_ID`, `ACCENT_HEX`, `ACCENT_RGB`,
 //!   `DEFAULT_CONFIG_DIR`, `DEFAULT_DATA_DIR`, `DEFAULT_CACHE_DIR`,
-//!   `LANGUAGES`, `TOOL_WINDOWS`).
+//!   `LANGUAGES`, `TOOL_WINDOWS`), and its images `HERO_PNG` and
+//!   `APP_ICON_PNG` from `editions/<slug>/`.
 //!
 //! The edition is picked with one `edition-<slug>` Cargo feature. No feature
 //! is the all-languages development build; two or more is a `compile_error!`.
@@ -173,6 +174,25 @@ fn main() {
             format!("daedalusIDEA-{slug}")
         },
     );
+
+    // The edition's images: editions/<slug>/ (editions/default/ for the
+    // all-languages build). `include_bytes!` makes Cargo rebuild when they change.
+    let assets =
+        manifest
+            .join("../../editions")
+            .join(if slug.is_empty() { "default" } else { slug });
+    for (name, file) in [
+        ("HERO_PNG", "hero.png"),
+        ("APP_ICON_PNG", "icons/daedalus-256.png"),
+    ] {
+        let path = assets.join(file);
+        assert!(path.is_file(), "missing {}", path.display());
+        let _ = writeln!(
+            out,
+            "/// `editions/<slug>/{file}` of this build's edition.\npub const {name}: &[u8] = include_bytes!({:?});",
+            path.display().to_string()
+        );
+    }
 
     let dest = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("edition_gen.rs");
     std::fs::write(dest, out).unwrap();

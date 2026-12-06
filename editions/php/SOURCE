@@ -1,0 +1,13 @@
+# Copied from DaedalusPHP at v4.3.1 (git blob ids, to check against the release repo)
+50211abb46bcb926385e7974278abf767dad6f35 README.md
+3710091884110b177d2077604ce69ed96ecb794a crates/daedalus-ui/assets/brand/hero.png
+8d809c862b8cd7258fc9935fbf30a9f63b84857a packaging/icons/daedalus-1024.png
+0a05d136628f6e097b3a325a9efe4acefd44b37a packaging/icons/daedalus-128.png
+c5103b9931c2b05da16d1d436ffe1456aeeb4469 packaging/icons/daedalus-16.png
+a57ef8e5027c7f43d84aa72bcc87ecf12e0149b2 packaging/icons/daedalus-256.png
+94136d09572ab5439b28356cd8eabacb02ef3835 packaging/icons/daedalus-32.png
+c6aa96e36a1204649ee02dfdc5b6c8d077ed0d4d packaging/icons/daedalus-48.png
+79fc40bce3724b42b19c4b446b5415bd0ea605d5 packaging/icons/daedalus-512.png
+316415ced5a7964713a576121cc348f0705d7728 packaging/icons/daedalus-64.png
+53df2d64bde3bd579e0ffc1c3d749390e1910e2b packaging/icons/daedalus.ico
+569b56fef2cea74d2c32380bc72e3a84d2567385 packaging/icons/daedalus.svg

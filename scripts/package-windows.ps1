@@ -38,12 +38,13 @@ if (-not $NoBuild) {
 $Exe = Join-Path $Root "target\x86_64-pc-windows-msvc\dist\$Bin.exe"
 if (-not (Test-Path $Exe)) { throw "missing $Exe (build first)" }
 
-# The repo's own edition uses its committed brand icon; another edition gets
-# the logo in its accent (needs Python + Pillow), the committed icon otherwise.
-$Ico = Join-Path $Root 'packaging\icons\daedalus.ico'
-$Own = Join-Path $Root 'packaging\icons\EDITION'
-if ($Edition -and (Test-Path $Own) -and ((Get-Content $Own -Raw).Trim() -eq $Edition)) {
-    # the repo's own edition: committed v2 brand icon
+# The edition's committed brand icon (editions/<slug>/icons); an edition
+# without one gets the logo in its accent (needs Python + Pillow), the default
+# icon otherwise.
+$Ico = Join-Path $Root 'editions\default\icons\daedalus.ico'
+$Own = Join-Path $Root "editions\$Edition\icons\daedalus.ico"
+if ($Edition -and (Test-Path $Own)) {
+    $Ico = $Own
 } elseif ($Edition) {
     $IconDir = Join-Path ([System.IO.Path]::GetTempPath()) "$App-icons"
     $py = Get-Command python -ErrorAction SilentlyContinue

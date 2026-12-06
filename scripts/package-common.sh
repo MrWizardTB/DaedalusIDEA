@@ -9,7 +9,7 @@ VERSION="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version *= *"\(.*\)"/\1/p' "
 DIST="$ROOT/dist"
 mkdir -p "$DIST"
 
-EDITION="${EDITION:-rust}"
+EDITION="${EDITION:-}"
 if [[ -n "$EDITION" ]]; then
     row="$(awk -F'\t' -v s="$EDITION" '!/^#/ && $2 == s { print $2 "|" $3 "|" $4 "|" $5 "|" $8 }' \
         "$ROOT/packaging/editions.tsv")"
@@ -62,18 +62,20 @@ render() {
     '
 }
 
-# Icon set for this edition (daedalus.svg, daedalus-<n>.png, daedalus.ico).
-# The repo's own edition uses its committed v2 brand icons (packaging/icons,
-# see brand/); another edition gets the generic logo in its accent, written
-# under $1, or the committed set when Pillow is missing. Prints the folder.
+# Icon set for this edition (daedalus.svg, daedalus-<n>.png, daedalus.ico):
+# its committed brand icons in editions/<slug>/icons (editions/default for the
+# all-languages build); an edition without them gets the generic logo in its
+# accent, written under $1, or the default set when Pillow is missing.
+# Prints the folder.
 icon_dir() {
-    if [[ -z "$SLUG" || "$SLUG" == "$(cat "$ROOT/packaging/icons/EDITION" 2>/dev/null)" ]]; then
-        echo "$ROOT/packaging/icons"; return
+    local own="$ROOT/editions/${SLUG:-default}/icons"
+    if [[ -f "$own/daedalus.ico" ]]; then
+        echo "$own"; return
     fi
     if python3 -I "$ROOT/scripts/make-icons.py" "$ACCENT" "$1/icons" "$SLUG" >/dev/null 2>&1; then
         echo "$1/icons"
     else
         echo "warning: Pillow missing; $PRODUCT uses the default icon" >&2
-        echo "$ROOT/packaging/icons"
+        echo "$ROOT/editions/default/icons"
     fi
 }

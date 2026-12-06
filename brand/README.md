@@ -14,7 +14,7 @@ The 16 and 32 px icons use a single ring so the shape survives at that size.
 
 | File | Use |
 |---|---|
-| `icon.svg`, `icon-<n>.png`, `icon.ico` | app icon (also in `packaging/icons/`) |
+| `icon.svg`, `icon-<n>.png`, `icon.ico` | app icon (also in `editions/rust/icons/`) |
 | `mark.svg` | the mark on its own, in the edition colours |
 | `mark-mono.svg` | one-colour mark (`#1E1F22`) for print or light UIs |
 | `logo.svg` / `logo.png` | mark + wordmark, for dark backgrounds |

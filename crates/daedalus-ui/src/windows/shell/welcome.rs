@@ -55,10 +55,10 @@ pub fn show(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
     });
 }
 
-/// The edition's brand image (brand/hero.png, a 16-colour duotone), drawn
+/// The edition's brand image (editions/<slug>/hero.png, a 16-colour duotone), drawn
 /// dimmed behind the recent projects so it reads as texture, not content.
 fn paint_hero(ui: &Ui, rect: Rect) {
-    const HERO: &[u8] = include_bytes!("../../../assets/brand/hero.png");
+    const HERO: &[u8] = daedalus_core::edition::HERO_PNG;
     let id = egui::Id::unique("daedalus_welcome_hero");
     // Decoded once; `None` is cached too, so a bad image costs one try.
     let cached = ui

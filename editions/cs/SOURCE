@@ -1,0 +1,13 @@
+# Copied from DaedalusCSharp at v4.3.1 (git blob ids, to check against the release repo)
+76cd6334d8e202d66ce9ba9c428b510dce538942 README.md
+8fd4b0eb7cec00e9522d174437072f83aa7ea4f6 crates/daedalus-ui/assets/brand/hero.png
+1477982ff962bc085872bb8161ea26337f331478 packaging/icons/daedalus-1024.png
+3027c419d2e475b3ef04c578db2d497eb3e18467 packaging/icons/daedalus-128.png
+1465be31da48ab8ebde2e84387f73555b54e593f packaging/icons/daedalus-16.png
+993eb312b2e05b0cbc109494fe4d0a1e90097de3 packaging/icons/daedalus-256.png
+14858453ce6fb2913035fb3428a205a140c09226 packaging/icons/daedalus-32.png
+da73177565ae02f6328bf5f8e4ff23c57f7cf38d packaging/icons/daedalus-48.png
+e06cfc910a91ff2356718639bd4fed60e02cc004 packaging/icons/daedalus-512.png
+7714c60f20205c16ae96c459ad45cd99dcc7ed34 packaging/icons/daedalus-64.png
+ec381696a30f5173ac24215a8af0f0e5df2f23fa packaging/icons/daedalus.ico
+807471fe7151fafdf51a0c9c1d74e50412c3955f packaging/icons/daedalus.svg

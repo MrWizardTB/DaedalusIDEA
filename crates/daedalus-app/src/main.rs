@@ -23,12 +23,10 @@ fn main() -> eframe::Result {
         viewport: egui::ViewportBuilder::default()
             .with_title(daedalus_core::edition::PRODUCT_NAME)
             .with_app_id(daedalus_core::edition::APP_ID)
-            // The edition's v2 brand icon (brand/, copied to packaging/icons).
+            // The edition's brand icon (editions/<slug>/icons).
             .with_icon(
-                eframe::icon_data::from_png_bytes(include_bytes!(
-                    "../../../packaging/icons/daedalus-256.png"
-                ))
-                .unwrap_or_default(),
+                eframe::icon_data::from_png_bytes(daedalus_core::edition::APP_ICON_PNG)
+                    .unwrap_or_default(),
             )
             .with_inner_size([1440.0, 900.0])
             .with_min_inner_size([800.0, 500.0])

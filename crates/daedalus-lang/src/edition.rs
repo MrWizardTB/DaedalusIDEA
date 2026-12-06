@@ -407,6 +407,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn every_edition_has_its_images() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../editions");
+        let slugs = EDITIONS.iter().map(|e| e.slug).chain(["default"]);
+        for slug in slugs {
+            for f in [
+                "hero.png",
+                "icons/daedalus-256.png",
+                "icons/daedalus.ico",
+                "icons/daedalus.svg",
+            ] {
+                let p = root.join(slug).join(f);
+                assert!(p.is_file(), "missing {}", p.display());
+            }
+        }
+        assert!(HERO_PNG.starts_with(b"\x89PNG") && APP_ICON_PNG.starts_with(b"\x89PNG"));
+    }
+
+    #[test]
     fn table_is_complete_and_unique() {
         // One entry per row of the table (scripts/make-edition adds rows).
         let rows = include_str!("../../../packaging/editions.tsv")

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Draw the app icon (the in-app logo from ui/icons.rs on a dark tile).
 
-Writes packaging/icons/daedalus.svg, daedalus-{16..1024}.png and
+Writes editions/default/icons/daedalus.svg, daedalus-{16..1024}.png and
 daedalus.ico. Run again only when the logo changes; the outputs are
 committed so packaging needs no image tools. Needs Pillow.
 
@@ -15,7 +15,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-OUT = Path(__file__).resolve().parent.parent / "packaging" / "icons"
+OUT = Path(__file__).resolve().parent.parent / "editions" / "default" / "icons"
 BG = (30, 31, 34, 255)        # theme BG_EDITOR-like dark tile
 ACCENT = (224, 164, 88, 255)  # theme::ACCENT #E0A458
 FAINT = (224, 164, 88, 128)

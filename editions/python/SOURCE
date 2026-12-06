@@ -1,0 +1,13 @@
+# Copied from DaedalusPython at v4.3.1 (git blob ids, to check against the release repo)
+2c9bedaab97c070f0211e40b54d7e91d3abef6d5 README.md
+5850a55e39787fb0da90b254425dbc7a691e9826 crates/daedalus-ui/assets/brand/hero.png
+ff596371caca78eefef6f15e8fb48baec72038a3 packaging/icons/daedalus-1024.png
+1e9b7c4b7542f392e4e3621a182d004a656ed0c4 packaging/icons/daedalus-128.png
+36da308e6fb855d55b8e866fa83b9a1c9fc7428c packaging/icons/daedalus-16.png
+aa72e1afcb0ab969f6569b6321660f4dd0a3acaa packaging/icons/daedalus-256.png
+21260884a1a56875145abb29a2ca740d6fe2a366 packaging/icons/daedalus-32.png
+3bad0b1b2d60aa22c7a2b9b4feb8feacfc633b0c packaging/icons/daedalus-48.png
+16f14878f66f790bc88c60f3e897e0416e18c458 packaging/icons/daedalus-512.png
+d5afbb1a21004ef0e5734ffe715bec1d76c23c06 packaging/icons/daedalus-64.png
+89316fc8b8c55c258f089e6ff8f5fbc2a8453f01 packaging/icons/daedalus.ico
+7ff28074b39b539bf379ab9816b0026e0afbcdae packaging/icons/daedalus.svg

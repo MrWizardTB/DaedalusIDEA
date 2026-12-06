@@ -27,7 +27,7 @@ Unsigned builds work, but users see warnings (macOS: right-click › Open the fi
 - **Windows:** secrets `WINDOWS_SIGN_PFX_BASE64`, `WINDOWS_SIGN_PASSWORD`.
 
 ## Files
-- `packaging/icons/` — app icon (SVG, PNG 16–1024, `.ico`), made by `scripts/make-icons.py` from the in-app logo.
+- `editions/<slug>/icons/` — each edition's app icon, and `editions/<slug>/hero.png` its welcome image (`editions/default/` for the all-languages build). The default icon (SVG, PNG 16–1024, `.ico`), made by `scripts/make-icons.py` from the in-app logo.
 - `packaging/linux/dev.daedalus.IDEA.desktop` — menu entry.
 - `packaging/macos/Info.plist` — bundle template (`@VERSION@` filled in).
 - `packaging/windows/daedalusIDEA.iss` — Inno Setup installer (per-user, optional desktop icon and PATH entry).

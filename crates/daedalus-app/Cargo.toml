@@ -29,7 +29,7 @@ serde_json.workspace = true
 [features]
 # The all-languages build has every tool window. Editions build with
 # --no-default-features so only their own windows are compiled in.
-default = ["edition-rust"]
+default = ["all-languages"]
 database = ["daedalus-core/database"]
 # Every grammar and tool window (the Daedalus build).
 all-languages = ["daedalus-core/all-grammars", "database"]

@@ -1,0 +1,13 @@
+# Copied from DaedalusJava at v4.3.1 (git blob ids, to check against the release repo)
+45397c1f89157d5dabb001de947eec25375cc778 README.md
+7d4473205d5661eb5de901cfc51cb2ac65d66815 crates/daedalus-ui/assets/brand/hero.png
+a1e6f822f2a725915414e54180e263d979e447b1 packaging/icons/daedalus-1024.png
+5cc3fad88d6125b648cfb051532529579704b25f packaging/icons/daedalus-128.png
+3c2e7bb267c5464728c483c3ea18eca6f8743abb packaging/icons/daedalus-16.png
+7a58ba93baf17d6b1c1a12f4d52d5a24209de508 packaging/icons/daedalus-256.png
+64af9a11318be3cb7ef526082c9bb46746c65dd6 packaging/icons/daedalus-32.png
+396757c4098667dd64a3da819b33c0d7948e866b packaging/icons/daedalus-48.png
+0da4d54eb85441f6a88deec8d663da55e0993ef2 packaging/icons/daedalus-512.png
+23dd1813ffce761908c22005021704b82d26c4d7 packaging/icons/daedalus-64.png
+46596f439916ef23a928c1b9d3f1c8e5cba3b9e1 packaging/icons/daedalus.ico
+13428e87c6899bd7aec93ab1bb106d6e0a860a94 packaging/icons/daedalus.svg
