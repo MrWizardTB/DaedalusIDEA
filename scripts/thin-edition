@@ -16,7 +16,7 @@ cd "$REPO"
 [[ -z "$(git status --porcelain)" ]] || { echo "$REPO has uncommitted changes" >&2; exit 1; }
 
 keep='^(README\.md|LICENSE-APACHE|LICENSE-MIT|\.gitignore|brand/.*)$'
-git ls-files | grep -Ev "$keep" | xargs -r git rm -q --
+git ls-files | grep -Ev "$keep" | xargs -r -d '\n' git rm -q --
 echo "$REF" > PLATFORM
 mkdir -p .github/workflows
 cat > .github/workflows/release.yml <<EOF

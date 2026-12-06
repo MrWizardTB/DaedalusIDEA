@@ -1,6 +1,12 @@
 # DaedalusIDEA: one platform for the 13 IDEs (Step 3)
 
-Status: **plan**, 2026-12-06, written against `v4.3.1`. Nothing here is executed yet.
+Status: **done** (5.0-alpha milestone 1), 2026-12-06. DaedalusIDEA (branch `v5`) builds
+all 13 editions; `.github/workflows/build.yml` is the one release build, proven on
+Daedalus Lite with a draft test release (same 7 files as 4.3.1); the 13 edition repos are
+release repos on `v3` (made by `scripts/thin-edition`, `PLATFORM` = `v5`); HUB, Pad,
+Learn, Agora and the site's keymap export build against `IDEs/DaedalusIDEA`. Branding:
+only what the build embeds moved (`editions/<slug>/`: hero, icons, README); the full
+`brand/` kits stay in each release repo. Below is the plan as written.
 
 ## The finding that shapes the plan
 
