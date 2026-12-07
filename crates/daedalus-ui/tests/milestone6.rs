@@ -227,9 +227,17 @@ fn academy_library_opens_a_tutorial() {
     let mut state = AppState::default();
     state.apply(Command::ShowWindow(WindowId::Welcome));
     let mut h = Harness::new(state, 1440.0);
-    for s in ["Programming", "Databases", "Start reading", "chapters"] {
+    for s in ["Programming", "Web", "Start reading", "chapters"] {
         assert!(h.has(s), "{s:?} missing on the library home: {:?}", h.texts);
     }
+    // A shelf with no tutorial yet gets no chip.
+    let has_db = h
+        .state
+        .academy
+        .tutorials
+        .iter()
+        .any(|t| t.category == "Databases");
+    assert_eq!(h.has("Databases"), has_db);
     h.click("Python Tutorial");
     let open = |h: &Harness| {
         h.state

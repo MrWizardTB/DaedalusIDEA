@@ -149,7 +149,11 @@ fn header_bar(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
         act(bus, AcademyAction::Category(None));
         act(bus, AcademyAction::Home);
     }
-    for c in daedalus_core::academy::library::CATEGORIES {
+    // Only shelves that hold a tutorial get a chip (no empty "Databases").
+    for c in daedalus_core::academy::library::CATEGORIES
+        .iter()
+        .filter(|c| a.tutorials.iter().any(|t| t.category == **c))
+    {
         let on = home && a.category.as_deref() == Some(*c);
         if widgets::filter_chip(ui, c, on).clicked() {
             act(bus, AcademyAction::Category(Some((*c).to_owned())));
