@@ -67,6 +67,10 @@ impl Store {
     }
 
     fn init(db: Connection) -> Result<Self, String> {
+        // Daedalus HUB and the Academy may both run the Learn import at once:
+        // the second waits, then its marker insert fails and rolls back.
+        db.busy_timeout(std::time::Duration::from_secs(5))
+            .map_err(e)?;
         db.execute_batch(
             "PRAGMA journal_mode = WAL;
              CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL);
@@ -344,6 +348,16 @@ impl Store {
     }
 }
 
+/// Import Daedalus Learn v4 progress (`learn_db`) into the Academy store in
+/// `academy_data` (its `academy.db`), once. Without a Learn database nothing is
+/// created. Daedalus HUB runs this; the Academy also runs it on first use.
+pub fn migrate_learn(academy_data: &Path, learn_db: &Path) -> Result<Imported, String> {
+    if !learn_db.is_file() {
+        return Ok(Imported::default());
+    }
+    Store::open(&academy_data.join("academy.db"))?.import_learn(learn_db)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -422,6 +436,27 @@ mod tests {
         );
         // Legacy tasks never show as Resume Learning.
         assert_eq!(s.resume().unwrap(), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn migrate_creates_nothing_without_learn() {
+        let dir = std::env::temp_dir().join(format!("academy-migrate-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let r = migrate_learn(&dir.join("data"), &dir.join("learn/memory.db")).unwrap();
+        assert!(!r.ran && !dir.join("data").exists());
+        std::fs::create_dir_all(dir.join("learn")).unwrap();
+        learn_db(&dir.join("learn/memory.db"));
+        assert!(
+            migrate_learn(&dir.join("data"), &dir.join("learn/memory.db"))
+                .unwrap()
+                .ran
+        );
+        assert!(
+            !migrate_learn(&dir.join("data"), &dir.join("learn/memory.db"))
+                .unwrap()
+                .ran
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
