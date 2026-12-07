@@ -63,7 +63,13 @@ STAGE="$WORK/dmg"
 mkdir -p "$STAGE"
 cp -R "$APPDIR" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
-hdiutil create -quiet -volname "$PRODUCT" -srcfolder "$STAGE" -ov -format UDZO "$DIST/$NAME.dmg"
+# hdiutil fails now and then on CI runners ("Resource busy"): try a few times.
+for try in 1 2 3 4 5; do
+    hdiutil create -quiet -volname "$PRODUCT" -srcfolder "$STAGE" -ov -format UDZO "$DIST/$NAME.dmg" && break
+    [[ $try == 5 ]] && { echo "hdiutil create failed 5 times" >&2; exit 1; }
+    echo "hdiutil create failed (try $try), retrying in $((try * 5)) s" >&2
+    sleep $((try * 5))
+done
 echo "built $DIST/$NAME.dmg"
 
 if [[ -n "${MACOS_SIGN_IDENTITY:-}" && -n "${MACOS_NOTARY_PROFILE:-}" ]]; then
