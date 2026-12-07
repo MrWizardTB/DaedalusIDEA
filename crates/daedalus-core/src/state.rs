@@ -768,6 +768,8 @@ pub struct AppState {
     pub bookmarks: Vec<crate::bookmarks::Bookmark>,
     /// Code insight popups of the active editor.
     pub completion: Option<crate::intellisense::CompletionState>,
+    /// The Alt+Enter popup.
+    pub intentions: Option<crate::intentions_state::IntentionsPopup>,
     pub hover: Option<crate::intellisense::HoverState>,
     pub signature: Option<crate::intellisense::SignatureState>,
     pub(crate) insight_seq: u64,
@@ -1563,6 +1565,7 @@ impl AppState {
             #[cfg(feature = "academy")]
             Command::Academy(a) => self.academy_action(a),
             Command::History(a) => self.history_action(a),
+            Command::Intentions(a) => self.intention_action(a),
             Command::Find(a) => self.find_action(a),
             Command::Lines(op) => self.line_op(op),
             Command::Maven(a) => self.maven_action(a),
@@ -1976,6 +1979,8 @@ impl AppState {
     }
 
     fn edit(&mut self, action: EditorAction) {
+        // Any edit or caret move makes the Alt+Enter list stale.
+        self.intentions = None;
         let hook = action.clone();
         let before = self
             .active_tab()

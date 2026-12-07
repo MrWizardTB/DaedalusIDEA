@@ -5,6 +5,7 @@
 //! not depend on file length.
 
 use daedalus_core::intellisense::ItemKind;
+use daedalus_core::intentions_state::IntentionAction;
 use daedalus_core::lsp::{self, Diagnostic, Severity};
 use daedalus_core::state::EditorTab;
 use daedalus_core::syntax::Highlight;
@@ -481,8 +482,13 @@ fn code_area(
             .completion
             .as_ref()
             .is_some_and(|c| !c.visible.is_empty());
+        let intentions_open = state
+            .intentions
+            .as_ref()
+            .is_some_and(|p| p.path == tab.path && p.version == tab.buffer.version());
         let popups = Popups {
             completion: completion_open,
+            intentions: intentions_open,
             any: state.completion.is_some()
                 || state
                     .signature
@@ -856,6 +862,7 @@ fn code_area(
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
         insight_popups(ui, state, tab, caret, bus);
+        intentions_popup(ui, state, tab, caret, bus);
         resp.on_hover_cursor(egui::CursorIcon::Text);
     });
     let offset_y = out.state.clamped_offset().y;
@@ -1044,6 +1051,8 @@ fn line_job(line: RopeSlice<'_>, hl: Option<&[Highlight]>, font: &egui::FontId) 
 struct Popups {
     /// The completion list has rows (arrows / Enter / Tab go to it).
     completion: bool,
+    /// The Alt+Enter list is up (arrows / Enter / Escape go to it).
+    intentions: bool,
     /// Some popup is up (Escape closes it).
     any: bool,
 }
@@ -1069,6 +1078,18 @@ fn keyboard(ui: &Ui, bus: &mut CommandBus, popups: Popups) {
                 && !m.command
             {
                 bus.push(Command::Insight(InsightAction::FindUsages));
+                continue;
+            }
+            let intention = match key {
+                Key::Enter if m.alt && !m.command && !m.shift => Some(IntentionAction::Open),
+                Key::ArrowUp if popups.intentions => Some(IntentionAction::Nav(-1)),
+                Key::ArrowDown if popups.intentions => Some(IntentionAction::Nav(1)),
+                Key::Enter | Key::Tab if popups.intentions => Some(IntentionAction::Apply(None)),
+                Key::Escape if popups.intentions => Some(IntentionAction::Cancel),
+                _ => None,
+            };
+            if let Some(a) = intention {
+                bus.push(Command::Intentions(a));
                 continue;
             }
             let insight = match key {
@@ -1171,6 +1192,68 @@ fn badge_color(kind: ItemKind) -> Color32 {
 
 /// Completion list under the caret, parameter info above it, and the
 /// hover card at the pointer.
+/// Alt+Enter: the intentions at the caret.
+fn intentions_popup(ui: &Ui, state: &AppState, tab: &EditorTab, caret: Rect, bus: &mut CommandBus) {
+    let Some(p) = state
+        .intentions
+        .as_ref()
+        .filter(|p| p.path == tab.path && p.version == tab.buffer.version())
+    else {
+        return;
+    };
+    let ctx = ui.ctx();
+    let screen = ctx.content_rect();
+    const W: f32 = 340.0;
+    let h = p.items.len() as f32 * POPUP_ROW_H + 8.0;
+    let mut pos = pos2(caret.left() - 8.0, caret.bottom() + 2.0);
+    if pos.y + h > screen.bottom() {
+        pos.y = caret.top() - h - 2.0;
+    }
+    pos.x = pos.x.min(screen.right() - W - 8.0).max(screen.left());
+    egui::Area::new(egui::Id::unique("intentions_popup"))
+        .order(egui::Order::Foreground)
+        .fixed_pos(pos)
+        .show(ctx, |ui| {
+            egui::Frame::new()
+                .fill(theme::bg_bar())
+                .stroke(Stroke::new(1.0, theme::border_input()))
+                .corner_radius(6)
+                .inner_margin(egui::Margin::same(4))
+                .shadow(ctx.global_style().visuals.popup_shadow)
+                .show(ui, |ui| {
+                    ui.set_width(W);
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    for (i, item) in p.items.iter().enumerate() {
+                        let (r, resp) =
+                            ui.allocate_exact_size(vec2(W, POPUP_ROW_H), Sense::click());
+                        let painter = ui.painter();
+                        if i == p.selected {
+                            painter.rect_filled(r, 4.0, theme::selection());
+                        } else if resp.hovered() {
+                            painter.rect_filled(r, 4.0, theme::hover());
+                        }
+                        painter.text(
+                            pos2(r.left() + 10.0, r.center().y),
+                            Align2::LEFT_CENTER,
+                            "💡",
+                            theme::ui_font(11.0),
+                            theme::accent(),
+                        );
+                        painter.text(
+                            pos2(r.left() + 30.0, r.center().y),
+                            Align2::LEFT_CENTER,
+                            &item.title,
+                            theme::ui_font(13.0),
+                            theme::text_emphasis(),
+                        );
+                        if resp.clicked() {
+                            bus.push(Command::Intentions(IntentionAction::Apply(Some(i))));
+                        }
+                    }
+                });
+        });
+}
+
 fn insight_popups(ui: &Ui, state: &AppState, tab: &EditorTab, caret: Rect, bus: &mut CommandBus) {
     let ctx = ui.ctx();
     let screen = ctx.content_rect();

@@ -405,6 +405,11 @@ fn all_menus() -> Vec<(&'static str, Vec<MenuEntry>)> {
             "Code",
             vec![
                 hinted(
+                    "Show Intention Actions",
+                    Command::Intentions(daedalus_core::intentions_state::IntentionAction::Open),
+                    "Alt+Enter",
+                ),
+                hinted(
                     "Code Completion",
                     Command::Insight(InsightAction::Complete),
                     "Ctrl+Space",
