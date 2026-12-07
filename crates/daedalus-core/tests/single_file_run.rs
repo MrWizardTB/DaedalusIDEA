@@ -7,6 +7,11 @@ use daedalus_core::{AppState, Command};
 
 #[test]
 fn one_file_folders_run() {
+    // Every language: the all-languages build, Lite and Academy. Other
+    // editions run only their own languages.
+    if daedalus_core::edition::is_curated() {
+        return;
+    }
     for (dir, file, text) in [
         ("py", "main.py", "print('hi')\n"),
         ("js", "main.js", "console.log('hi')\n"),
