@@ -7,6 +7,7 @@ members = [
     "crates/daedalus-ui",
     "crates/daedalus-app",
     "crates/daedalus-academy",
+    "crates/daedalus-history",
 ]
 
 [workspace.package]
@@ -21,6 +22,7 @@ daedalus-services = { path = "crates/daedalus-services" }
 daedalus-core = { path = "crates/daedalus-core" }
 daedalus-ui = { path = "crates/daedalus-ui" }
 daedalus-academy = { path = "crates/daedalus-academy" }
+daedalus-history = { path = "crates/daedalus-history" }
 # Shared plugins (one repo for every IDE, the HUB and Agora): data only.
 daedalus-plugins = { path = "../../AdditionalTools/DaedalusPlugins" }
 eframe = "0.37"

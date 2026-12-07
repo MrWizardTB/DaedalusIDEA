@@ -507,6 +507,12 @@ impl AppState {
         if on_disk.is_empty() {
             self.finish_rename(pending);
         } else {
+            let what = format!("Rename {} → {}", pending.old, pending.new_name);
+            for f in &on_disk {
+                if let Err(e) = self.history.before_refactor(&f.path, &what) {
+                    self.report(e, true);
+                }
+            }
             self.rename_pending = Some(pending);
             self.effects.push(Command::WriteFileEdits(on_disk));
         }

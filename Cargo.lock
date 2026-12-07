@@ -782,6 +782,7 @@ name = "daedalus-core"
 version = "5.0.0-alpha.2"
 dependencies = [
  "daedalus-academy",
+ "daedalus-history",
  "daedalus-lang",
  "daedalus-services",
  "git2",
@@ -789,6 +790,14 @@ dependencies = [
  "serde",
  "serde_json",
  "toml",
+]
+
+[[package]]
+name = "daedalus-history"
+version = "5.0.0-alpha.2"
+dependencies = [
+ "git2",
+ "rusqlite",
 ]
 
 [[package]]

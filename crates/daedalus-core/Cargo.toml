@@ -15,6 +15,7 @@ toml.workspace = true
 serde_json.workspace = true
 ropey.workspace = true
 git2.workspace = true
+daedalus-history.workspace = true
 # Daedalus Academy: only in the Academy edition.
 daedalus-academy = { workspace = true, optional = true }
 

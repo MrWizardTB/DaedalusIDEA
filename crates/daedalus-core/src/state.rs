@@ -745,6 +745,8 @@ pub struct AppState {
     /// Daedalus Academy (edition-academy only).
     #[cfg(feature = "academy")]
     pub academy: crate::academy_state::AcademyUi,
+    /// Local History (off until the app shell sets its folder).
+    pub history: crate::history_state::LocalHistoryUi,
     /// The Diff window's content while it is open.
     pub diff: Option<crate::git_ui::DiffView>,
     pub structure_view: StructureView,
@@ -1086,9 +1088,24 @@ impl AppState {
             tab.sync_syntax();
         }
         let title = tab.title.clone();
+        let path = tab.path.clone();
+        let mut kept = Ok(());
+        if let Some(p) = &path {
+            kept = self.history.before_save(p);
+        }
+        let Some(tab) = self.editors.get_mut(i) else {
+            return false;
+        };
         match tab.save() {
             Ok(()) => {
-                self.report(format!("Saved {title}"), false);
+                if let (Some(p), Ok(())) = (&path, &kept) {
+                    let text = tab.buffer.rope().to_string();
+                    kept = self.history.after_save(p, &text);
+                }
+                match kept {
+                    Ok(()) => self.report(format!("Saved {title}"), false),
+                    Err(e) => self.report(format!("Saved {title} ({e})"), true),
+                }
                 true
             }
             Err(e) => {
@@ -1545,6 +1562,7 @@ impl AppState {
             Command::Website(a) => self.website_action(a),
             #[cfg(feature = "academy")]
             Command::Academy(a) => self.academy_action(a),
+            Command::History(a) => self.history_action(a),
             Command::Find(a) => self.find_action(a),
             Command::Lines(op) => self.line_op(op),
             Command::Maven(a) => self.maven_action(a),
@@ -2946,6 +2964,10 @@ impl AppState {
         }
         match w {
             WindowId::Settings => self.settings.draft = Some(self.config.clone()),
+            // Lists the active file's versions (the window says why if not).
+            WindowId::LocalHistory => {
+                let _ = self.history_list_active();
+            }
             WindowId::Welcome => {
                 self.welcome_ui.refresh(&self.config.recent_projects);
                 // The Academy's home is the Welcome screen.

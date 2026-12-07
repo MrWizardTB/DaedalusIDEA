@@ -27,6 +27,7 @@ pub mod db_ui;
 pub mod debug_state;
 pub mod git_ui;
 pub mod gradle;
+pub mod history_state;
 pub mod insight_state;
 pub mod maven;
 pub mod plugins;

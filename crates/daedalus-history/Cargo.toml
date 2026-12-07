@@ -1,0 +1,15 @@
+[package]
+publish = false
+name = "daedalus-history"
+description = "Local History: file snapshots on save and before refactorings, as git blobs with a SQLite index; opened on first use"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+git2.workspace = true
+rusqlite.workspace = true
+
+[lints]
+workspace = true

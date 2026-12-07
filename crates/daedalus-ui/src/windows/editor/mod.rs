@@ -3,6 +3,7 @@
 pub mod bookmarks;
 pub mod diff;
 pub mod find_bar;
+pub mod local_history;
 pub mod problems;
 pub mod search_everywhere;
 pub mod structure;
