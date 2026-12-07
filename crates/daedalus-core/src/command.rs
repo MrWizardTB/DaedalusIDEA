@@ -515,7 +515,7 @@ pub enum RunConfigAction {
     MoveUp,
     MoveDown,
     /// Replace the selected configuration.
-    Update(RunConfig),
+    Update(Box<RunConfig>),
     /// Commit the draft and write `.daedalus/run.toml`.
     Apply,
     /// Apply and close.
@@ -700,20 +700,16 @@ pub enum Command {
     OpenExternally(PathBuf),
     /// Build › Build / Rebuild / Clean Project with the project's build tool.
     Build(crate::build::BuildAction),
-    /// Live Edit: serve the project's web root (`None`) or the folder of
-    /// this HTML file on 127.0.0.1 and open it in the browser; the page
-    /// reloads when a file changes.
-    LiveEdit(Option<PathBuf>),
-    /// Effect: start the live server for `root` (or reuse it) and open
-    /// `open` (or the root page) in the browser.
-    StartLive {
-        root: PathBuf,
-        open: Option<PathBuf>,
+    /// Run Live Edit on an HTML file (Project tree): reuse or make a
+    /// temporary Live Edit configuration for it, select it and run it.
+    RunLiveEdit(PathBuf),
+    /// Start a Live Edit server as the run (effect for the app layer;
+    /// Stop / StopRun ends it like a process).
+    StartLiveRun(crate::live_edit::LiveLaunch),
+    /// The app started the Live Edit server of the run at `url`.
+    LiveRunStarted {
+        url: String,
     },
-    /// Effect: stop the live server.
-    StopLive,
-    /// The app reports the live server's URL (`None`: stopped).
-    LiveStatus(Option<String>),
     Bookmark(BookmarkAction),
     /// New scratch file in `scratch::SCRATCH_LANGS[i]` (Ctrl+Shift+N: the
     /// edition's first), opened and ready for F5.

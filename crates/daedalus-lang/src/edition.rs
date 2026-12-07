@@ -30,7 +30,8 @@ pub struct EditionInfo {
     pub accent_hex: &'static str,
     /// Language display names offered (New Project / New File); empty = all.
     pub languages: &'static [&'static str],
-    /// Optional tool windows: `gradle`, `maven`, `cargo`, `database`.
+    /// Optional tool windows (`gradle`, `maven`, `cargo`, `database`,
+    /// `website`) and capabilities (`live-edit`).
     pub tool_windows: &'static [&'static str],
     pub summary: &'static str,
 }
@@ -399,6 +400,13 @@ pub fn allows_any(langs: &[crate::Language]) -> bool {
 /// Whether the optional tool window `key` (`gradle`, `maven`,
 /// `database`) is mounted in this edition.
 pub fn tool_window_mounted(key: &str) -> bool {
+    TOOL_WINDOWS.contains(&key)
+}
+
+/// Whether this edition has the optional capability `key`: a tool window
+/// (as [`tool_window_mounted`]) or a feature such as `live-edit` (the
+/// Live Edit run configuration), from the same `editions.tsv` column.
+pub fn has_capability(key: &str) -> bool {
     TOOL_WINDOWS.contains(&key)
 }
 

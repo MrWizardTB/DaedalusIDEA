@@ -23,10 +23,14 @@ pub enum RunKind {
     Uv,
     /// Any executable with arguments.
     Shell,
+    /// A Live Edit server: an HTML page or web root (or a proxied dev
+    /// server) in the browser, following unsaved edits. Not a process: see
+    /// [`RunConfig::live`] and [`crate::live_edit`].
+    LiveEdit,
 }
 
 impl RunKind {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Cargo,
         Self::Gradle,
         Self::Maven,
@@ -34,14 +38,17 @@ impl RunKind {
         Self::Go,
         Self::Uv,
         Self::Shell,
+        Self::LiveEdit,
     ];
 
     /// Whether this kind belongs to the edition: Cargo only where Rust is,
     /// Gradle and Maven only with the JVM languages, and so on. A shell
-    /// command is any program, so every edition has it.
+    /// command is any program, so every edition has it. Live Edit is an
+    /// edition capability (`live-edit` in `packaging/editions.tsv`).
     pub fn in_edition(self) -> bool {
         use crate::Language::*;
         crate::edition::allows_any(match self {
+            Self::LiveEdit => return crate::edition::has_capability("live-edit"),
             Self::Cargo => &[Rust],
             Self::Gradle | Self::Maven => &[Java, Kotlin],
             Self::Npm => &[JavaScript, TypeScript, Vue, Svelte],
@@ -66,6 +73,7 @@ impl RunKind {
             Self::Go => "Go",
             Self::Uv => "Python (uv)",
             Self::Shell => "Shell command",
+            Self::LiveEdit => "Live Edit",
         }
     }
 
@@ -79,6 +87,7 @@ impl RunKind {
             Self::Go => "Package",
             Self::Uv => "Command",
             Self::Shell => "Executable and arguments",
+            Self::LiveEdit => "Command (unused)",
         }
     }
 
@@ -91,7 +100,7 @@ impl RunKind {
             Self::Npm => "dev",
             Self::Go => ".",
             Self::Uv => "python main.py",
-            Self::Shell => "",
+            Self::Shell | Self::LiveEdit => "",
         }
     }
 }
@@ -134,6 +143,59 @@ pub struct RunConfig {
     /// for Debug); the launch is cancelled when one fails.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub before_launch: Vec<BeforeLaunch>,
+    /// Live Edit configurations: what to serve or proxy, port, browser.
+    #[serde(skip_serializing_if = "LiveEditOptions::is_default")]
+    pub live: LiveEditOptions,
+    /// Made by Run Live Edit on a file: shown and runnable, never written
+    /// to `run.toml`; editing it in the dialog keeps it.
+    #[serde(skip)]
+    pub temporary: bool,
+}
+
+/// What a Live Edit configuration shows in the browser.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LiveEditMode {
+    /// Serve an HTML file or a folder (the web root).
+    #[default]
+    Serve,
+    /// Pass requests to a dev server already running (PHP, Vite, …).
+    Proxy,
+}
+
+/// The Live Edit fields of a [`RunConfig`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LiveEditOptions {
+    pub mode: LiveEditMode,
+    /// Serve: an HTML file or folder (macros such as `$FILE$` expand);
+    /// empty: the project's web root. Proxy: the dev server's document
+    /// root, watched for saves (empty: the project).
+    pub target: String,
+    /// Proxy: the dev server, such as `http://127.0.0.1:8000`.
+    pub proxy_url: String,
+    /// Port on 127.0.0.1; 0 picks any free port.
+    pub port: u16,
+    /// Open the page in the default browser when the server starts.
+    pub open_browser: bool,
+}
+
+impl Default for LiveEditOptions {
+    fn default() -> Self {
+        Self {
+            mode: LiveEditMode::Serve,
+            target: String::new(),
+            proxy_url: "http://127.0.0.1:8000".into(),
+            port: 0,
+            open_browser: true,
+        }
+    }
+}
+
+impl LiveEditOptions {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 /// A step before a configuration starts.
@@ -316,7 +378,107 @@ impl RunConfig {
             redirect_input: String::new(),
             env_file: String::new(),
             before_launch: Vec::new(),
+            live: LiveEditOptions::default(),
+            temporary: false,
         }
+    }
+
+    /// Why a Live Edit configuration cannot be launched as a process
+    /// (Debug, or a before-launch step of another configuration).
+    fn not_a_program(&self) -> String {
+        format!(
+            "“{}” is a Live Edit server, not a program: start it with Run",
+            self.name
+        )
+    }
+
+    /// A temporary Live Edit configuration for one page (Run Live Edit on
+    /// a file), `$PROJECT_DIR$`-relative when the page is in the project.
+    pub fn live_edit_for(file: &Path, root: &Path) -> Self {
+        let name = file
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "Live Edit".into());
+        let mut cfg = Self::new(name, RunKind::LiveEdit);
+        cfg.live.target = match file.strip_prefix(root) {
+            Ok(rel) => format!("{PROJECT_DIR}/{}", rel.to_string_lossy().replace('\\', "/")),
+            Err(_) => file.to_string_lossy().into_owned(),
+        };
+        cfg.temporary = true;
+        cfg
+    }
+
+    /// What a Live Edit configuration serves (macros expanded against
+    /// `macros`). Its environment is checked here too: it feeds the
+    /// before-launch steps, so a missing `.env` stops Run before anything
+    /// starts.
+    ///
+    /// # Errors
+    ///
+    /// Not a Live Edit configuration, a target that does not exist, a bad
+    /// proxy URL, a macro without a value, or a bad environment.
+    pub fn live_launch_with(
+        &self,
+        root: &Path,
+        macros: &Macros,
+    ) -> Result<crate::live_edit::LiveLaunch, String> {
+        if self.kind != RunKind::LiveEdit {
+            return Err(format!("{} is not a Live Edit configuration", self.name));
+        }
+        if !self.kind.in_edition() {
+            return Err(format!(
+                "Live Edit configurations are not part of {}",
+                crate::edition::PRODUCT_NAME
+            ));
+        }
+        self.env_pairs(root, macros)?;
+        let o = &self.live;
+        let target = o.target.trim();
+        let target = (!target.is_empty())
+            .then(|| macros.expand(target, root).map(|t| resolve_path(&t, root)))
+            .transpose()?;
+        let web = crate::live_edit::web_root(root);
+        let (serve, open, proxy) = match o.mode {
+            LiveEditMode::Proxy => {
+                let up = crate::live_edit::Upstream::parse(&o.proxy_url)?;
+                let docroot = target.unwrap_or_else(|| root.to_path_buf());
+                if !docroot.is_dir() {
+                    return Err(format!(
+                        "Document root {} is not a folder",
+                        docroot.display()
+                    ));
+                }
+                (docroot, None, Some(up))
+            }
+            LiveEditMode::Serve => match target {
+                None => (web, None, None),
+                Some(dir) if dir.is_dir() => (dir, None, None),
+                Some(page) if page.is_file() => {
+                    // The web root when the page is in it, so `/style.css`
+                    // links work; else the project, else the page's folder.
+                    let serve = if page.starts_with(&web) {
+                        web
+                    } else if page.starts_with(root) {
+                        root.to_path_buf()
+                    } else {
+                        page.parent()
+                            .map_or_else(|| root.to_path_buf(), Path::to_path_buf)
+                    };
+                    (serve, Some(page), None)
+                }
+                Some(missing) => {
+                    return Err(format!("Target {} does not exist", missing.display()));
+                }
+            },
+        };
+        Ok(crate::live_edit::LiveLaunch {
+            name: self.name.clone(),
+            root: serve,
+            open,
+            proxy,
+            port: o.port,
+            open_browser: o.open_browser,
+        })
     }
 
     /// The environment for a launch: the environment file's variables,
@@ -386,6 +548,9 @@ impl RunConfig {
                 self.kind.title(),
                 crate::edition::PRODUCT_NAME
             ));
+        }
+        if self.kind == RunKind::LiveEdit {
+            return Err(self.not_a_program());
         }
         let command = macros.expand_all(split_args(&self.command)?, root)?;
         let program_args = macros.expand_all(split_args(&self.program_args)?, root)?;
@@ -469,6 +634,7 @@ impl RunConfig {
                 args.extend(program_args);
                 program
             }
+            RunKind::LiveEdit => return Err(self.not_a_program()),
         };
         extra_env.extend(env);
         let input = self.input_with(root, macros)?;
@@ -521,6 +687,12 @@ impl RunConfig {
         }
         if self.kind == RunKind::Shell && self.command.trim().is_empty() {
             return Some("Enter the executable to run".into());
+        }
+        if self.kind == RunKind::LiveEdit
+            && self.live.mode == LiveEditMode::Proxy
+            && let Err(e) = crate::live_edit::Upstream::parse(&self.live.proxy_url)
+        {
+            return Some(e);
         }
         None
     }

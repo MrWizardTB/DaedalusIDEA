@@ -23,8 +23,6 @@ pub enum Icon {
     More,
     Maximize,
     Minimize,
-    // ---- full-colour pack pair (light/dark), ignores the tint
-    LiveEdit,
     // ---- icon pack, ui/
     Plus,
     AiAssistant,
@@ -93,8 +91,7 @@ impl Icon {
             | Icon::ChevronDown
             | Icon::More
             | Icon::Maximize
-            | Icon::Minimize
-            | Icon::LiveEdit => return None,
+            | Icon::Minimize => return None,
             Icon::Plus => svg!("ui/add.svg"),
             Icon::AiAssistant => svg!("ui/ai-assistant.svg"),
             Icon::Archive => svg!("ui/archive.svg"),
@@ -470,10 +467,6 @@ pub fn paint_glyph(painter: &Painter, rect: Rect, svg: &'static [u8]) {
 pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
     if let Some(bytes) = icon.svg() {
         paint_svg(painter, rect, icon, bytes, color);
-        return;
-    }
-    if icon == Icon::LiveEdit {
-        paint_themed(painter, rect, "live-edit");
         return;
     }
     let size = rect.width().min(rect.height());

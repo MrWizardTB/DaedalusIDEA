@@ -54,11 +54,7 @@ pub struct DaedalusApp {
     was_focused: bool,
     index_job: Option<IndexJob>,
     processes: Processes,
-    /// Live Edit server, while one runs (dropping it stops it).
-    live: Option<daedalus_core::live_edit::LiveEditServer>,
-    /// The project open when the Live Edit server started.
-    live_project: Option<PathBuf>,
-    /// Which editor text the Live Edit server has been sent.
+    /// Which editor text the Live Edit run's server has been sent.
     live_sync: crate::live_edit_sync::LiveEditSync,
     /// Running language servers, one per server family.
     lsp: std::collections::BTreeMap<Language, LanguageServer>,
@@ -185,8 +181,6 @@ impl DaedalusApp {
             was_focused: true,
             index_job: None,
             processes: Processes::default(),
-            live: None,
-            live_project: None,
             live_sync: Default::default(),
             lsp: Default::default(),
             jobs_tx,
@@ -1144,41 +1138,21 @@ impl DaedalusApp {
                     });
                 }
             }
-            Command::StartLive { root, open } => {
-                let same = self
-                    .live
-                    .as_ref()
-                    .is_some_and(|l| root.canonicalize().is_ok_and(|r| r == l.root()));
-                if !same {
-                    self.live = None;
-                    self.live_sync.clear();
-                    match daedalus_core::live_edit::LiveEditServer::start(&root) {
-                        Ok(server) => {
-                            self.live = Some(server);
-                            self.live_project = self.state.project.root.clone();
-                        }
-                        Err(e) => {
-                            self.state
-                                .report(format!("Cannot start Live Edit: {e}"), true);
-                            return;
+            Command::StartLiveRun(launch) => {
+                self.live_sync.clear();
+                match self
+                    .processes
+                    .start_live(&launch, self.state.project.root.clone())
+                {
+                    Ok(url) => {
+                        self.bus.push(Command::LiveRunStarted { url: url.clone() });
+                        if launch.open_browser {
+                            self.bus.push(Command::OpenExternally(PathBuf::from(url)));
                         }
                     }
+                    Err(e) => self.bus.push(Command::RunNotStarted(e)),
                 }
-                let Some(server) = &self.live else { return };
-                let base = server.url_for(None).unwrap_or_default();
-                let Some(url) = server.url_for(open.as_deref()) else {
-                    self.state
-                        .report("That file is outside the Live Edit folder", true);
-                    return;
-                };
-                self.bus.push(Command::LiveStatus(Some(base)));
-                self.bus.push(Command::OpenExternally(PathBuf::from(url)));
-            }
-            Command::StopLive => {
-                self.live = None;
-                self.live_project = None;
-                self.bus.push(Command::LiveStatus(None));
-                self.state.report("Live Edit stopped", false);
+                ctx.request_repaint();
             }
             Command::OpenExternally(path) => {
                 let opener = if cfg!(target_os = "macos") {
@@ -1300,29 +1274,23 @@ impl DaedalusApp {
 }
 
 impl DaedalusApp {
-    /// Live Edit: send unsaved editor text to the server once typing pauses.
+    /// Live Edit run: send unsaved editor text to its server once typing
+    /// pauses; stop it when another project opens. Nothing to do (and
+    /// nothing allocated) while no Live Edit run is going.
     fn sync_live_edit(&mut self, ctx: &egui::Context) {
-        if self.live.is_some() {
-            let enabled = self
-                .state
-                .config
-                .plugins
-                .is_enabled(daedalus_core::plugins::LIVE_EDIT);
-            if let Some(why) = crate::live_edit_sync::stop_reason(
-                enabled,
-                self.live_project.as_deref(),
-                self.state.project.root.as_deref(),
-            ) {
-                self.live = None;
-                self.live_project = None;
-                self.bus.push(Command::LiveStatus(None));
-                self.state
-                    .report(format!("Live Edit stopped: {why}"), false);
-                ctx.request_repaint();
-            }
-        }
-        let Some(server) = &self.live else {
+        let Some(started_for) = self.processes.live_project() else {
             self.live_sync.clear();
+            return;
+        };
+        if crate::live_edit_sync::project_changed(started_for, self.state.project.root.as_deref()) {
+            self.processes.stop_run();
+            self.live_sync.clear();
+            self.state
+                .report("Live Edit stopped: another project was opened", false);
+            ctx.request_repaint();
+            return;
+        }
+        let Some(server) = self.processes.live_server() else {
             return;
         };
         let (pushes, wait) = self.live_sync.poll(&self.state.editors, Instant::now());

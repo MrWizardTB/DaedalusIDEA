@@ -317,6 +317,9 @@ pub fn debug_plan(
             Err("Debugging Node needs js-debug, which Daedalus does not bundle yet".into())
         }
         RunKind::Uv => unreachable!("matched above"),
+        RunKind::LiveEdit => Err(
+            "Live Edit runs a local server, not a program: start it with Run (Shift+F10) and debug the page in the browser's developer tools".into(),
+        ),
     }
 }
 

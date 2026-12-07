@@ -33,7 +33,6 @@ fn bar_frame() -> Frame {
 }
 
 pub fn show(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
-    actions::sync_live_edit(state);
     Panel::top("title_bar")
         .exact_size(TITLE_H)
         .frame(bar_frame().inner_margin(Margin {
@@ -195,8 +194,7 @@ fn title_bar_tail(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
     // out right to left, so on a narrow window it would draw over the menus
     // and the project pill: drop the pills that do not fit, project first.
     let gap = ui.spacing().item_spacing.x;
-    let live = actions::live_edit_available();
-    let icons_w = if live { 4.0 } else { 3.0 } * (28.0 + gap);
+    let icons_w = 3.0 * (28.0 + gap);
     let run_w = widgets::pill_width(ui, &state.run.config_name, true, 120.0) + gap;
     let project_w = widgets::pill_width(ui, name, true, 0.0) + gap;
     let avail = ui.available_width();
@@ -220,16 +218,6 @@ fn title_bar_tail(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
         .clicked()
         {
             bus.push(Command::ShowWindow(WindowId::SearchEverywhere));
-        }
-        if live && widgets::icon_button(
-            ui,
-            Icon::LiveEdit,
-            theme::text(),
-            "Live Edit in Browser (Ctrl+Shift+L): this HTML page or the project, updates as you type",
-        )
-        .clicked()
-        {
-            bus.push(Command::LiveEdit(None));
         }
         if widgets::icon_button(ui, Icon::Bug, theme::accent(), "Debug (Shift+F9)").clicked() {
             bus.push(Command::Debug(daedalus_core::DebugAction::Start));
@@ -283,10 +271,6 @@ fn title_bar_tail(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
 fn menu_entries(ui: &mut Ui, entries: &[MenuEntry], bus: &mut CommandBus) {
     for entry in entries {
         match entry {
-            // Live Edit hides with its plugin (the menus are built once).
-            MenuEntry::Action(a)
-                if matches!(a.command, Command::LiveEdit(_) | Command::StopLive)
-                    && !actions::live_edit_available() => {}
             MenuEntry::Action(a) => {
                 let mut b = Button::new(a.label);
                 if let Some(s) = &a.shortcut {
@@ -661,29 +645,27 @@ fn tree_menu(ui: &mut Ui, state: &AppState, bus: &mut CommandBus, root: bool) {
         ui.set_min_width(180.0);
         item(ui, "Files", "", FileAction::RevealInFiles, true);
         item(ui, "Terminal", "", FileAction::OpenInTerminal, true);
-        // Live Server: an HTML page (or a folder) served with reload on save.
-        let live_target = selected
-            .filter(|_| !root && crate::actions::live_edit_available())
-            .filter(|n| {
-                n.kind == daedalus_core::project::NodeKind::Dir
-                    || n.path
-                        .as_ref()
-                        .and_then(|p| p.extension())
-                        .is_some_and(|e| {
-                            matches!(
-                                e.to_string_lossy().to_ascii_lowercase().as_str(),
-                                "html" | "htm" | "xhtml"
-                            )
-                        })
-            })
-            .and_then(|n| n.path.clone());
-        if let Some(path) = live_target
-            && ui.button("Browser (Live Server)").clicked()
-        {
-            pick = Some(Command::LiveEdit(Some(path)));
-            ui.close();
-        }
     });
+    // Run Live Edit: a temporary Live Edit run configuration for this page
+    // (editions with the `live-edit` capability).
+    let live_page = selected
+        .filter(|n| n.kind != daedalus_core::project::NodeKind::Dir)
+        .and_then(|n| n.path.clone())
+        .filter(|p| {
+            daedalus_core::run::RunKind::LiveEdit.in_edition()
+                && p.extension().is_some_and(|e| {
+                    matches!(
+                        e.to_string_lossy().to_ascii_lowercase().as_str(),
+                        "html" | "htm" | "xhtml"
+                    )
+                })
+        });
+    if let Some(path) = live_page
+        && ui.button("Run Live Edit").clicked()
+    {
+        pick = Some(Command::RunLiveEdit(path));
+        ui.close();
+    }
     ui.separator();
     item(ui, "Reload from Disk", "", FileAction::Reload, true);
     if let Some(c) = pick {
@@ -982,7 +964,7 @@ pub(crate) fn run_console(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
     };
     let mut oui = ui.new_child(egui::UiBuilder::new().max_rect(out_rect));
     oui.set_clip_rect(out_rect.intersect(ui.clip_rect()));
-    let clicked = run_console_lines(&mut oui, lines);
+    let clicked = run_console_lines(&mut oui, lines, bus);
     if let Some(r) = in_rect {
         let mut iui = ui.new_child(egui::UiBuilder::new().max_rect(r));
         iui.set_clip_rect(r.intersect(ui.clip_rect()));
@@ -1062,7 +1044,7 @@ impl ConsoleSelection {
 /// The output lines; returns whether the area was clicked (focus the input).
 /// Click selects a line, Shift+click extends, Ctrl+C copies the selection
 /// (or everything); right-click offers Copy / Copy All / Copy Errors.
-fn run_console_lines(ui: &mut Ui, lines: &[ConsoleLine]) -> bool {
+fn run_console_lines(ui: &mut Ui, lines: &[ConsoleLine], bus: &mut CommandBus) -> bool {
     let font = theme::mono(theme::CONSOLE_FONT_SIZE);
     let area = ui.interact(
         ui.max_rect(),
@@ -1075,6 +1057,7 @@ fn run_console_lines(ui: &mut Ui, lines: &[ConsoleLine]) -> bool {
         sel = ConsoleSelection::default();
     }
     let mut copy: Option<String> = None;
+    let mut open: Option<String> = None;
     let mut line_clicked = false;
     // Rows as wide as their text (monospace), so the horizontal scroll reaches
     // the end of a long line (a PATH in an error) instead of cutting it off.
@@ -1152,6 +1135,28 @@ fn run_console_lines(ui: &mut Ui, lines: &[ConsoleLine]) -> bool {
                                 p.text(pos, Align2::LEFT_CENTER, &line.text, font.clone(), color);
                             }
                         }
+                        // An http(s) address (Live Edit's URL, a dev server's):
+                        // underlined, and a click on it opens the browser.
+                        if let Some((a, b)) = url_span(&line.text) {
+                            let x0 = rect.left() + line.text[..a].chars().count() as f32 * char_w;
+                            let x1 = x0 + line.text[a..b].chars().count() as f32 * char_w;
+                            let link = Rect::from_x_y_ranges(x0..=x1, rect.y_range());
+                            p.hline(
+                                x0..=x1,
+                                rect.center().y + theme::CONSOLE_FONT_SIZE * 0.6,
+                                Stroke::new(1.0, color),
+                            );
+                            let over = resp
+                                .hover_pos()
+                                .or(resp.interact_pointer_pos())
+                                .is_some_and(|pt| link.contains(pt));
+                            if over {
+                                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                                if resp.clicked() {
+                                    open = Some(line.text[a..b].to_owned());
+                                }
+                            }
+                        }
                     }
                 });
         });
@@ -1170,8 +1175,28 @@ fn run_console_lines(ui: &mut Ui, lines: &[ConsoleLine]) -> bool {
     if let Some(text) = copy {
         ui.ctx().copy_text(text);
     }
+    if let Some(url) = open {
+        bus.push(Command::OpenExternally(url.into()));
+    }
     ui.data_mut(|d| d.insert_temp(sel_id, sel));
     area.clicked() || line_clicked
+}
+
+/// The first `http://` or `https://` address in a console line, as a byte
+/// range (trailing punctuation left out). Other schemes are never links:
+/// programs print into the same console.
+fn url_span(text: &str) -> Option<(usize, usize)> {
+    let start = ["http://", "https://"]
+        .iter()
+        .filter_map(|s| text.find(s))
+        .min()?;
+    let rest = &text[start..];
+    let len = rest
+        .find(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '<' | '>' | '`'))
+        .unwrap_or(rest.len());
+    let url = rest[..len].trim_end_matches(['.', ',', ';', ':', ')', ']']);
+    let host = url.split_once("://").map_or("", |(_, h)| h);
+    (!host.is_empty()).then_some((start, start + url.len()))
 }
 
 /// `›` input box: Enter sends a line, Ctrl+D ends input, ↑/↓ recall.
@@ -1354,30 +1379,6 @@ fn status_bar(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
                         }
                     });
                 }
-                if let Some(url) = &state.live_url {
-                    let r = status_text(ui, "● Live", small.clone(), theme::success())
-                        .interact(Sense::click())
-                        .on_hover_text(format!(
-                            "Live Edit at {url}\nClick to open, right-click for more"
-                        ));
-                    if r.clicked() {
-                        bus.push(Command::OpenExternally(url.into()));
-                    }
-                    r.context_menu(|ui| {
-                        if ui.button("Open in Browser").clicked() {
-                            bus.push(Command::OpenExternally(url.into()));
-                            ui.close();
-                        }
-                        if ui.button("Copy URL").clicked() {
-                            ui.ctx().copy_text(url.clone());
-                            ui.close();
-                        }
-                        if ui.button("Stop Live Edit").clicked() {
-                            bus.push(Command::StopLive);
-                            ui.close();
-                        }
-                    });
-                }
                 if !state.lsp_status.is_empty() {
                     let r = status_text(ui, &state.lsp_status, small.clone(), theme::text_dim());
                     if !state.servers.is_empty() {
@@ -1416,4 +1417,32 @@ fn status_text(
             .selectable(false)
             .truncate(),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::url_span;
+
+    fn link(text: &str) -> Option<&str> {
+        url_span(text).map(|(a, b)| &text[a..b])
+    }
+
+    #[test]
+    fn console_links_are_http_addresses_only() {
+        assert_eq!(
+            link("Live Edit is running at http://127.0.0.1:5173/index.html"),
+            Some("http://127.0.0.1:5173/index.html")
+        );
+        assert_eq!(
+            link("see (https://example.org/a)."),
+            Some("https://example.org/a")
+        );
+        assert_eq!(
+            link("  ➜  Local:   http://localhost:5173/"),
+            Some("http://localhost:5173/")
+        );
+        assert_eq!(link("file:///etc/passwd javascript:alert(1)"), None);
+        assert_eq!(link("http:// nothing"), None);
+        assert_eq!(link("no address here"), None);
+    }
 }

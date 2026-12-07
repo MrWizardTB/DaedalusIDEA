@@ -145,7 +145,8 @@ fn main() {
             "#E0A458",
             "daedalus".to_string(),
             "[]".to_string(),
-            "[\"gradle\", \"maven\", \"cargo\", \"database\", \"website\"]".to_string(),
+            "[\"gradle\", \"maven\", \"cargo\", \"database\", \"website\", \"live-edit\"]"
+                .to_string(),
         ),
     };
     let _ = write!(
@@ -165,7 +166,7 @@ fn main() {
          pub const LEGACY_DIR: &str = {legacy:?};\n\
          /// Language display names this edition offers; empty = all.\n\
          pub const LANGUAGES: &[&str] = &{langs};\n\
-         /// Optional tool windows mounted in this edition.\n\
+         /// Optional tool windows and capabilities of this edition.\n\
          pub const TOOL_WINDOWS: &[&str] = &{windows};\n",
         rgb = &accent[1..],
         legacy = if slug.is_empty() {

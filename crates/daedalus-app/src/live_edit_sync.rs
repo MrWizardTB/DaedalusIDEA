@@ -95,21 +95,10 @@ impl LiveEditSync {
     }
 }
 
-/// Why a running Live Edit server must stop, if it must: its plugin was
-/// switched off (which also hides the Stop button), or another project
-/// opened in this window (the old folder would still be served).
-pub fn stop_reason(
-    enabled: bool,
-    started_for: Option<&Path>,
-    project: Option<&Path>,
-) -> Option<&'static str> {
-    if !enabled {
-        Some("the plugin was turned off")
-    } else if started_for != project {
-        Some("another project was opened")
-    } else {
-        None
-    }
+/// Whether the project changed since a Live Edit run started (another
+/// one opened, or it closed): the old folder must not go on being served.
+pub fn project_changed(started_for: Option<&Path>, project: Option<&Path>) -> bool {
+    started_for != project
 }
 
 #[cfg(test)]
@@ -118,12 +107,11 @@ mod tests {
     use daedalus_core::TextBuffer;
 
     #[test]
-    fn stops_when_switched_off_or_the_project_changes() {
+    fn stops_when_the_project_changes() {
         let a = Path::new("/p/a");
-        assert_eq!(stop_reason(true, Some(a), Some(a)), None);
-        assert!(stop_reason(false, Some(a), Some(a)).is_some());
-        assert!(stop_reason(true, Some(a), Some(Path::new("/p/b"))).is_some());
-        assert!(stop_reason(true, Some(a), None).is_some());
+        assert!(!project_changed(Some(a), Some(a)));
+        assert!(project_changed(Some(a), Some(Path::new("/p/b"))));
+        assert!(project_changed(Some(a), None));
     }
 
     fn tab(path: &str, text: &str) -> EditorTab {

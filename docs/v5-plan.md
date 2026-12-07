@@ -209,3 +209,14 @@ now reports one cold run and N warm runs, with CPU time to window.
    checksummed, managed by HUB Doctor and the IDE; never bundled, never loaded at start.
 4. Fixes: **shipped as 4.3.1**.
 5. Hero art for Data/DevOps/Lite: open.
+
+## 7. Live Edit as a run configuration (5.0-alpha, branch `v5-live-edit-run-config`)
+
+Live Edit is no longer a built-in plugin with a global toolbar globe, Ctrl+Shift+L, a status-bar widget and a `live-view` → `live-edit` settings migration; all of that is gone. It is a run configuration type, `RunKind::LiveEdit`, offered where the edition has the `live-edit` capability (Web, PHP, Lite; see [[Editions]]).
+
+- Fields (`RunConfig::live`): mode **Serve** (an HTML file or folder, macros such as `$FILE$` expand; empty = the project's web root) or **Proxy** (an `http://` dev server on loopback, such as PHP's or Vite's; the target is then its document root), port on 127.0.0.1 (0 = any free port), open the browser. Environment variables and the `.env` file go to the configuration's before-launch steps (a server has no process environment); a missing `.env` stops Run before anything starts.
+- Run starts the server as the run (`Queued::Live` → `Command::StartLiveRun`, held by the app's `Processes`): the Run console prints the clickable URL, Stop (or opening another project, or quitting) stops it and waits for its threads, so the port is free at once. Nothing is loaded or spawned before Run.
+- Project tree › right-click an `.html` file › **Run Live Edit** adds a temporary configuration for that page (reused next time, at most 5, never written to `run.toml`; editing it in the dialog keeps it), selects it and runs it.
+- Proxy mode passes every method through, injects the script into HTML (chunked or not; Content-Length recomputed; Accept-Encoding dropped so pages arrive plain), tunnels WebSocket upgrades (the dev server's own hot reload keeps working), rewrites redirects back to Live Edit, and answers unsaved CSS/JS/HTML under the document root from the editor. The Host check and loopback-only rules apply to every request.
+- Checked in headless Chromium against the real server (2026-12-07): unsaved CSS swaps without a reload, unsaved HTML reloads, and through a proxied `python -m http.server` the script is injected, a save reloads and unsaved CSS swaps in place.
+

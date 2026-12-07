@@ -154,24 +154,6 @@ pub fn menu_bar() -> Vec<(&'static str, Vec<MenuEntry>)> {
         .collect()
 }
 
-static LIVE_EDIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
-
-/// Live Edit is a built-in plugin in every edition; its menu items and
-/// buttons show while it is enabled in Plugins.
-pub fn live_edit_available() -> bool {
-    LIVE_EDIT.load(std::sync::atomic::Ordering::Relaxed)
-}
-
-/// Follow the Live Edit plugin's switch (once per frame), so turning it off
-/// in Plugins hides it at once, in the cached menus too.
-pub fn sync_live_edit(state: &daedalus_core::AppState) {
-    let on = state
-        .config
-        .plugins
-        .is_enabled(daedalus_core::plugins::LIVE_EDIT);
-    LIVE_EDIT.store(on, std::sync::atomic::Ordering::Relaxed);
-}
-
 /// Drop `ShowWindow` entries for absent tool windows, then tidy separators.
 fn for_edition(entries: Vec<MenuEntry>) -> Vec<MenuEntry> {
     let mut out: Vec<MenuEntry> = Vec::new();
@@ -470,12 +452,6 @@ fn all_menus() -> Vec<(&'static str, Vec<MenuEntry>)> {
                     ks(or(CTRL, SHIFT), Key::F10),
                 ),
                 act("Test Project", Command::TestProject, None),
-                act(
-                    "Live Edit in Browser",
-                    Command::LiveEdit(None),
-                    ks(or(CTRL, SHIFT), Key::L),
-                ),
-                act("Stop Live Edit", Command::StopLive, None),
                 act(
                     "Debug",
                     Command::Debug(DebugAction::Start),

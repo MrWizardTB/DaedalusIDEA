@@ -104,9 +104,19 @@ struct TerminalProcess {
     reader_done: bool,
 }
 
+/// A Live Edit run: a server instead of a child process. Stop ends it.
+struct LiveRun {
+    server: daedalus_core::live_edit::LiveEditServer,
+    started: Instant,
+    /// The project open when it started (another one stops it).
+    project: Option<std::path::PathBuf>,
+    stopped: bool,
+}
+
 #[derive(Default)]
 pub struct Processes {
     run: Option<RunProcess>,
+    live: Option<LiveRun>,
     terminals: HashMap<u64, TerminalProcess>,
 }
 
@@ -160,6 +170,50 @@ impl Processes {
         Ok(())
     }
 
+    /// Start a Live Edit run's server; returns the page to open.
+    pub fn start_live(
+        &mut self,
+        launch: &daedalus_core::live_edit::LiveLaunch,
+        project: Option<std::path::PathBuf>,
+    ) -> Result<String, String> {
+        let server = daedalus_core::live_edit::LiveEditServer::start(
+            &launch.root,
+            launch.port,
+            launch.proxy.clone(),
+        )
+        .map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                format!("Live Edit: the folder {} is gone", launch.root.display())
+            } else {
+                format!("Live Edit: {e}")
+            }
+        })?;
+        let url = server
+            .url_for(launch.open.as_deref())
+            .or_else(|| server.url_for(None))
+            .unwrap_or_default();
+        self.live = Some(LiveRun {
+            server,
+            started: Instant::now(),
+            project,
+            stopped: false,
+        });
+        Ok(url)
+    }
+
+    /// The running Live Edit server, if the run is one.
+    pub fn live_server(&self) -> Option<&daedalus_core::live_edit::LiveEditServer> {
+        self.live.as_ref().filter(|l| !l.stopped).map(|l| &l.server)
+    }
+
+    /// The project the running Live Edit server was started for.
+    pub fn live_project(&self) -> Option<Option<&std::path::Path>> {
+        self.live
+            .as_ref()
+            .filter(|l| !l.stopped)
+            .map(|l| l.project.as_deref())
+    }
+
     /// Process id of the running program, if any.
     pub fn run_pid(&self) -> Option<u32> {
         let run = self.run.as_ref()?;
@@ -185,6 +239,13 @@ impl Processes {
     }
 
     pub fn stop_run(&mut self) {
+        if let Some(live) = &mut self.live
+            && !live.stopped
+        {
+            // Returns once the port is free, so Run can start again at once.
+            live.server.stop();
+            live.stopped = true;
+        }
         let Some(run) = &mut self.run else {
             return;
         };
@@ -196,6 +257,13 @@ impl Processes {
 
     /// Output lines and the exit, as commands for the bus, in arrival order.
     pub fn poll_run(&mut self, out: &mut Vec<Command>) {
+        if let Some(live) = self.live.take_if(|l| l.stopped) {
+            out.push(Command::RunFinished {
+                code: Some(0),
+                millis: live.started.elapsed().as_millis() as u64,
+                stopped: true,
+            });
+        }
         let Some(run) = &self.run else {
             return;
         };

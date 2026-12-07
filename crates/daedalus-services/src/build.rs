@@ -151,6 +151,7 @@ fn step(root: &Path, kind: RunKind, phase: Phase, config: &Config) -> Result<Lau
             ("uv".to_owned(), owned(&[sub]))
         }
         RunKind::Shell => return Err("Shell commands have no build step".into()),
+        RunKind::LiveEdit => return Err("Live Edit has no build step".into()),
     };
     let what = if clean { "Clean" } else { "Build" };
     Ok(Launch {

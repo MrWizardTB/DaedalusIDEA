@@ -346,4 +346,11 @@ fn curation_filters_by_edition() {
         }
     }
     assert!(java.tool_windows.contains(&"maven") && !rust.tool_windows.contains(&"maven"));
+    // The Live Edit run configuration: Web, PHP and Lite only.
+    let live: Vec<&str> = edition::EDITIONS
+        .iter()
+        .filter(|e| e.tool_windows.contains(&"live-edit"))
+        .map(|e| e.slug)
+        .collect();
+    assert_eq!(live, ["web", "php", "lite"]);
 }

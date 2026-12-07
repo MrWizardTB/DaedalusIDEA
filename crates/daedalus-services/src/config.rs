@@ -408,24 +408,7 @@ pub fn unix_now() -> u64 {
 #[serde(default)]
 pub struct PluginsConfig {
     /// Ids of switched-off plugins.
-    #[serde(deserialize_with = "renamed_plugin_ids")]
     pub disabled: Vec<String>,
-}
-
-/// Plugin ids that were renamed: (old, new). Settings written by an older
-/// version keep their switch under the new id.
-const RENAMED_PLUGINS: &[(&str, &str)] = &[("live-view", "live-edit")];
-
-fn renamed_plugin_ids<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
-    let mut ids = Vec::<String>::deserialize(d)?;
-    for id in &mut ids {
-        if let Some((_, new)) = RENAMED_PLUGINS.iter().find(|(old, _)| id == old) {
-            *id = (*new).to_owned();
-        }
-    }
-    ids.sort_unstable();
-    ids.dedup();
-    Ok(ids)
 }
 
 impl PluginsConfig {
@@ -462,13 +445,14 @@ fn merge_value(
 
 #[cfg(test)]
 mod tests {
+    /// Live View / Live Edit were plugins before 5.0; settings that still
+    /// switch them off load as before (the ids are simply unknown now).
     #[test]
-    fn a_switched_off_live_view_stays_off_as_live_edit() {
-        let c: super::PluginsConfig =
-            toml::from_str(r#"disabled = ["live-view", "lsp-go"]"#).unwrap();
-        assert!(!c.is_enabled("live-edit"));
-        assert!(!c.is_enabled("lsp-go"));
-        assert!(c.is_enabled("live-view"));
+    fn old_live_plugin_switches_still_load() {
+        let text = "[plugins]\ndisabled = [\"live-view\", \"live-edit\", \"lsp-go\"]\n";
+        let c = Config::from_toml(text).unwrap();
+        assert!(!c.plugins.is_enabled("lsp-go"));
+        assert!(c.plugins.is_enabled("lsp-python"));
     }
 
     use super::*;

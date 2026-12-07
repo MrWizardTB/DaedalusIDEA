@@ -3,7 +3,7 @@
 //! artboard). Edits go to `AppState::run_dialog`; Apply / OK write
 //! `.daedalus/run.toml`.
 
-use daedalus_core::run::{BeforeLaunch, MACROS, RunConfig, RunKind};
+use daedalus_core::run::{BeforeLaunch, LiveEditMode, MACROS, RunConfig, RunKind};
 use daedalus_core::state::RunDialog;
 use daedalus_core::{AppState, Command, CommandBus, RunConfigAction, WindowId};
 use egui::{Align, Align2, Layout, Rect, ScrollArea, Sense, Stroke, Ui, pos2, vec2};
@@ -252,6 +252,14 @@ fn form(
             }
         });
     });
+    if cfg.kind == RunKind::LiveEdit {
+        live_edit_form(ui, state, root, cfg, &mut new, half);
+        before_launch(ui, state, cfg, &mut new, full);
+        if new != *cfg {
+            cmds.push(Command::RunConfigs(RunConfigAction::Update(Box::new(new))));
+        }
+        return;
+    }
     ui.horizontal_top(|ui| {
         if let Some(v) =
             widgets::labelled_input(ui, cfg.kind.command_label(), &cfg.command, half, None, true)
@@ -380,8 +388,164 @@ fn form(
     .on_hover_text(macros.join("\n"));
     before_launch(ui, state, cfg, &mut new, full);
     if new != *cfg {
-        cmds.push(Command::RunConfigs(RunConfigAction::Update(new)));
+        cmds.push(Command::RunConfigs(RunConfigAction::Update(Box::new(new))));
     }
+}
+
+/// The Live Edit fields: what to show (a page or folder, or a dev server
+/// to proxy), the port and the browser; its environment feeds the
+/// before-launch steps, since a server has no process of its own.
+fn live_edit_form(
+    ui: &mut Ui,
+    state: &AppState,
+    root: &std::path::Path,
+    cfg: &RunConfig,
+    new: &mut RunConfig,
+    half: f32,
+) {
+    let o = &cfg.live;
+    let proxy = o.mode == LiveEditMode::Proxy;
+    ui.horizontal_top(|ui| {
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 6.0;
+            widgets::field_label(ui, "Mode");
+            let modes = [
+                ("Serve an HTML file or folder", LiveEditMode::Serve),
+                ("Proxy a running dev server", LiveEditMode::Proxy),
+            ];
+            let opts: Vec<(&str, bool)> = modes.iter().map(|(l, m)| (*l, *m == o.mode)).collect();
+            let current = modes
+                .iter()
+                .find(|(_, m)| *m == o.mode)
+                .map_or("", |(l, _)| *l);
+            if let Some(i) = widgets::dropdown(ui, "rc_live_mode", current, half - 24.0, &opts) {
+                new.live.mode = modes[i].1;
+            }
+        });
+        let port = o.port.to_string();
+        if let Some(v) = widgets::labelled_input(
+            ui,
+            "Port on 127.0.0.1 (0 = any free port)",
+            &port,
+            half,
+            None,
+            true,
+        ) {
+            let v = v.trim();
+            if v.is_empty() {
+                new.live.port = 0;
+            } else if let Ok(p) = v.parse::<u16>() {
+                new.live.port = p;
+            }
+        }
+    });
+    ui.horizontal_top(|ui| {
+        if proxy {
+            let err = daedalus_core::live_edit::Upstream::parse(&o.proxy_url).err();
+            if let Some(v) = widgets::labelled_input(
+                ui,
+                "Dev server URL (http://127.0.0.1:8000, Vite, PHP…)",
+                &o.proxy_url,
+                half,
+                err.as_deref(),
+                true,
+            ) {
+                new.live.proxy_url = v;
+            }
+        }
+        let label = if proxy {
+            "Document root (watched for saves; empty = the project)"
+        } else {
+            "HTML file or web root ($FILE$ works; empty = the project's web root)"
+        };
+        let width = if proxy { half } else { half * 2.0 + 16.0 };
+        if let Some(v) = widgets::labelled_input(ui, label, &o.target, width, None, true) {
+            new.live.target = v;
+        }
+    });
+    ui.horizontal_top(|ui| {
+        if let Some(v) = widgets::labelled_input(
+            ui,
+            "Environment variables for before-launch steps (KEY=value; …)",
+            &cfg.env,
+            half,
+            None,
+            true,
+        ) {
+            new.env = v;
+        }
+        if let Some(v) = widgets::labelled_input(
+            ui,
+            "Environment file (.env) for before-launch steps",
+            &cfg.env_file,
+            half,
+            None,
+            true,
+        ) {
+            new.env_file = v;
+        }
+    });
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 9.0;
+        if widgets::checkbox(
+            ui,
+            o.open_browser,
+            "Open the browser when the server starts",
+        )
+        .clicked()
+        {
+            new.live.open_browser = !o.open_browser;
+        }
+        if widgets::checkbox(ui, cfg.save_before_launch, "Save all files before launch").clicked() {
+            new.save_before_launch = !cfg.save_before_launch;
+        }
+        if widgets::checkbox(
+            ui,
+            cfg.activate_tool_window,
+            "Activate tool window on start",
+        )
+        .clicked()
+        {
+            new.activate_tool_window = !cfg.activate_tool_window;
+        }
+        if widgets::checkbox(
+            ui,
+            cfg.restart_if_running,
+            "Single instance only (restart if already running)",
+        )
+        .clicked()
+        {
+            new.restart_if_running = !cfg.restart_if_running;
+        }
+    });
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 6.0;
+        widgets::field_label(ui, "Run starts");
+        let (text, color) = match cfg
+            .validate()
+            .map(Err)
+            .unwrap_or_else(|| cfg.live_launch_with(root, &state.launch_macros()))
+        {
+            Ok(l) => (l.describe(), theme::text()),
+            Err(e) => (e, theme::error()),
+        };
+        widgets::card(ui, egui::Margin::symmetric(10, 8), |ui| {
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(text)
+                        .font(theme::mono(12.0))
+                        .color(color),
+                )
+                .wrap(),
+            );
+        });
+    });
+    widgets::text(
+        ui,
+        "The browser follows unsaved edits about a quarter of a second after typing stops: stylesheets swap in place, other changes reload the page.",
+        theme::ui_font(12.0),
+        theme::text_secondary(),
+    );
 }
 
 /// Before launch: steps run in the Run console before the program starts

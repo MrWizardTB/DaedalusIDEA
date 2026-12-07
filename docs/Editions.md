@@ -2,9 +2,9 @@
 
 daedalusIDEA compiles into 10 separate IDEs from one workspace. Each has its own binary, name, app ID, accent colour and icon, and keeps its data apart, so all of them can be installed and run side by side. Architecture: [[Architecture]] · packaging: [[Packaging]].
 
-| Slug | Product | Languages offered | Extra tool windows |
+| Slug | Product | Languages offered | Extra tool windows / capabilities |
 |---|---|---|---|
-| web | Daedalus Web | HTML, CSS, SCSS, Less, JS, TS, Vue, Svelte, JSON | — |
+| web | Daedalus Web | HTML, CSS, SCSS, Less, JS, TS, Vue, Svelte, JSON | Live Edit run configuration |
 | java | Daedalus Java | Java, Kotlin, Groovy, XML | Gradle, Maven |
 | cs | Daedalus C# | C#, F#, XML, JSON | — |
 | cpp | Daedalus C/C++ & Assembly | C++, C, Shell, asm (Run Current File) | — |
@@ -18,7 +18,8 @@ daedalusIDEA compiles into 10 separate IDEs from one workspace. Each has its own
 Markdown is in every edition. The list is a hard boundary: a file in another edition's language opens as plain text, and no grammar, language server, debugger, runner, template or plugin of another edition is offered or compiled in.
 
 ## Source of truth
-`packaging/editions.tsv`: one row per edition (id, slug, product, app ID, accent, languages, tool windows, summary).
+`packaging/editions.tsv`: one row per edition (id, slug, product, app ID, accent, languages, tool windows / capabilities, summary).
+- The tool windows column also holds capabilities: `live-edit` (Web, PHP, Lite) offers the Live Edit run configuration and the Project tree's Run Live Edit; `edition::has_capability` reads it. The all-languages build has every capability.
 - `crates/daedalus-core/build.rs` turns it into constants in `daedalus_core::edition` (`EDITION_ID`, `EDITION_SLUG`, `PRODUCT_NAME`, `APP_ID`, `ACCENT_HEX`, `ACCENT_RGB`, `DEFAULT_CONFIG_DIR`/`_DATA_DIR`/`_CACHE_DIR`, `LANGUAGES`, `TOOL_WINDOWS`, `EDITIONS`).
 - The packaging scripts read the same file.
 - Adding an edition: add a row, an `edition-<slug>` feature in `daedalus-core` and `daedalus-app`, and a badge in `scripts/make-icons.py`.

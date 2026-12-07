@@ -230,6 +230,8 @@ impl ProblemsState {
 
 /// Lines kept in the Run console.
 pub const CONSOLE_LIMIT: usize = 50_000;
+/// Temporary run configurations (Run Live Edit on a file) kept at once.
+pub const MAX_TEMPORARY_CONFIGS: usize = 5;
 
 #[derive(Clone, Debug, Default)]
 pub struct RunState {
@@ -275,6 +277,11 @@ pub enum Queued {
     /// Start debugging the selected configuration (after its before-launch
     /// steps).
     Debug,
+    /// A Live Edit server, as the run (Stop ends it).
+    Live {
+        launch: crate::live_edit::LiveLaunch,
+        show_run: bool,
+    },
 }
 
 /// Run/Debug Configurations dialog draft.
@@ -687,8 +694,6 @@ pub struct AppState {
     pub find: crate::text_ops::FindState,
     /// The Website tool window's site.
     pub website: crate::website_state::WebsiteUi,
-    /// Live Edit: the running server's root URL.
-    pub live_url: Option<String>,
     /// The Diff window's content while it is open.
     pub diff: Option<crate::git_ui::DiffView>,
     pub structure_view: StructureView,
@@ -797,35 +802,6 @@ impl AppState {
         }
         self.editors.push(tab);
         self.active_editor = Some(self.editors.len() - 1);
-    }
-
-    /// Live Edit for `file` (an HTML page) or the project's web root.
-    /// Without a file: the active tab when it is an HTML page, else the project.
-    fn live_edit(&mut self, file: Option<PathBuf>) -> Option<Command> {
-        if !self.config.plugins.is_enabled(crate::plugins::LIVE_EDIT) {
-            self.report("Live Edit is off: turn it on in Plugins (Daedalus)", true);
-            return None;
-        }
-        let file = file.or_else(|| {
-            let path = self.active_tab()?.path.clone()?;
-            let ext = path.extension()?.to_string_lossy().to_ascii_lowercase();
-            matches!(ext.as_str(), "html" | "htm" | "xhtml").then_some(path)
-        });
-        let project = self.project.root.clone();
-        let (root, open) = match (file, project) {
-            (Some(f), Some(p)) if f.starts_with(&p) => {
-                // The web root when the page is in it, so `/style.css` links work.
-                let web = crate::live_edit::web_root(&p);
-                (if f.starts_with(&web) { web } else { p }, Some(f))
-            }
-            (Some(f), _) => (f.parent()?.to_path_buf(), Some(f)),
-            (None, Some(p)) => (crate::live_edit::web_root(&p), None),
-            (None, None) => {
-                self.report("Open a project or an HTML file to use Live Edit", true);
-                return None;
-            }
-        };
-        Some(Command::StartLive { root, open })
     }
 
     pub fn report(&mut self, message: impl Into<String>, error: bool) {
@@ -1472,15 +1448,17 @@ impl AppState {
                     self.delete_path(&path);
                 }
             }
-            Command::LiveEdit(file) => return self.live_edit(file),
-            Command::LiveStatus(url) => {
-                if let Some(u) = &url {
-                    self.report(
-                        format!("Live Edit at {u}: the browser follows your edits, no save needed"),
-                        false,
-                    );
-                }
-                self.live_url = url;
+            Command::RunLiveEdit(file) => self.run_live_edit(file),
+            Command::LiveRunStarted { url } => {
+                self.run.push_line(ConsoleLine::new(
+                    ConsoleKind::Info,
+                    format!("Live Edit is running at {url}"),
+                ));
+                self.run.push_line(ConsoleLine::new(
+                    ConsoleKind::Dim,
+                    "The browser follows your unsaved edits: stylesheets swap in place, other changes reload the page. Stop (Ctrl+F2) shuts the server down.",
+                ));
+                self.report(format!("Live Edit at {url}"), false);
             }
             Command::TreeChangedOnDisk => {
                 self.reload_tree();
@@ -1869,8 +1847,7 @@ impl AppState {
             | Command::ProbeSdks
             | Command::InstallToolchain { .. }
             | Command::OpenExternally(_)
-            | Command::StartLive { .. }
-            | Command::StopLive
+            | Command::StartLiveRun(_)
             | Command::VcsRefresh(_)
             | Command::DbLoad(_)
             | Command::GradleLoadTasks(_)
@@ -2058,10 +2035,24 @@ impl AppState {
     ) -> Result<Vec<Queued>, String> {
         let macros = self.launch_macros();
         let mut out = Vec::with_capacity(cfg.before_launch.len());
-        let queued = |launch: run::Launch| Queued::Launch {
-            name: launch.name.clone(),
-            launch,
-            show_run: cfg.activate_tool_window,
+        // A Live Edit server has no process environment: its variables and
+        // .env file go to its before-launch steps (a Vite or Tailwind build).
+        let inherited = if cfg.kind == run::RunKind::LiveEdit {
+            cfg.env_pairs(root, &macros)?
+        } else {
+            Vec::new()
+        };
+        let queued = |mut launch: run::Launch| {
+            for (k, v) in &inherited {
+                if !launch.env.iter().any(|(old, _)| old == k) {
+                    launch.env.push((k.clone(), v.clone()));
+                }
+            }
+            Queued::Launch {
+                name: launch.name.clone(),
+                launch,
+                show_run: cfg.activate_tool_window,
+            }
         };
         for step in &cfg.before_launch {
             match step {
@@ -2119,6 +2110,7 @@ impl AppState {
                 show_run,
             }) => self.launch_step(&name, launch, show_run),
             Some(Queued::Debug) => self.start_debug_now(),
+            Some(Queued::Live { launch, show_run }) => self.launch_live_step(launch, show_run),
             None => {}
         }
     }
@@ -2177,8 +2169,23 @@ impl AppState {
             }
             return;
         }
-        let launch = match cfg.launch_with(&root, &self.config, &self.launch_macros()) {
-            Ok(l) => l,
+        let macros = self.launch_macros();
+        let main = if cfg.kind == run::RunKind::LiveEdit {
+            cfg.live_launch_with(&root, &macros)
+                .map(|launch| Queued::Live {
+                    launch,
+                    show_run: cfg.activate_tool_window,
+                })
+        } else {
+            cfg.launch_with(&root, &self.config, &macros)
+                .map(|launch| Queued::Launch {
+                    name: cfg.name.clone(),
+                    launch,
+                    show_run: cfg.activate_tool_window,
+                })
+        };
+        let main = match main {
+            Ok(q) => q,
             Err(e) => {
                 self.report(format!("Cannot run {}: {e}", cfg.name), true);
                 return;
@@ -2194,16 +2201,59 @@ impl AppState {
         if cfg.save_before_launch && !self.save_all() {
             return;
         }
-        if steps.is_empty() {
-            self.launch_adhoc(&cfg.name, launch, cfg.activate_tool_window);
+        steps.push(main);
+        self.run_queue(steps);
+    }
+
+    /// Run Live Edit on an HTML file: reuse the Live Edit configuration
+    /// for that page, or add a temporary one (never saved; the oldest of
+    /// [`MAX_TEMPORARY_CONFIGS`] goes), select it and run it.
+    fn run_live_edit(&mut self, file: PathBuf) {
+        if !run::RunKind::LiveEdit.in_edition() {
+            self.report(
+                format!("Live Edit is not part of {}", crate::edition::PRODUCT_NAME),
+                true,
+            );
             return;
         }
-        steps.push(Queued::Launch {
-            name: cfg.name.clone(),
-            launch,
-            show_run: cfg.activate_tool_window,
-        });
-        self.run_queue(steps);
+        let Some(root) = self.project.root.clone() else {
+            self.report("Open a project to use Live Edit", true);
+            return;
+        };
+        let mut fresh = RunConfig::live_edit_for(&file, &root);
+        let same = |c: &RunConfig| {
+            c.kind == run::RunKind::LiveEdit
+                && c.live.mode == run::LiveEditMode::Serve
+                && c.live.target == fresh.live.target
+        };
+        let i = match self.run.configs.iter().position(same) {
+            Some(i) => i,
+            None => {
+                while self.run.configs.iter().filter(|c| c.temporary).count()
+                    >= MAX_TEMPORARY_CONFIGS
+                {
+                    if let Some(old) = self.run.configs.iter().position(|c| c.temporary) {
+                        self.run.configs.remove(old);
+                    }
+                }
+                let base = fresh.name.clone();
+                fresh.name = (1..)
+                    .map(|n| {
+                        if n == 1 {
+                            base.clone()
+                        } else {
+                            format!("{base} ({n})")
+                        }
+                    })
+                    .find(|n| !self.run.configs.iter().any(|c| &c.name == n))
+                    .unwrap_or(base);
+                self.run.configs.push(fresh);
+                self.run.configs.len() - 1
+            }
+        };
+        self.run.selected = i;
+        self.run.config_name = self.run.configs[i].name.clone();
+        self.start_run();
     }
 
     /// Run › Run Current File: save, then run the active file by its `#!`
@@ -2319,6 +2369,24 @@ impl AppState {
         self.launch_step(name, launch, show_run);
     }
 
+    /// Start the Live Edit server as the run: Running until Stop, with no
+    /// input box (it reads nothing).
+    fn launch_live_step(&mut self, launch: crate::live_edit::LiveLaunch, show_run: bool) {
+        self.run.config_name = launch.name.clone();
+        self.run.reset_io(&run::RunInput::Pipes);
+        self.run.accepts_input = false;
+        self.run.terminal = false;
+        self.run.push_line(ConsoleLine::new(
+            ConsoleKind::Dim,
+            format!("Live Edit: {}", launch.describe()),
+        ));
+        self.run.status = RunStatus::Running;
+        if show_run {
+            self.layout.bottom = Some(WindowId::Run);
+        }
+        self.effects.push(Command::StartLiveRun(launch));
+    }
+
     /// Start one process in the Run console, keeping what it shows.
     fn launch_step(&mut self, name: &str, launch: run::Launch, show_run: bool) {
         self.run.config_name = name.to_owned();
@@ -2338,9 +2406,16 @@ impl AppState {
         let Some(root) = self.project.root.clone() else {
             return false;
         };
+        // Temporary configurations (Run Live Edit on a file) are not kept.
         let file = run::RunFile {
             selected: self.run.config_name.clone(),
-            configs: self.run.configs.clone(),
+            configs: self
+                .run
+                .configs
+                .iter()
+                .filter(|c| !c.temporary)
+                .cloned()
+                .collect(),
         };
         match run::save(&root, &file) {
             Ok(()) => {
@@ -2384,6 +2459,7 @@ impl AppState {
                 if let Some(c) = d.current().cloned() {
                     let mut copy = c;
                     copy.name = format!("{} (copy)", copy.name);
+                    copy.temporary = false;
                     d.configs.insert(d.selected + 1, copy);
                     d.selected += 1;
                 }
@@ -2410,9 +2486,11 @@ impl AppState {
                     d.selected = j;
                 }
             }
-            RunConfigAction::Update(cfg) => {
+            RunConfigAction::Update(mut cfg) => {
                 if let Some(c) = d.configs.get_mut(d.selected) {
-                    *c = cfg;
+                    // Edited: a temporary configuration becomes a saved one.
+                    cfg.temporary = false;
+                    *c = *cfg;
                 }
             }
             RunConfigAction::Apply | RunConfigAction::Ok => {
@@ -4028,6 +4106,181 @@ mod tests {
     }
 
     #[test]
+    fn live_edit_is_a_run_configuration() {
+        let _langs = crate::edition::all_languages();
+        let dir = m6_dir("liveedit");
+        std::fs::create_dir_all(dir.join("site")).unwrap();
+        for page in ["index", "a", "b", "c", "d", "e", "f"] {
+            std::fs::write(dir.join(format!("site/{page}.html")), "<body></body>").unwrap();
+        }
+        std::fs::write(dir.join(".env"), "MODE=dev\n").unwrap();
+        let mut s = AppState::default();
+        s.apply(Command::OpenProject(dir.clone()));
+        let root = s.project.root.clone().unwrap();
+        let live = |fx: &[Command]| {
+            fx.iter().find_map(|c| match c {
+                Command::StartLiveRun(l) => Some(l.clone()),
+                _ => None,
+            })
+        };
+        let stop = |s: &mut AppState| {
+            assert_eq!(s.apply(Command::Stop), vec![Command::StopRun]);
+            s.apply(Command::RunFinished {
+                code: Some(0),
+                millis: 5,
+                stopped: true,
+            });
+            assert_ne!(s.run.status, RunStatus::Running);
+        };
+
+        let page = dir.join("site/index.html");
+        // Only Web, PHP, Lite (and the all-languages build) have Live Edit.
+        let expected =
+            crate::edition::current().is_none_or(|e| matches!(e.slug, "web" | "php" | "lite"));
+        assert_eq!(run::RunKind::LiveEdit.in_edition(), expected);
+        assert_eq!(
+            run::RunKind::offered().any(|k| k == run::RunKind::LiveEdit),
+            expected
+        );
+        if !expected {
+            assert!(s.apply(Command::RunLiveEdit(page)).is_empty());
+            assert!(s.status.error && s.run.status != RunStatus::Running);
+            let _ = std::fs::remove_dir_all(dir);
+            return;
+        }
+
+        // Right-click › Run Live Edit: a temporary configuration, selected
+        // and started; the Run console has no input box.
+        let before = s.run.configs.len();
+        let l = live(&s.apply(Command::RunLiveEdit(page.clone()))).expect("Live Edit started");
+        assert!(
+            l.open
+                .as_ref()
+                .is_some_and(|o| o.ends_with("site/index.html"))
+        );
+        assert_eq!(l.root, root, "no web root folder: the project is served");
+        assert!(l.open_browser && l.port == 0 && l.proxy.is_none());
+        let cfg = s.run.configs.last().unwrap().clone();
+        assert!(cfg.temporary && cfg.kind == run::RunKind::LiveEdit);
+        assert_eq!(cfg.live.target, "$PROJECT_DIR$/site/index.html");
+        assert_eq!(
+            (s.run.configs.len(), s.run.config_name.as_str()),
+            (before + 1, "index.html")
+        );
+        assert_eq!(s.run.status, RunStatus::Running);
+        assert!(!s.run.accepts_input);
+        s.apply(Command::LiveRunStarted {
+            url: "http://127.0.0.1:5173/site/index.html".into(),
+        });
+        assert!(
+            s.run
+                .console
+                .iter()
+                .any(|l| l.text.ends_with("http://127.0.0.1:5173/site/index.html"))
+        );
+        stop(&mut s);
+
+        // The same page again reuses it.
+        assert!(live(&s.apply(Command::RunLiveEdit(page.clone()))).is_some());
+        assert_eq!(s.run.configs.len(), before + 1);
+        stop(&mut s);
+
+        // At most MAX_TEMPORARY_CONFIGS temporary ones: the oldest goes.
+        for p in ["a", "b", "c", "d", "e", "f"] {
+            assert!(
+                live(&s.apply(Command::RunLiveEdit(dir.join(format!("site/{p}.html"))))).is_some()
+            );
+            stop(&mut s);
+        }
+        let temps: Vec<&str> = s
+            .run
+            .configs
+            .iter()
+            .filter(|c| c.temporary)
+            .map(|c| c.name.as_str())
+            .collect();
+        assert_eq!(temps, ["b.html", "c.html", "d.html", "e.html", "f.html"]);
+
+        // Never written to run.toml; editing one in the dialog keeps it.
+        s.apply(Command::ShowWindow(WindowId::RunConfigurations));
+        let i = s
+            .run
+            .configs
+            .iter()
+            .position(|c| c.name == "f.html")
+            .unwrap();
+        s.apply(Command::RunConfigs(RunConfigAction::Select(i)));
+        let mut edited = s.run_dialog.as_ref().unwrap().current().unwrap().clone();
+        edited.live.port = 5500;
+        s.apply(Command::RunConfigs(RunConfigAction::Update(Box::new(
+            edited,
+        ))));
+        s.apply(Command::RunConfigs(RunConfigAction::Apply));
+        let saved = run::load(&root).unwrap().unwrap();
+        let names: Vec<&str> = saved.configs.iter().map(|c| c.name.as_str()).collect();
+        assert!(
+            names.contains(&"f.html") && !names.contains(&"e.html"),
+            "{names:?}"
+        );
+        assert_eq!(
+            saved
+                .configs
+                .iter()
+                .find(|c| c.name == "f.html")
+                .unwrap()
+                .live
+                .port,
+            5500
+        );
+        s.apply(Command::CloseWindow(WindowId::RunConfigurations));
+
+        // Its environment goes to the before-launch steps; a missing .env
+        // stops Run before anything starts.
+        let mut site = RunConfig::new("site", run::RunKind::LiveEdit);
+        site.env_file = "$PROJECT_DIR$/.env".into();
+        site.env = "EXTRA=1".into();
+        site.before_launch = vec![run::BeforeLaunch::Command("true".into())];
+        let mut other = RunConfig::new("other", run::RunKind::Shell);
+        other.command = "true".into();
+        other.before_launch = vec![run::BeforeLaunch::RunConfig("site".into())];
+        s.run.configs = vec![site.clone(), other];
+        s.run.selected = 0;
+        let fx = s.apply(Command::Run);
+        let step = fx
+            .iter()
+            .find_map(|c| match c {
+                Command::StartRun(l) => Some(l.clone()),
+                _ => None,
+            })
+            .expect("before-launch step");
+        assert!(step.env.contains(&("MODE".into(), "dev".into())));
+        assert!(step.env.contains(&("EXTRA".into(), "1".into())));
+        let fx = s.apply(Command::RunFinished {
+            code: Some(0),
+            millis: 5,
+            stopped: false,
+        });
+        let l = live(&fx).expect("server after the step");
+        assert_eq!(l.root, root);
+        stop(&mut s);
+        s.run.configs[0].env_file = "missing.env".into();
+        assert!(s.apply(Command::Run).is_empty());
+        assert!(s.status.error && s.status.activity.contains("missing.env"));
+        assert_ne!(s.run.status, RunStatus::Running);
+
+        // A Live Edit server cannot be another configuration's step.
+        s.run.configs[0].env_file.clear();
+        s.run.selected = 1;
+        assert!(s.apply(Command::Run).is_empty());
+        assert!(
+            s.status.activity.contains("Live Edit server"),
+            "{}",
+            s.status.activity
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn run_configurations_dialog_edits_and_persists() {
         // Shared code, exercised with every language.
         let _langs = crate::edition::all_languages();
@@ -4047,7 +4300,7 @@ mod tests {
         assert!(s.status.error);
         assert_eq!(s.dialog, Some(WindowId::RunConfigurations));
         c.command = "echo hi".into();
-        s.apply(Command::RunConfigs(RunConfigAction::Update(c)));
+        s.apply(Command::RunConfigs(RunConfigAction::Update(Box::new(c))));
         s.apply(Command::RunConfigs(RunConfigAction::MoveUp));
         assert_eq!(
             s.run_dialog.as_ref().unwrap().selected,
