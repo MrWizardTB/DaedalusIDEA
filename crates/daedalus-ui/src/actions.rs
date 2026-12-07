@@ -262,7 +262,8 @@ fn all_menus() -> Vec<(&'static str, Vec<MenuEntry>)> {
                 MenuEntry::Separator,
                 act("Save", Command::Save, ks(CTRL, Key::S)),
                 act("Save All", Command::SaveAll, ks(or(CTRL, SHIFT), Key::S)),
-                act("Close Tab", Command::CloseActiveTab, ks(CTRL, Key::W)),
+                // Ctrl+W is Extend Selection, as in JetBrains IDEs.
+                act("Close Tab", Command::CloseActiveTab, ks(CTRL, Key::F4)),
                 MenuEntry::Separator,
                 hinted(
                     "Rename File…",
@@ -300,6 +301,16 @@ fn all_menus() -> Vec<(&'static str, Vec<MenuEntry>)> {
                     "Select All",
                     Command::Edit(EditorAction::SelectAll),
                     ks(CTRL, Key::A),
+                ),
+                act(
+                    "Extend Selection",
+                    Command::Edit(EditorAction::ExtendSelection),
+                    ks(CTRL, Key::W),
+                ),
+                act(
+                    "Shrink Selection",
+                    Command::Edit(EditorAction::ShrinkSelection),
+                    ks(or(CTRL, SHIFT), Key::W),
                 ),
                 MenuEntry::Separator,
                 act(

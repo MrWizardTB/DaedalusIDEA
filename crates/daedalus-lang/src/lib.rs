@@ -6,6 +6,7 @@
 pub mod buffer;
 pub mod diff;
 pub mod edition;
+pub mod expand;
 pub mod file_ops;
 pub mod file_templates;
 pub mod index;
