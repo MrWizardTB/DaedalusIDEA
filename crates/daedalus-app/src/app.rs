@@ -114,6 +114,10 @@ impl DaedalusApp {
             .map(|ppp| ppp / cc.egui_ctx.native_pixels_per_point().unwrap_or(1.0))
             .unwrap_or(1.0);
         let mut state = AppState::default();
+        // Local History: a folder name only; opened on the first save.
+        if let Some(dirs) = daedalus_core::edition::Dirs::current() {
+            state.enable_history(dirs.data.join("history"));
+        }
         let config_path = config::config_path();
         match config_path.as_deref().map(Config::load_lenient) {
             Some(Ok((c, reset))) => {

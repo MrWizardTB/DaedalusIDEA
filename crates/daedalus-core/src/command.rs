@@ -52,6 +52,8 @@ pub enum WindowId {
     /// Daedalus Academy: the lesson beside the editor, the catalog and
     /// Educator Studio (right; Academy edition only).
     Academy,
+    /// Earlier versions of the active file: compare and restore (bottom).
+    LocalHistory,
 }
 
 /// Where a window is shown.
@@ -91,7 +93,7 @@ impl WindowId {
         crate::edition::tool_window_mounted(key)
     }
 
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
         Self::Welcome,
         Self::NewProject,
         Self::Settings,
@@ -116,6 +118,7 @@ impl WindowId {
         Self::Usages,
         Self::Website,
         Self::Academy,
+        Self::LocalHistory,
     ];
 
     pub fn title(self) -> &'static str {
@@ -144,6 +147,7 @@ impl WindowId {
             Self::Usages => "Usages",
             Self::Website => "Website",
             Self::Academy => "Academy",
+            Self::LocalHistory => "Local History",
         }
     }
 
@@ -165,7 +169,8 @@ impl WindowId {
             | Self::Problems
             | Self::Debugger
             | Self::Profiler
-            | Self::Usages => Placement::Bottom,
+            | Self::Usages
+            | Self::LocalHistory => Placement::Bottom,
             Self::Gradle
             | Self::Maven
             | Self::Cargo
@@ -195,7 +200,8 @@ impl WindowId {
             | Self::Database
             | Self::Plugins
             | Self::Website
-            | Self::Academy => 8,
+            | Self::Academy
+            | Self::LocalHistory => 8,
         }
     }
 }
@@ -740,6 +746,8 @@ pub enum Command {
     /// Daedalus Academy (edition-academy only).
     #[cfg(feature = "academy")]
     Academy(crate::academy_state::AcademyAction),
+    /// File › Local History.
+    History(crate::history_state::HistoryAction),
     Maven(MavenAction),
     Cargo(CargoAction),
     /// Detect every plugin in the background (effect for the app layer).
