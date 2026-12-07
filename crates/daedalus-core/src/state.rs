@@ -1291,7 +1291,7 @@ impl AppState {
                 target: Target::File(root.join(rel)),
             });
         }
-        for d in settings_reg::DEFS {
+        for d in settings_reg::DEFS.iter().filter(|d| d.page.in_edition()) {
             let crumb = d.page.breadcrumb();
             let trail = if crumb.is_empty() {
                 d.page.title().to_owned()
@@ -1306,7 +1306,7 @@ impl AppState {
                 target: Target::Settings(d.page),
             });
         }
-        for page in SettingsPage::ALL {
+        for page in SettingsPage::ALL.into_iter().filter(|p| p.in_edition()) {
             out.push(Candidate {
                 category: Category::Settings,
                 badge: 'P',
@@ -1319,6 +1319,11 @@ impl AppState {
     }
 
     pub(crate) fn apply_inner(&mut self, cmd: Command) -> Option<Command> {
+        // Education edition: the professional tools do nothing (see
+        // `Command::in_edition`), whatever sent the command.
+        if !cmd.in_edition() {
+            return None;
+        }
         match cmd {
             Command::OpenProjectDialog => self.open_dialog = Some(BrowsePurpose::OpenProject),
             Command::BrowseFolder(p) => self.open_dialog = Some(p),
@@ -1332,7 +1337,11 @@ impl AppState {
             Command::OpenFileAt { path, line } => self.open_file_at(&path, Some(line)),
             Command::ShowSettingsPage(page) => {
                 self.show_window(WindowId::Settings);
-                self.settings.page = page;
+                self.settings.page = if page.in_edition() {
+                    page
+                } else {
+                    SettingsPage::default()
+                };
             }
             Command::SelectSettingsPage(page) => self.settings.page = page,
             Command::SetSetting { id, value } => {
@@ -2281,10 +2290,17 @@ impl AppState {
             .or(self.run.configs.first())
             .cloned()
         else {
-            self.report(
-                "Nothing to run: add a configuration in Run › Edit Configurations…",
-                true,
-            );
+            // No configuration (yet): run the open file, as Run Current File.
+            if self.active_editor.is_some() {
+                self.run_current_file();
+            } else if WindowId::RunConfigurations.in_edition() {
+                self.report(
+                    "Nothing to run: add a configuration in Run › Edit Configurations…",
+                    true,
+                );
+            } else {
+                self.report("Nothing to run: open a file first", true);
+            }
             return;
         };
         if self.run.status == RunStatus::Running {
@@ -3657,6 +3673,10 @@ mod tests {
 
     #[test]
     fn terminal_sessions_lifecycle() {
+        // Not in Daedalus Academy (education edition).
+        if crate::edition::is_edu() {
+            return;
+        }
         let mut s = AppState::default();
         let fx = s.apply(Command::ShowWindow(WindowId::Terminal));
         assert_eq!(
@@ -3853,6 +3873,10 @@ mod tests {
 
     #[test]
     fn build_queue_runs_steps_in_order_and_stops_at_a_failure() {
+        // Not in Daedalus Academy (education edition).
+        if crate::edition::is_edu() {
+            return;
+        }
         let _langs = crate::edition::all_languages();
         let dir = std::env::temp_dir().join(format!("daedalus-buildq-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -4270,6 +4294,10 @@ mod tests {
 
     #[test]
     fn wizard_steps_create_and_opens_the_new_project() {
+        // Not in Daedalus Academy (education edition).
+        if crate::edition::is_edu() {
+            return;
+        }
         // Shared code, exercised with every language.
         let _langs = crate::edition::all_languages();
         let parent = m6_dir("wizard");
@@ -4499,6 +4527,10 @@ mod tests {
 
     #[test]
     fn run_configurations_dialog_edits_and_persists() {
+        // Not in Daedalus Academy (education edition).
+        if crate::edition::is_edu() {
+            return;
+        }
         // Shared code, exercised with every language.
         let _langs = crate::edition::all_languages();
         let dir = m6_dir("runcfg");
@@ -4565,6 +4597,10 @@ mod tests {
 
     #[test]
     fn project_structure_apply_rewrites_and_reloads_tab() {
+        // Not in Daedalus Academy (education edition).
+        if crate::edition::is_edu() {
+            return;
+        }
         let dir = m6_dir("structure");
         let manifest = dir.join("Cargo.toml");
         std::fs::write(

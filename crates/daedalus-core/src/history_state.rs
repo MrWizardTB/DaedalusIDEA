@@ -207,6 +207,10 @@ mod tests {
     /// history is off.
     #[test]
     fn save_list_compare_restore() {
+        // Not in Daedalus Academy (education edition).
+        if crate::edition::is_edu() {
+            return;
+        }
         let root = tmp("flow");
         let file = root.join("notes.txt");
         std::fs::write(&file, "first\n").unwrap();

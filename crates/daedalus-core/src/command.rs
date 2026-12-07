@@ -77,6 +77,29 @@ impl WindowId {
     /// Whether this window exists in this edition (optional tool windows:
     /// Gradle, Maven, Cargo, Database).
     pub fn in_edition(self) -> bool {
+        // Daedalus Academy (education edition): learning only, no
+        // professional tool windows. This gate also covers menus, keys,
+        // Search Everywhere and layouts saved by an earlier version.
+        if crate::edition::is_edu()
+            && matches!(
+                self,
+                Self::VersionControl
+                    | Self::Diff
+                    | Self::Debugger
+                    | Self::Profiler
+                    | Self::Terminal
+                    | Self::LocalHistory
+                    | Self::Bookmarks
+                    | Self::Structure
+                    | Self::Usages
+                    | Self::RunConfigurations
+                    | Self::ProjectStructure
+                    | Self::Plugins
+                    | Self::NewProject
+            )
+        {
+            return false;
+        }
         let key = match self {
             Self::Gradle => "gradle",
             Self::Maven => "maven",
@@ -1082,6 +1105,32 @@ pub enum Command {
 #[derive(Debug, Default)]
 pub struct CommandBus {
     queue: VecDeque<Command>,
+}
+
+impl Command {
+    /// Whether the command does anything in this edition. The education
+    /// edition (Daedalus Academy) drops the professional tools: projects
+    /// of your own, build tools, the debugger and profiler, Git, Local
+    /// History, bookmarks and Find Usages. Menus and the keymap leave these
+    /// out, and `AppState::apply` ignores them.
+    pub fn in_edition(&self) -> bool {
+        match self {
+            Self::ShowWindow(w) | Self::ToggleWindow(w) => w.in_edition(),
+            _ if !crate::edition::is_edu() => true,
+            Self::NewProject
+            | Self::OpenProjectDialog
+            | Self::Build(_)
+            | Self::Bookmark(_)
+            | Self::Profiler(_)
+            | Self::History(_)
+            | Self::Vcs(_)
+            | Self::Debug(_)
+            | Self::LintProject
+            | Self::TestProject
+            | Self::Insight(InsightAction::FindUsages) => false,
+            _ => true,
+        }
+    }
 }
 
 impl CommandBus {

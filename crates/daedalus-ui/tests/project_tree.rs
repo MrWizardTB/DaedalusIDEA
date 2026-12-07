@@ -288,6 +288,10 @@ fn new_from_template_fills_in_the_variables() {
 
 #[test]
 fn settings_pages_for_servers_and_templates() {
+    // Not in Daedalus Academy (education edition).
+    if daedalus_core::edition::is_edu() {
+        return;
+    }
     use daedalus_core::settings::SettingsPage;
     let mut state = AppState::default();
     state.welcome = false;

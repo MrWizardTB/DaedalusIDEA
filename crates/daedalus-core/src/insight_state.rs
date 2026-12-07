@@ -1235,6 +1235,10 @@ mod tests {
 
     #[test]
     fn find_usages_rename_and_highlights_go_through_the_server() {
+        // Not in Daedalus Academy (education edition).
+        if crate::edition::is_edu() {
+            return;
+        }
         let _langs = crate::edition::all_languages();
         let mut s = state_with("fn carve() {}\nfn main() { carve(); }\n", "a.rs");
         // Without a server each one says what it needs.

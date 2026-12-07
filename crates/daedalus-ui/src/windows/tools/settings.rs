@@ -100,7 +100,7 @@ fn nav_tree(ui: &mut Ui, page: SettingsPage, filter: &mut String, bus: &mut Comm
     );
     ui.add_space(10.0);
     ui.spacing_mut().item_spacing.y = 2.0;
-    for p in SettingsPage::ALL {
+    for p in SettingsPage::ALL.into_iter().filter(|p| p.in_edition()) {
         // A parent stays visible while any of its children match.
         let visible = page_matches(p, filter)
             || SettingsPage::ALL

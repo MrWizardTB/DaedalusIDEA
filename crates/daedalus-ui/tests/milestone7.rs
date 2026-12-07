@@ -146,6 +146,10 @@ fn repo() -> PathBuf {
 
 #[test]
 fn git_window_lists_log_and_changes_and_opens_a_diff() {
+    // Daedalus Academy has no Git or bookmarks (education edition).
+    if daedalus_core::edition::is_edu() {
+        return;
+    }
     let dir = repo();
     let mut state = AppState::default();
     state.apply(Command::OpenProject(dir.clone()));
@@ -218,6 +222,10 @@ fn git_window_lists_log_and_changes_and_opens_a_diff() {
 
 #[test]
 fn bookmarks_window_groups_numbered_and_unnumbered() {
+    // Daedalus Academy has no Git or bookmarks (education edition).
+    if daedalus_core::edition::is_edu() {
+        return;
+    }
     let dir = std::env::temp_dir().join(format!("daedalus-ui-bm-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("src")).unwrap();
@@ -277,6 +285,10 @@ fn bookmarks_window_groups_numbered_and_unnumbered() {
 
 #[test]
 fn git_window_stash_and_remotes_tabs() {
+    // Daedalus Academy has no Git or bookmarks (education edition).
+    if daedalus_core::edition::is_edu() {
+        return;
+    }
     let dir = std::env::temp_dir().join(format!("daedalus-ui-m7-stash-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();

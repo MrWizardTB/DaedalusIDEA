@@ -128,6 +128,10 @@ fn cargo_project(name: &str) -> PathBuf {
 
 #[test]
 fn welcome_lists_recents_and_wizard_creates_a_project() {
+    // Daedalus Academy has no projects of your own (education edition).
+    if daedalus_core::edition::is_edu() {
+        return;
+    }
     let recent = cargo_project("recent");
     let parent = tmp("parent");
     let mut state = AppState::default();
@@ -265,6 +269,10 @@ fn academy_library_opens_a_tutorial() {
 
 #[test]
 fn run_configurations_and_project_structure_render_real_data() {
+    // Daedalus Academy has no projects of your own (education edition).
+    if daedalus_core::edition::is_edu() {
+        return;
+    }
     let dir = cargo_project("dialogs");
     let mut state = AppState::default();
     state.apply(Command::OpenProject(dir.clone()));
@@ -307,6 +315,10 @@ fn run_configurations_and_project_structure_render_real_data() {
 /// tree preview. Nothing from another edition shows.
 #[test]
 fn new_project_wizard_has_the_idea_layout() {
+    // Daedalus Academy has no projects of your own (education edition).
+    if daedalus_core::edition::is_edu() {
+        return;
+    }
     use daedalus_core::new_project::{Template, new_project_languages};
     let parent = tmp("idea-wizard");
     let mut state = AppState::default();

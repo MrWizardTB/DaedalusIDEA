@@ -66,3 +66,6 @@ jobs:
         run: cargo clippy -q -p daedalus-app --no-default-features --features "edition-${{ matrix.edition }}" -- -D warnings
       - name: Edition tests
         run: cargo test -q -p daedalus-core -p daedalus-lang --no-default-features --features "daedalus-core/edition-${{ matrix.edition }}"
+      - name: Education edition UI tests (menus, keys, windows)
+        if: matrix.edition == 'academy'
+        run: cargo test -q -p daedalus-ui --no-default-features --features "academy,daedalus-core/edition-academy" --tests

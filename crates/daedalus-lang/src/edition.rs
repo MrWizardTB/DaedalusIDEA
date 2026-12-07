@@ -371,6 +371,12 @@ pub fn as_edition<R>(slug: &str, f: impl FnOnce() -> R) -> R {
     f()
 }
 
+/// The education edition (Daedalus Academy): a learning-only IDE without
+/// the professional tools (Git, debugger, build tools, terminal, plugins).
+pub fn is_edu() -> bool {
+    has_capability("edu")
+}
+
 /// Whether a language list applies at all (false in the all-languages build).
 pub fn is_curated() -> bool {
     language_edition().is_some_and(|e| !e.languages.is_empty())

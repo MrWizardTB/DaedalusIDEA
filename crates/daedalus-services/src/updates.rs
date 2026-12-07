@@ -26,6 +26,33 @@ pub struct Feed {
     pub latest: String,
     pub products: BTreeMap<String, Product>,
     pub releases: Vec<Release>,
+    /// `beta` / `alpha` → slug → the product's newer prerelease on that
+    /// channel. `products` stays the Stable channel (and what clients
+    /// before 5.0 read).
+    pub channels: BTreeMap<String, BTreeMap<String, Product>>,
+}
+
+/// Release channels, most stable first (Settings › Tools › Updates).
+pub const CHANNELS: [&str; 3] = ["stable", "beta", "alpha"];
+
+/// The channel a version belongs to: `5.0.0-alpha.2` → alpha,
+/// `5.0.0-beta.1` / `-rc.1` → beta, `4.3.1` → stable.
+pub fn channel_of(version: &str) -> &'static str {
+    match pre_release(version) {
+        None => "stable",
+        Some(p) if p.starts_with("alpha") => "alpha",
+        Some(_) => "beta",
+    }
+}
+
+/// The channel to follow: the user's choice, or (none made) the running
+/// version's own channel, so a beta build keeps getting betas.
+pub fn effective_channel<'a>(chosen: &'a str, current: &str) -> &'a str {
+    if CHANNELS.contains(&chosen) {
+        chosen
+    } else {
+        channel_of(current)
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -154,12 +181,33 @@ pub fn current_os() -> &'static str {
     }
 }
 
-/// The update for product `slug` running `current`, if the feed has a newer one.
-pub fn evaluate(feed: &Feed, slug: &str, current: &str, os: &str) -> Option<UpdateInfo> {
+/// The update for product `slug` running `current` on `channel`, if the
+/// feed has a newer one. Beta also takes stable releases, alpha both: the
+/// newest wins (5.0.0 > 5.0.0-beta.2).
+pub fn evaluate(
+    feed: &Feed,
+    slug: &str,
+    current: &str,
+    os: &str,
+    channel: &str,
+) -> Option<UpdateInfo> {
     if feed.schema > SCHEMA {
         return None;
     }
-    let product = feed.products.get(slug)?;
+    let mut product: Option<&Product> = feed.products.get(slug);
+    let wanted: &[&str] = match channel {
+        "alpha" => &["beta", "alpha"],
+        "beta" => &["beta"],
+        _ => &[],
+    };
+    for ch in wanted {
+        if let Some(p) = feed.channels.get(*ch).and_then(|m| m.get(slug))
+            && product.is_none_or(|q| is_newer(&p.version, &q.version))
+        {
+            product = Some(p);
+        }
+    }
+    let product = product?;
     if !is_newer(&product.version, current) {
         return None;
     }
@@ -196,14 +244,20 @@ pub fn parse_feed(text: &str) -> Result<Feed, String> {
 /// Download the feed and look for an update of `slug`.
 /// `DAEDALUS_UPDATE_FEED=<file>` reads a local feed instead (to try a feed
 /// before publishing it; installing still downloads over HTTPS).
-pub fn check(slug: &str, current: &str) -> Result<Option<UpdateInfo>, String> {
+pub fn check(slug: &str, current: &str, channel: &str) -> Result<Option<UpdateInfo>, String> {
     let text = match std::env::var_os("DAEDALUS_UPDATE_FEED") {
         Some(file) => std::fs::read_to_string(&file)
             .map_err(|e| format!("{}: {e}", Path::new(&file).display()))?,
         None => fetch_text(FEED_URL)?,
     };
     let feed = parse_feed(&text)?;
-    Ok(evaluate(&feed, slug, current, current_os()))
+    Ok(evaluate(
+        &feed,
+        slug,
+        current,
+        current_os(),
+        effective_channel(channel, current),
+    ))
 }
 
 /// This edition's product slug and version.
@@ -481,7 +535,7 @@ mod tests {
     #[test]
     fn finds_the_update_and_its_notes() {
         let feed = parse_feed(FEED).unwrap();
-        let u = evaluate(&feed, "rust", "4.0.0", "linux").unwrap();
+        let u = evaluate(&feed, "rust", "4.0.0", "linux", "stable").unwrap();
         assert_eq!(u.version, "4.1.0");
         assert_eq!(u.releases.len(), 1);
         let texts: Vec<_> = u.releases[0]
@@ -491,10 +545,10 @@ mod tests {
             .collect();
         assert_eq!(texts, ["stdin", "rust only"]);
         assert_eq!(u.asset.unwrap().file, "a.tar.gz");
-        assert!(evaluate(&feed, "rust", "4.1.0", "linux").is_none());
-        assert!(evaluate(&feed, "go", "4.0.0", "linux").is_none());
+        assert!(evaluate(&feed, "rust", "4.1.0", "linux", "stable").is_none());
+        assert!(evaluate(&feed, "go", "4.0.0", "linux", "stable").is_none());
         assert!(
-            evaluate(&feed, "rust", "4.0.0", "windows")
+            evaluate(&feed, "rust", "4.0.0", "windows", "stable")
                 .unwrap()
                 .asset
                 .is_none()
@@ -502,10 +556,61 @@ mod tests {
     }
 
     #[test]
+    fn channels_offer_prereleases_only_to_those_who_ask() {
+        let mut feed = parse_feed(FEED).unwrap();
+        let beta = |v: &str| Product {
+            version: v.into(),
+            ..feed.products["rust"].clone()
+        };
+        let betas = BTreeMap::from([("rust".to_owned(), beta("5.0.0-beta.2"))]);
+        let alphas = BTreeMap::from([("rust".to_owned(), beta("5.0.0-alpha.9"))]);
+        feed.channels.insert("beta".into(), betas);
+        feed.channels.insert("alpha".into(), alphas);
+        fn offered(feed: &Feed, cur: &str, ch: &str) -> Option<String> {
+            evaluate(feed, "rust", cur, "linux", ch).map(|u| u.version)
+        }
+        // Stable never sees a prerelease.
+        assert_eq!(offered(&feed, "4.0.0", "stable").as_deref(), Some("4.1.0"));
+        // Beta takes the newest of beta and stable; alpha of all three.
+        assert_eq!(
+            offered(&feed, "4.0.0", "beta").as_deref(),
+            Some("5.0.0-beta.2")
+        );
+        assert_eq!(
+            offered(&feed, "4.0.0", "alpha").as_deref(),
+            Some("5.0.0-beta.2")
+        );
+        assert_eq!(offered(&feed, "5.0.0-beta.2", "beta"), None);
+        // A beta install is never offered an older stable (no downgrade).
+        assert_eq!(offered(&feed, "5.0.0-beta.1", "stable"), None);
+        // Once 5.0.0 is stable, beta users get it.
+        feed.products.get_mut("rust").unwrap().version = "5.0.0".into();
+        assert_eq!(
+            offered(&feed, "5.0.0-beta.2", "beta").as_deref(),
+            Some("5.0.0")
+        );
+    }
+
+    #[test]
+    fn channel_follows_the_running_version_until_chosen() {
+        assert_eq!(channel_of("4.3.1"), "stable");
+        assert_eq!(channel_of("5.0.0-beta.1"), "beta");
+        assert_eq!(channel_of("5.0.0-rc.1"), "beta");
+        assert_eq!(channel_of("5.0.0-alpha.2"), "alpha");
+        assert_eq!(effective_channel("", "5.0.0-beta.2"), "beta");
+        assert_eq!(effective_channel("", "4.3.1"), "stable");
+        assert_eq!(effective_channel("stable", "5.0.0-beta.2"), "stable");
+        // A feed with `channels` still reads (older clients ignore it).
+        let mut v: serde_json::Value = serde_json::from_str(FEED).unwrap();
+        v["channels"] = serde_json::json!({"beta": {}});
+        assert!(parse_feed(&v.to_string()).is_ok());
+    }
+
+    #[test]
     fn newer_schema_is_ignored() {
         let mut feed = parse_feed(FEED).unwrap();
         feed.schema = 99;
-        assert!(evaluate(&feed, "rust", "4.0.0", "linux").is_none());
+        assert!(evaluate(&feed, "rust", "4.0.0", "linux", "stable").is_none());
     }
 
     #[test]

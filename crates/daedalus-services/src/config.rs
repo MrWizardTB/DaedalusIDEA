@@ -193,6 +193,9 @@ pub struct UpdatesConfig {
     pub last_check: u64,
     /// A version the user chose to skip: not offered again automatically.
     pub skipped: String,
+    /// Release channel: `stable`, `beta` or `alpha`; empty: the running
+    /// version's own channel (see `updates::effective_channel`).
+    pub channel: String,
 }
 
 impl Default for UpdatesConfig {
@@ -201,6 +204,7 @@ impl Default for UpdatesConfig {
             check_on_start: true,
             last_check: 0,
             skipped: String::new(),
+            channel: String::new(),
         }
     }
 }

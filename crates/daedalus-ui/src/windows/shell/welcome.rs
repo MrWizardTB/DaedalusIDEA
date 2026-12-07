@@ -212,6 +212,9 @@ fn left_column(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
         if label == "Import Gradle project" && !gradle {
             continue;
         }
+        if cmd.as_ref().is_some_and(|c| !c.in_edition()) {
+            continue;
+        }
         let enabled = cmd.is_some();
         let resp = ui
             .add_enabled_ui(enabled, |ui| {
