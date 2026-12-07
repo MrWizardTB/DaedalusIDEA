@@ -167,10 +167,15 @@ fn header_bar(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
         {
             bus.push(Command::CloseWindow(WindowId::Welcome));
         }
-        if widgets::button(ui, ButtonKind::Secondary, "Open Project").clicked() {
+        // The education edition has no projects of your own.
+        if Command::OpenProjectDialog.in_edition()
+            && widgets::button(ui, ButtonKind::Secondary, "Open Project").clicked()
+        {
             bus.push(Command::OpenProjectDialog);
         }
-        if widgets::button(ui, ButtonKind::Secondary, "New Project").clicked() {
+        if Command::NewProject.in_edition()
+            && widgets::button(ui, ButtonKind::Secondary, "New Project").clicked()
+        {
             bus.push(Command::NewProject);
         }
         let w = 260.0f32.min(ui.available_width() - 8.0).max(120.0);

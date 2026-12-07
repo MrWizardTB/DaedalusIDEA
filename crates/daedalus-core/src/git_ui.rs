@@ -744,6 +744,10 @@ mod tests {
 
     #[test]
     fn a_failed_save_cancels_a_checkout() {
+        // Not in Daedalus Academy (education edition).
+        if crate::edition::is_edu() {
+            return;
+        }
         let dir = std::env::temp_dir().join(format!("daedalus-gitsave-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -778,6 +782,10 @@ mod tests {
 
     #[test]
     fn badges_commit_diff_and_revert_through_commands() {
+        // Not in Daedalus Academy (education edition).
+        if crate::edition::is_edu() {
+            return;
+        }
         let dir = std::env::temp_dir().join(format!("daedalus-gitui-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("src")).unwrap();
@@ -874,6 +882,10 @@ mod tests {
 
     #[test]
     fn clone_from_a_local_repository_opens_it() {
+        // Not in Daedalus Academy (education edition).
+        if crate::edition::is_edu() {
+            return;
+        }
         let base = std::env::temp_dir().join(format!("daedalus-clone-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         let src = base.join("upstream/maze");

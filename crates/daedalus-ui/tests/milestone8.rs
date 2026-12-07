@@ -171,6 +171,10 @@ const SOLVER: &str = "class ThreadSolver(val width: Int, val height: Int) {\n   
 
 #[test]
 fn structure_lists_members_and_jumps() {
+    // Not in Daedalus Academy (education edition).
+    if daedalus_core::edition::is_edu() {
+        return;
+    }
     let dir = tmp("structure");
     std::fs::write(dir.join("settings.gradle.kts"), "").unwrap();
     std::fs::write(dir.join("ThreadSolver.kt"), SOLVER).unwrap();
@@ -356,6 +360,10 @@ fn gradle_lists_tasks_and_runs_one() {
 
 #[test]
 fn profiler_shows_cpu_methods_hot_spot_and_heap() {
+    // Not in Daedalus Academy (education edition).
+    if daedalus_core::edition::is_edu() {
+        return;
+    }
     use daedalus_core::profiler::{ProfileMode, ProfileState, Sample, Tick};
     let mut state = AppState::default();
     // Not running: Record is refused with a hint.
@@ -416,6 +424,10 @@ fn profiler_shows_cpu_methods_hot_spot_and_heap() {
 
 #[test]
 fn plugins_lists_detects_installs_and_disables() {
+    // Not in Daedalus Academy (education edition).
+    if daedalus_core::edition::is_edu() {
+        return;
+    }
     let mut state = AppState::default();
     state.welcome = false;
     let total = daedalus_core::plugins::catalog().len();

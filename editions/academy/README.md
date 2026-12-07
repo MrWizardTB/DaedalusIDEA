@@ -1,13 +1,13 @@
 <p align="center">
   <img src="brand/icon-64.png" alt="" width="40" align="middle">&nbsp;
-  <b>Daedalus Academy</b>: learn to program in the IDE itself.
+  <b>Daedalus Academy</b>: learn to program, one chapter at a time.
 </p>
 
-Daedalus Academy is a Daedalus IDE that opens on a library of tutorials. Each
-chapter explains one idea, shows short examples with the output they print,
-and ends with a quick quiz. **Try it** opens an example in the editor and runs
-it, so you can change it and run it again. Your place is kept: **Continue**
-takes you back to the chapter you were reading.
+Daedalus Academy is a learning app for students and teachers. It opens on a
+library of tutorials. Each chapter explains one idea, shows short examples with
+the output they print, and ends with a quick quiz. **Try it** opens an example
+in a simple editor and runs it, so you can change it and run it again. Your
+place is kept: **Continue** takes you back to the chapter you were reading.
 
 ## Tutorials
 
@@ -23,12 +23,16 @@ browser; JavaScript runs with Node.js, Python with `python3`, Rust with
 Everything works offline. The tutorials are original texts written for
 Daedalus.
 
-## The IDE
+## Made for learning
 
-Underneath is the full Daedalus platform: the same editor, project tree,
-terminal, Git, debugger and settings as every edition, with every language
-Daedalus knows, served by **Daedalus Basic**, the built-in language server.
-Help › Tutorial Library brings the library back at any time.
+Academy is the education edition of Daedalus. It keeps what a learner needs:
+the tutorial library, a clear editor with code completion (**Daedalus Basic**,
+the built-in language server), the Run console with input, and Problems. The
+professional tools are left out: there is no Git, debugger, profiler,
+terminal, build tools, plugins or project wizard. Help › Tutorial Library
+brings the library back at any time.
+
+To build your own projects, use one of the Daedalus IDEs.
 
 ## Source and releases
 

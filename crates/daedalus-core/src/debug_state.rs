@@ -925,6 +925,10 @@ mod tests {
 
     #[test]
     fn session_events_breakpoints_and_watches() {
+        // Not in Daedalus Academy (education edition).
+        if crate::edition::is_edu() {
+            return;
+        }
         let d = std::env::temp_dir().join(format!("daedalus-dbgsess-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();

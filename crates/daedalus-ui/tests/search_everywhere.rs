@@ -127,7 +127,9 @@ fn actions_name_their_submenu_and_are_listed_once() {
         .iter()
         .filter(|t| *t == "New Project" || *t == "New › Project")
         .count();
-    assert_eq!(hits, 1, "{texts:?}");
+    // Daedalus Academy (education edition) has no New Project.
+    let want = usize::from(!daedalus_core::edition::is_edu());
+    assert_eq!(hits, want, "{texts:?}");
 }
 
 #[test]

@@ -801,11 +801,12 @@ impl DaedalusApp {
                 self.processes.write_run_input(&bytes, close)
             }
             Command::FetchUpdate { manual } => {
+                let channel = self.state.config.updates.channel.clone();
                 let started = self.spawn_job(ctx, "update-check", move |send| {
                     let (slug, version) = daedalus_core::updates::this_product();
                     send(Command::UpdateChecked {
                         manual,
-                        result: Box::new(daedalus_core::updates::check(slug, version)),
+                        result: Box::new(daedalus_core::updates::check(slug, version, &channel)),
                     });
                 });
                 if let Err(e) = started {

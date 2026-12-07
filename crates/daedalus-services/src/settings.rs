@@ -54,8 +54,25 @@ impl SettingsPage {
         }
     }
 
+    /// Whether the page exists in this edition: the education edition
+    /// keeps appearance, keys, editor, toolchains and tools only.
+    pub fn in_edition(self) -> bool {
+        !(crate::edition::is_edu()
+            && matches!(
+                self,
+                Self::Build
+                    | Self::Compiler
+                    | Self::Gradle
+                    | Self::Plugins
+                    | Self::LanguageServers
+                    | Self::VersionControl
+            ))
+    }
+
     pub fn parent(self) -> Option<Self> {
         match self {
+            // Without the Build page (education edition) Toolchains is top level.
+            Self::Toolchains if crate::edition::is_edu() => None,
             Self::Compiler | Self::Gradle | Self::Toolchains => Some(Self::Build),
             Self::FileTemplates => Some(Self::Editor),
             _ => None,
@@ -101,6 +118,12 @@ pub struct SettingDef {
 }
 
 const BUILD_TOOLS: &[&str] = &["Gradle", "Maven", "Daedalus Native"];
+/// Order of `updates::CHANNELS`.
+const UPDATE_CHANNELS: &[&str] = &[
+    "Stable: tested releases",
+    "Beta: the next version, nearly finished",
+    "Alpha: the newest builds, for testing",
+];
 const AUTOSAVE: &[&str] = &[
     "Off",
     "After 1 second without typing",
@@ -279,6 +302,13 @@ pub static DEFS: &[SettingDef] = &[
         "Check for updates when the IDE starts (once a day)",
         Bool
     ),
+    def!(
+        "updates.channel",
+        Tools,
+        "Updates",
+        "Release channel",
+        Choice(UPDATE_CHANNELS)
+    ),
 ];
 
 pub fn def(id: &str) -> Option<&'static SettingDef> {
@@ -326,6 +356,16 @@ impl Config {
             "vcs.pre_commit" => V::Bool(self.vcs.run_pre_commit),
             "tools.shell" => V::Text(self.tools.shell.clone()),
             "updates.check_on_start" => V::Bool(self.updates.check_on_start),
+            "updates.channel" => {
+                let current = crate::updates::this_product().1;
+                let ch = crate::updates::effective_channel(&self.updates.channel, current);
+                V::Choice(
+                    crate::updates::CHANNELS
+                        .iter()
+                        .position(|c| *c == ch)
+                        .unwrap_or(0),
+                )
+            }
             _ => return None,
         })
     }
@@ -397,6 +437,13 @@ impl Config {
             "vcs.pre_commit" => self.vcs.run_pre_commit = flag(&value),
             "tools.shell" => self.tools.shell = text(&value),
             "updates.check_on_start" => self.updates.check_on_start = flag(&value),
+            "updates.channel" => {
+                self.updates.channel = crate::updates::CHANNELS
+                    .get(choice(&value))
+                    .copied()
+                    .unwrap_or("stable")
+                    .to_owned()
+            }
             _ => return false,
         }
         true

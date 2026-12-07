@@ -223,7 +223,9 @@ fn title_bar_tail(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
         {
             bus.push(Command::ShowWindow(WindowId::SearchEverywhere));
         }
-        if widgets::icon_button(ui, Icon::Bug, theme::accent(), "Debug (Shift+F9)").clicked() {
+        if WindowId::Debugger.in_edition()
+            && widgets::icon_button(ui, Icon::Bug, theme::accent(), "Debug (Shift+F9)").clicked()
+        {
             bus.push(Command::Debug(daedalus_core::DebugAction::Start));
         }
         let running = state.run.status == RunStatus::Running;
@@ -314,6 +316,12 @@ fn left_strip(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
         (Icon::Terminal, WindowId::Terminal, "Terminal (Alt+F12)"),
         (Icon::Play, WindowId::Run, "Run (Alt+4)"),
     ];
+    // Education edition: no Git, Structure, Bookmarks or Terminal buttons.
+    let top: Vec<_> = top.into_iter().filter(|(_, w, _)| w.in_edition()).collect();
+    let bottom: Vec<_> = bottom
+        .into_iter()
+        .filter(|(_, w, _)| w.in_edition())
+        .collect();
     // Both groups plus a gap between them; a shorter window would draw the
     // bottom group over the top one, so it gets one scrolling column instead.
     let needed = (top.len() + bottom.len()) as f32 * (STRIP_BUTTON + STRIP_GAP) + 16.0;
@@ -806,6 +814,7 @@ fn bottom_tool(ui: &mut Ui, state: &AppState, bus: &mut CommandBus, active: Wind
         WindowId::Terminal,
         WindowId::Profiler,
     ];
+    tabs.retain(|w| w.in_edition());
     if !tabs.contains(&active) {
         tabs.push(active);
     }
@@ -1418,7 +1427,7 @@ fn status_bar(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
                 );
             }
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                if !state.status.branch.is_empty() {
+                if !state.status.branch.is_empty() && WindowId::VersionControl.in_edition() {
                     status_text(
                         ui,
                         &state.status.branch,

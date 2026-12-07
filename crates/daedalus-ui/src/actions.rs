@@ -170,18 +170,28 @@ pub fn menu_bar() -> Vec<(&'static str, Vec<MenuEntry>)> {
     all_menus()
         .into_iter()
         .map(|(name, entries)| (name, with_overrides(for_edition(entries), &overrides)))
+        // The education edition has no Build or Git menu at all (Build and
+        // Run is the Run menu's Run there).
+        .filter(|(name, entries)| {
+            !entries.is_empty() && !(*name == "Build" && daedalus_core::edition::is_edu())
+        })
         .collect()
 }
 
-/// Drop `ShowWindow` entries for absent tool windows, then tidy separators.
+/// Drop entries this edition has no use for (absent tool windows; the
+/// education edition's professional tools), empty submenus, then tidy
+/// separators.
 fn for_edition(entries: Vec<MenuEntry>) -> Vec<MenuEntry> {
     let mut out: Vec<MenuEntry> = Vec::new();
     for e in entries {
         match e {
-            MenuEntry::Action(a)
-                if matches!(a.command, Command::ShowWindow(w)
-                    if !w.in_edition()) => {}
-            MenuEntry::Submenu(name, v) => out.push(MenuEntry::Submenu(name, for_edition(v))),
+            MenuEntry::Action(a) if !a.command.in_edition() => {}
+            MenuEntry::Submenu(name, v) => {
+                let v = for_edition(v);
+                if !v.is_empty() {
+                    out.push(MenuEntry::Submenu(name, v));
+                }
+            }
             MenuEntry::Separator
                 if out.is_empty() || matches!(out.last(), Some(MenuEntry::Separator)) => {}
             other => out.push(other),
@@ -791,6 +801,7 @@ pub fn keymap() -> Vec<(KeyboardShortcut, Command)> {
         KeyboardShortcut::new(or(CTRL, SHIFT), Key::Questionmark),
         Command::Edit(EditorAction::ToggleBlockComment),
     ));
+    out.retain(|(_, c)| c.in_edition());
     let weight = |m: Modifiers| m.alt as u8 + m.shift as u8 + (m.command || m.ctrl) as u8;
     out.sort_by_key(|(k, _)| std::cmp::Reverse(weight(k.modifiers)));
     out
