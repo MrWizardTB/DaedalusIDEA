@@ -22,7 +22,10 @@ impl TodoList {
 
     /// Add a pending task.
     pub fn add(&mut self, title: &str) {
-        self.tasks.push(Task { title: title.to_string(), status: Status::Pending });
+        self.tasks.push(Task {
+            title: title.to_string(),
+            status: Status::Pending,
+        });
     }
 
     /// Mark the task at `index` done; false when there is none.
@@ -38,6 +41,9 @@ impl TodoList {
 
     /// How many tasks are still pending.
     pub fn pending(&self) -> usize {
-        self.tasks.iter().filter(|t| t.status == Status::Pending).count()
+        self.tasks
+            .iter()
+            .filter(|t| t.status == Status::Pending)
+            .count()
     }
 }

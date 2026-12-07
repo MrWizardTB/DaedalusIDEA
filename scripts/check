@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Every quality gate in one command, one step at a time (one build at a time):
-#   format    cargo fmt --check
+#   format    rustfmt --check on every .rs under crates/ (as CI)
 #   lints     clippy on all targets, warnings are errors
 #   tests     the whole test suite of this edition
 #   licences  cargo-deny: licences, bans, sources, advisories (deny.toml)
@@ -24,7 +24,9 @@ step() {
 tool() {  # tool <cargo-subcommand>: installed?
     [[ -x "$HOME/.cargo/bin/cargo-$1" ]] || command -v "cargo-$1" >/dev/null
 }
-step format $S fmt --all --check
+# Every .rs under crates/, as CI checks it (course sources included).
+fmt_all() { find crates -name '*.rs' -not -path '*/fixtures/*' -print0 | xargs -0 rustfmt --edition 2024 --check; }
+step format fmt_all
 step lints $S clippy -q --all-targets -- -D warnings
 [[ "${1:-}" == --quick ]] || step tests $S test -q --no-fail-fast
 if tool deny; then
