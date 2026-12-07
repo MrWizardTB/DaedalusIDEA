@@ -218,7 +218,9 @@ fn dotnet(
     let hash = file["hash"].as_str().unwrap_or_default();
     let archive = work.join("dotnet-sdk.tar.gz");
     download(url, &archive, hash, progress)?;
-    let sdk = unpack_single_dir(&archive, work, &vault.join("sdk/dotnet"), progress)?;
+    // `toolchains/dotnet` becomes DOTNET_ROOT for child processes (edition::VAULT_HOMES),
+    // which apphosts built by `dotnet build` need to find the runtime.
+    let sdk = unpack_single_dir(&archive, work, &vault.join("dotnet"), progress)?;
     link_all(&sdk, &["dotnet"], vault)?;
     Ok(format!(".NET SDK {version} installed in {}", sdk.display()))
 }

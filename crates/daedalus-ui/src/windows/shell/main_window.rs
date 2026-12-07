@@ -969,7 +969,7 @@ pub(crate) fn run_console(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
     if let (Some(tool), Some(r)) = (install, in_rect) {
         let mut oui = ui.new_child(egui::UiBuilder::new().max_rect(out_rect));
         oui.set_clip_rect(out_rect.intersect(ui.clip_rect()));
-        run_console_lines(&mut oui, lines);
+        run_console_lines(&mut oui, lines, bus);
         let mut iui = ui.new_child(egui::UiBuilder::new().max_rect(r));
         iui.set_clip_rect(r.intersect(ui.clip_rect()));
         install_row(&mut iui, state, bus, tool);
