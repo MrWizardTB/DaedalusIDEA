@@ -1,7 +1,0 @@
-format = 1
-id = "python-first-steps"
-title = "Python: First Steps"
-language = "Python"
-summary = "Functions, collections and classes, checked by unit tests."
-author = "Daedalus Academy"
-stages = ["functions", "collections", "classes"]

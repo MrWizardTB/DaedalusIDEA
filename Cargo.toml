@@ -42,7 +42,6 @@ git2 = { version = "0.20", default-features = false }
 # SQLite is compiled in: no system libsqlite3 needed.
 rusqlite = { version = "0.41", features = ["bundled"] }
 # .dacademy course packages (Academy edition only).
-zip = { version = "9", default-features = false, features = ["deflate"] }
 tree-sitter-rust = "0.24"
 tree-sitter-python = "0.25"
 tree-sitter-typescript = "0.23"

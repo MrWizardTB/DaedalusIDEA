@@ -1,6 +1,0 @@
-title = "Style with CSS"
-concepts = ["css", "selectors", "properties"]
-hints = ["A rule is `selector { property: value; }`.", "`.done` selects every element with class done.", "Add `font-family: system-ui, sans-serif;` to body and `.done { text-decoration: line-through; }`."]
-
-[check]
-run = ["node", "--test", "check_stage.test.mjs"]

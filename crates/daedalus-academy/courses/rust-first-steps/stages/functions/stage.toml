@@ -1,6 +1,0 @@
-title = "Functions and values"
-concepts = ["functions", "strings", "if-expressions"]
-hints = ["A function returns its last expression when it has no semicolon.", "format!(\"Hello, {name}!\") builds a String; `if a > b { a } else { b }` is an expression.", "greet: `format!(\"Hello, {name}!\")`; max_of: `if a > b { a } else { b }`."]
-
-[check]
-run = ["cargo", "test", "--quiet"]

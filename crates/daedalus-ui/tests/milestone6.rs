@@ -138,13 +138,9 @@ fn welcome_lists_recents_and_wizard_creates_a_project() {
     state.apply(Command::ShowWindow(WindowId::Welcome));
     for width in [1440.0, 1280.0] {
         let h = Harness::new(state_clone(&state), width);
-        // Daedalus Academy's Welcome shows its course catalog instead.
+        // Daedalus Academy's Welcome is its tutorial library instead.
         let expected: &[&str] = if WindowId::Academy.in_edition() {
-            &[
-                daedalus_core::edition::PRODUCT_NAME,
-                "Course catalog",
-                "Skill tree",
-            ]
+            &["Daedalus Academy", "Programming", "Python Tutorial"]
         } else {
             &[
                 daedalus_core::edition::PRODUCT_NAME,
@@ -216,7 +212,47 @@ fn state_clone(s: &AppState) -> AppState {
     n.config = s.config.clone();
     n.welcome = s.welcome;
     n.welcome_ui = s.welcome_ui.clone();
+    if s.welcome {
+        // Loads what the screen shows (the Academy's library, in that edition).
+        n.apply(Command::ShowWindow(WindowId::Welcome));
+    }
     n
+}
+
+/// Daedalus Academy: the library home → a tutorial → another chapter, with
+/// the sidebar, Try it and the quiz on the page (other editions: no library).
+#[cfg(feature = "academy")]
+#[test]
+fn academy_library_opens_a_tutorial() {
+    let mut state = AppState::default();
+    state.apply(Command::ShowWindow(WindowId::Welcome));
+    let mut h = Harness::new(state, 1440.0);
+    for s in ["Programming", "Databases", "Start reading", "chapters"] {
+        assert!(h.has(s), "{s:?} missing on the library home");
+    }
+    h.click("Python Tutorial");
+    let open = |h: &Harness| {
+        h.state
+            .academy
+            .open()
+            .map(|(t, c)| (t.id.clone(), c.id.clone()))
+    };
+    assert_eq!(open(&h), Some(("python".into(), "overview".into())));
+    for s in [
+        "Python Overview",
+        "Try it",
+        "OUTPUT",
+        "GETTING STARTED",
+        "Data Types",
+    ] {
+        assert!(h.has(s), "{s:?} missing on the chapter page");
+    }
+    h.click("Data Types");
+    assert_eq!(open(&h), Some(("python".into(), "data-types".into())));
+    assert!(h.has("Every value in Python has a"));
+    h.click("Library");
+    assert!(h.state.academy.reading.is_none());
+    assert!(h.has("CONTINUE WHERE YOU LEFT OFF"));
 }
 
 #[test]

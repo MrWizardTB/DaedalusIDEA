@@ -1,6 +1,0 @@
-title = "Structure with HTML"
-concepts = ["html", "elements", "attributes"]
-hints = ["Elements nest: `<ul>` holds `<li>` items.", "An id and a class are attributes: `<ul id=\"books\">`, `<li class=\"done\">`.", "`<h1>My reading list</h1>` then `<ul id=\"books\">` with three `<li>` lines."]
-
-[check]
-run = ["node", "--test", "check_stage.test.mjs"]

@@ -1,7 +1,0 @@
-format = 1
-id = "rust-first-steps"
-title = "Rust: First Steps"
-language = "Rust"
-summary = "Functions, borrowing, structs and enums in a small Cargo project."
-author = "Daedalus Academy"
-stages = ["functions", "borrowing", "structs-enums"]

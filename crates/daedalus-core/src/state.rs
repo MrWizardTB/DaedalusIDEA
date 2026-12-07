@@ -831,21 +831,6 @@ impl AppState {
         self.editors.get(self.active_editor?)
     }
 
-    /// Whether the editor marks answer placeholders (`TODO` lines) in `path`:
-    /// files of an Academy lesson or of a course being written. Always false
-    /// outside the Academy edition.
-    pub fn highlights_placeholders(&self, path: &Path) -> bool {
-        #[cfg(feature = "academy")]
-        {
-            self.academy.highlights(path)
-        }
-        #[cfg(not(feature = "academy"))]
-        {
-            let _ = path;
-            false
-        }
-    }
-
     pub fn active_tab_mut(&mut self) -> Option<&mut EditorTab> {
         self.editors.get_mut(self.active_editor?)
     }
@@ -1310,10 +1295,6 @@ impl AppState {
                 if let Err(e) = self.open_project(&path) {
                     self.report(format!("Cannot open {}: {e}", path.display()), true);
                 }
-                #[cfg(feature = "academy")]
-                if self.academy.loaded {
-                    self.academy_project_changed();
-                }
             }
             Command::OpenFile(path) => self.open_file(&path),
             Command::OpenFileAt { path, line } => self.open_file_at(&path, Some(line)),
@@ -1714,8 +1695,6 @@ impl AppState {
                 });
             }
             Command::RunNotStarted(why) => {
-                #[cfg(feature = "academy")]
-                self.academy_run_finished(false);
                 self.run.pending_restart = false;
                 self.run.accepts_input = false;
                 self.run
@@ -1783,8 +1762,6 @@ impl AppState {
                     .push_line(ConsoleLine::new(ConsoleKind::Normal, ""));
                 self.run.push_line(ConsoleLine::new(kind, text));
                 self.run.status = RunStatus::Finished { secs, success };
-                #[cfg(feature = "academy")]
-                self.academy_run_finished(success);
                 self.continue_queue(success, stopped);
             }
             Command::NewTerminal(shell) => self.new_terminal(shell.as_deref(), None),

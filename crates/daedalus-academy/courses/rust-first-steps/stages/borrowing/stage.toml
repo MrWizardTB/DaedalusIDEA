@@ -1,6 +1,0 @@
-title = "Borrowing and slices"
-concepts = ["borrowing", "slices", "iterators", "lifetimes"]
-hints = ["`split_whitespace()` gives an iterator over the words.", "Iterators have `.count()`. For `longest`, keep an `Option<&str>` and replace it when a longer word comes.", "`best.map_or(true, |b| w.len() > b.len())` tells you whether `w` should replace `best`."]
-
-[check]
-run = ["cargo", "test", "--quiet"]
