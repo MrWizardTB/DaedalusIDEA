@@ -384,12 +384,16 @@ impl AppState {
             Runner::Page => "index.html",
         };
         let file = dir.join(file_name);
+        let text = match runner {
+            Runner::Page => library::page_document(&e.code),
+            _ => e.code.clone(),
+        };
         // An example the reader changed keeps the change: Try it runs their
         // version (delete the file to get the original back).
-        let edited = std::fs::read_to_string(&file).is_ok_and(|old| old != e.code);
+        let edited = std::fs::read_to_string(&file).is_ok_and(|old| old != text);
         if !edited {
             std::fs::create_dir_all(&dir).map_err(|err| format!("{}: {err}", dir.display()))?;
-            std::fs::write(&file, &e.code).map_err(|err| format!("{}: {err}", file.display()))?;
+            std::fs::write(&file, &text).map_err(|err| format!("{}: {err}", file.display()))?;
         }
         if self.project.root.as_deref() != Some(root.as_path()) {
             self.open_project(&root)
@@ -409,7 +413,7 @@ impl AppState {
                 false,
             );
         }
-        let code = std::fs::read_to_string(&file).unwrap_or(e.code);
+        let code = std::fs::read_to_string(&file).unwrap_or(text);
         let name = format!("{title}: {chapter} #{}", n + 1);
         match runner {
             Runner::Page => {

@@ -1,0 +1,76 @@
+id = "css"
+title = "CSS Tutorial"
+language = "html"
+category = "Web"
+level = "Beginner"
+summary = "Style the web: selectors, colours, the box model, typography, Flexbox, Grid, responsive design and animation, with live examples in your browser."
+
+[[chapter]]
+id = "overview"
+title = "CSS Overview"
+section = "Getting Started"
+
+[[chapter]]
+id = "selectors"
+title = "Selectors"
+section = "Getting Started"
+
+[[chapter]]
+id = "cascade"
+title = "The Cascade and Specificity"
+section = "Getting Started"
+
+[[chapter]]
+id = "colors-units"
+title = "Colours and Units"
+section = "Styling"
+
+[[chapter]]
+id = "box-model"
+title = "The Box Model"
+section = "Styling"
+
+[[chapter]]
+id = "text"
+title = "Text and Fonts"
+section = "Styling"
+
+[[chapter]]
+id = "backgrounds"
+title = "Backgrounds, Borders and Shadows"
+section = "Styling"
+
+[[chapter]]
+id = "display-position"
+title = "Display and Position"
+section = "Layout"
+
+[[chapter]]
+id = "flexbox"
+title = "Flexbox"
+section = "Layout"
+
+[[chapter]]
+id = "grid"
+title = "Grid"
+section = "Layout"
+
+[[chapter]]
+id = "responsive"
+title = "Responsive Design"
+section = "Layout"
+
+[[chapter]]
+id = "variables"
+title = "Custom Properties"
+section = "Going Further"
+
+[[chapter]]
+id = "transitions"
+title = "Transitions and Animations"
+section = "Going Further"
+
+[[chapter]]
+id = "next-steps"
+title = "Where to Go Next"
+section = "Going Further"

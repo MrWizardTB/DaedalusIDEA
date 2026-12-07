@@ -228,7 +228,7 @@ fn academy_library_opens_a_tutorial() {
     state.apply(Command::ShowWindow(WindowId::Welcome));
     let mut h = Harness::new(state, 1440.0);
     for s in ["Programming", "Databases", "Start reading", "chapters"] {
-        assert!(h.has(s), "{s:?} missing on the library home");
+        assert!(h.has(s), "{s:?} missing on the library home: {:?}", h.texts);
     }
     h.click("Python Tutorial");
     let open = |h: &Harness| {
