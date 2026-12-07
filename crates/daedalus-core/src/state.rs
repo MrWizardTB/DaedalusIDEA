@@ -251,6 +251,9 @@ pub struct RunState {
     pub terminal: bool,
     /// Input sent this run, oldest first (↑/↓ in the input box).
     pub input_history: Vec<String>,
+    /// The last run could not start because this toolchain is missing; the
+    /// console offers to install it.
+    pub missing_tool: Option<crate::toolchains::Tool>,
     /// The last console line is still open on this stream (no newline yet).
     open: Option<run::OutputStream>,
     /// Byte length of that open line's full text.
@@ -1629,13 +1632,28 @@ impl AppState {
                     .strip_prefix("Cannot start ")
                     .and_then(|r| r.split(':').next())
                     .unwrap_or("");
-                if why.contains("No such file") || why.contains("not found") {
+                // std says "No such file"; the terminal (PTY) runner says
+                // "Unable to spawn … No viable candidates found in PATH".
+                let missing = ["No such file", "not found", "No viable candidates"]
+                    .iter()
+                    .any(|m| why.contains(m));
+                if missing {
                     self.run.push_line(ConsoleLine::new(
                         ConsoleKind::Dim,
                         format!(
                             "`{program}` was not found on PATH or in the toolchain folders (~/.cargo/bin, ~/.rustup/toolchains, ~/go/bin, …)."
                         ),
                     ));
+                    self.run.missing_tool = crate::toolchains::tool_for_program(program);
+                    if let Some(tool) = self.run.missing_tool {
+                        self.run.push_line(ConsoleLine::new(
+                            ConsoleKind::Info,
+                            format!(
+                                "Install {} with the button below (or File › Project Structure › SDKs), then run again.",
+                                tool.short()
+                            ),
+                        ));
+                    }
                 }
                 self.run.status = RunStatus::Finished {
                     secs: 0.0,
@@ -2391,6 +2409,7 @@ impl AppState {
     fn launch_step(&mut self, name: &str, launch: run::Launch, show_run: bool) {
         self.run.config_name = name.to_owned();
         self.run.reset_io(&launch.input);
+        self.run.missing_tool = None;
         self.run.push_line(ConsoleLine::new(
             ConsoleKind::Dim,
             format!("$ {}", launch.command_line()),
@@ -3588,6 +3607,24 @@ mod tests {
             }
         );
         assert!(s.status.error);
+    }
+
+    /// The terminal runner's wording ("No viable candidates") is a missing
+    /// program too, and C# offers to install the .NET SDK.
+    #[test]
+    fn missing_dotnet_offers_the_installer() {
+        let mut s = AppState::default();
+        s.apply(Command::RunNotStarted(
+            "Cannot start dotnet: Unable to spawn dotnet because:\nNo viable candidates found in PATH \"/usr/bin\"".into(),
+        ));
+        let text: Vec<&str> = s.run.console.iter().map(|l| l.text.as_str()).collect();
+        assert!(
+            text.iter().any(|t| t.contains("`dotnet` was not found")),
+            "{text:?}"
+        );
+        if crate::edition::current().is_none_or(|e| e.slug == "cs") {
+            assert_eq!(s.run.missing_tool, Some(crate::toolchains::Tool::Dotnet));
+        }
     }
 
     #[test]

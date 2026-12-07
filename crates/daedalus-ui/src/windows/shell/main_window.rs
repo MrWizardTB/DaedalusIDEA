@@ -956,12 +956,26 @@ pub(crate) fn run_console(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
     }
     let full = ui.available_rect_before_wrap();
     let input = running && state.run.accepts_input && full.height() > RUN_INPUT_H * 2.0;
-    let (out_rect, in_rect) = if input {
+    let install = state
+        .run
+        .missing_tool
+        .filter(|_| !running && full.height() > RUN_INPUT_H * 2.0);
+    let (out_rect, in_rect) = if input || install.is_some() {
         let (a, b) = full.split_top_bottom_at_y(full.bottom() - RUN_INPUT_H);
         (a, Some(b))
     } else {
         (full, None)
     };
+    if let (Some(tool), Some(r)) = (install, in_rect) {
+        let mut oui = ui.new_child(egui::UiBuilder::new().max_rect(out_rect));
+        oui.set_clip_rect(out_rect.intersect(ui.clip_rect()));
+        run_console_lines(&mut oui, lines, bus);
+        let mut iui = ui.new_child(egui::UiBuilder::new().max_rect(r));
+        iui.set_clip_rect(r.intersect(ui.clip_rect()));
+        install_row(&mut iui, state, bus, tool);
+        ui.allocate_rect(full, Sense::hover());
+        return;
+    }
     let mut oui = ui.new_child(egui::UiBuilder::new().max_rect(out_rect));
     oui.set_clip_rect(out_rect.intersect(ui.clip_rect()));
     let clicked = run_console_lines(&mut oui, lines, bus);
@@ -971,6 +985,56 @@ pub(crate) fn run_console(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
         run_input_row(&mut iui, state, bus, clicked);
     }
     ui.allocate_rect(full, Sense::hover());
+}
+
+/// Under a run that could not start: install the missing toolchain.
+fn install_row(
+    ui: &mut Ui,
+    state: &AppState,
+    bus: &mut CommandBus,
+    tool: daedalus_core::toolchains::Tool,
+) {
+    let r = ui.max_rect();
+    let p = ui.painter();
+    p.rect_filled(r, 0.0, theme::bg_bar());
+    p.hline(
+        r.x_range(),
+        r.top() + 0.5,
+        Stroke::new(1.0, theme::border()),
+    );
+    let mut row = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(r.shrink2(vec2(14.0, 0.0)))
+            .layout(Layout::left_to_right(Align::Center)),
+    );
+    let installing = state.structure.installing == Some(tool);
+    let label = if installing {
+        format!("Installing {}…", tool.short())
+    } else {
+        format!("Install {}", tool.short())
+    };
+    if row.add_enabled(!installing, Button::new(label)).clicked() {
+        bus.push(Command::Structure(
+            daedalus_core::command::StructureAction::Install(tool),
+        ));
+    }
+    let note = match (&state.structure.install_result, installing) {
+        (_, true) => state
+            .structure
+            .install_log
+            .last()
+            .cloned()
+            .unwrap_or_default(),
+        (Some((msg, true)), _) => format!("{msg}. Run again (Shift+F10)."),
+        (Some((e, false)), _) => e.lines().next().unwrap_or_default().to_owned(),
+        (None, _) => tool.label().to_owned(),
+    };
+    widgets::text(
+        &mut row,
+        note,
+        theme::ui_font(12.0),
+        theme::text_secondary(),
+    );
 }
 
 fn run_console_empty(ui: &mut Ui) {
