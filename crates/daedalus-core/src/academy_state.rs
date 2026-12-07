@@ -1,129 +1,98 @@
 //! Daedalus Academy (`edition-academy` only; compiled with the `academy`
-//! feature): the course catalog, the lesson beside the editor, Check, the
-//! reference diff and Educator Studio.
+//! feature): the tutorial library. The Welcome screen is the library (home
+//! shelves, then a tutorial's chapters); the Academy tool window shows the
+//! open chapter beside the editor. **Try it** writes an example into the
+//! tutorial's playground project and runs it in the Run console.
 //!
-//! Nothing is read before the Academy is used: the catalog and the progress
-//! store load on the first [`AcademyAction::Refresh`] (the Welcome screen or
-//! the Academy window), and the Daedalus Learn v4 progress is imported then,
-//! once.
+//! Nothing is read before the library is used: the catalog and the progress
+//! store load on the first [`AcademyAction::Refresh`], and the Daedalus
+//! Learn v4 progress is imported then, once.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use daedalus_academy as ac;
+use daedalus_academy::library::{self, Piece, Runner};
 
 use crate::command::WindowId;
 use crate::run;
-use crate::state::AppState;
+use crate::state::{AppState, ConsoleKind, ConsoleLine, Queued, RunStatus};
+use crate::syntax::Highlight;
 
 /// Daedalus Learn v4 kept its folders under this name.
 const LEARN_DIR: &str = "daedalus-learn";
 
-/// Languages offered for a new course (the check command follows them).
-pub const COURSE_LANGUAGES: &[&str] = &["Rust", "Python", "HTML", "JavaScript", "TypeScript", "Go"];
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AcademyAction {
-    /// Load (or reload) the catalog, progress and skill tree.
+    /// Load (or reload) the catalog and progress.
     Refresh,
-    /// Open a course at a stage: its files go into the course's workspace.
-    Start {
-        course: String,
-        stage: usize,
+    /// Back to the library home (the shelves).
+    Home,
+    /// Open a tutorial at a chapter (`None`: where the reader stopped, or
+    /// the first chapter).
+    Open {
+        tutorial: String,
+        chapter: Option<String>,
     },
-    /// Continue where the learner stopped.
-    Resume,
-    /// Go to another stage of the open course.
-    Stage(usize),
-    /// Reveal the next hint.
-    NextHint,
-    /// Run the stage's verification.
-    Check,
-    /// Reference ↔ your file (the active editor).
-    ReferenceDiff,
-    SetImportPath(String),
-    /// Install the `.dacademy` package at the import path.
-    Import,
-    // ---- Educator Studio ----
-    /// File › New › Academy Course: show the form.
-    NewCourseForm,
-    SetNewTitle(String),
-    SetNewLanguage(String),
-    CreateCourse,
-    SelectStudioStage(usize),
-    SetStageTitle(String),
-    AddStage,
-    SetPlaceholderHint(String),
-    /// Turn the selection in the active stage file into an answer placeholder.
-    MarkPlaceholder,
-    SetHiddenName(String),
-    /// New hidden verification file for the selected stage.
-    NewHidden,
-    /// Write `<id>.dacademy` next to `course.toml`.
-    Export,
+    /// Another chapter of the open tutorial.
+    Chapter(usize),
+    Next,
+    Prev,
+    /// Open the chapter read last.
+    Continue,
+    /// The home's search box.
+    Search(String),
+    /// The home's shelf filter (`None`: every shelf).
+    Category(Option<String>),
+    /// Choose an option of a quiz question of the open chapter.
+    Answer {
+        question: usize,
+        choice: usize,
+    },
+    /// Run example `n` of the open chapter.
+    TryIt(usize),
+    /// Show the library (the Welcome screen).
+    ShowLibrary,
 }
 
-/// A course folder being written (the open project has `course.toml`).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct StudioView {
-    pub root: PathBuf,
-    pub title: String,
-    pub language: String,
-    /// (id, title) of every stage.
-    pub stages: Vec<(String, String)>,
-    pub problem: Option<String>,
-    pub selected: usize,
-    pub stage_title: String,
-    pub hint: String,
-    pub hidden_name: String,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct NewCourseForm {
-    pub title: String,
-    pub language: String,
-}
-
-/// The open lesson.
+/// The chapter being read.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Lesson {
-    pub course: usize,
-    pub stage: usize,
-    pub workspace: PathBuf,
-    /// Hints revealed so far.
-    pub hints: usize,
-    /// Result of the last Check of this stage.
-    pub result: Option<bool>,
+pub struct Reading {
+    pub tutorial: usize,
+    pub chapter: usize,
+    pub pieces: Vec<Piece>,
+    /// Syntax classes of each code piece (one per byte of each line), by
+    /// piece index; empty for other pieces and unknown languages.
+    pub highlights: Vec<Vec<Vec<Highlight>>>,
+    /// Question → the option chosen.
+    pub answers: BTreeMap<usize, usize>,
 }
 
 #[derive(Debug, Default)]
 pub struct AcademyUi {
     pub loaded: bool,
-    pub entries: Vec<ac::Entry>,
-    /// Courses that failed to load.
-    pub errors: Vec<String>,
-    /// Course id → stages passed.
+    pub tutorials: Vec<library::Tutorial>,
+    /// Why the catalog did not load.
+    pub error: Option<String>,
+    /// Tutorial id → chapters read.
     pub done: BTreeMap<String, BTreeSet<String>>,
-    pub mastery: Vec<ac::store::Mastery>,
-    /// (course id, stage id) to resume.
+    /// (tutorial id, chapter id) read last.
     pub resume: Option<(String, String)>,
-    pub lesson: Option<Lesson>,
-    /// A Check is running in the Run console.
-    pub checking: bool,
-    pub import_path: String,
+    pub reading: Option<Reading>,
+    pub search: String,
+    pub category: Option<String>,
     /// What the Daedalus Learn import brought over (shown once).
     pub imported: Option<ac::store::Imported>,
-    pub studio: Option<StudioView>,
-    pub new_course: Option<NewCourseForm>,
-    /// Where the Academy keeps its files; `None`: this edition's data folder
-    /// (tests point it at a temporary folder).
+    /// Where the Academy keeps its files, set by the app shell
+    /// ([`AppState::enable_academy`]); `None` (tests, by default): progress
+    /// is not kept and Try it is off.
     pub paths: Option<AcademyPaths>,
 }
 
 /// The Academy's folders.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AcademyPaths {
-    /// `academy.db`, `academy/courses`, `academy/workspaces`.
+    /// `academy.db` and `academy/playground`.
     pub data: PathBuf,
     /// Daedalus Learn v4's `memory.db` to import, if any.
     pub learn: Option<PathBuf>,
@@ -144,57 +113,71 @@ impl AcademyPaths {
         ac::store::Store::open(&self.data.join("academy.db"))
     }
 
-    fn installed(&self) -> PathBuf {
-        self.data.join("academy").join("courses")
-    }
-
-    fn workspace(&self, course: &str) -> PathBuf {
-        self.data.join("academy").join("workspaces").join(course)
+    /// The project Try-it writes a tutorial's examples into.
+    pub fn playground(&self, tutorial: &str) -> PathBuf {
+        self.data.join("academy").join("playground").join(tutorial)
     }
 }
 
 impl AcademyUi {
-    pub fn course(&self, i: usize) -> Option<&ac::Course> {
-        self.entries.get(i).map(|e| &e.course)
+    pub fn tutorial(&self, id: &str) -> Option<(usize, &library::Tutorial)> {
+        self.tutorials.iter().enumerate().find(|(_, t)| t.id == id)
     }
 
-    pub fn lesson_stage(&self) -> Option<(&ac::Course, &ac::Stage)> {
-        let l = self.lesson.as_ref()?;
-        let c = self.course(l.course)?;
-        Some((c, c.stages.get(l.stage)?))
+    /// The open tutorial and chapter.
+    pub fn open(&self) -> Option<(&library::Tutorial, &library::ChapterMeta)> {
+        let r = self.reading.as_ref()?;
+        let t = self.tutorials.get(r.tutorial)?;
+        Some((t, t.chapters.get(r.chapter)?))
     }
 
-    pub fn is_done(&self, course: &str, stage: &str) -> bool {
-        self.done.get(course).is_some_and(|d| d.contains(stage))
+    pub fn is_done(&self, tutorial: &str, chapter: &str) -> bool {
+        self.done.get(tutorial).is_some_and(|d| d.contains(chapter))
     }
 
-    /// Whether answer placeholders of `path` should be highlighted: a file of
-    /// the open lesson's workspace, or a stage file of the course being written.
-    pub fn highlights(&self, path: &Path) -> bool {
-        self.lesson
-            .as_ref()
-            .is_some_and(|l| path.starts_with(&l.workspace))
-            || self
-                .studio
-                .as_ref()
-                .is_some_and(|s| path.starts_with(s.root.join("stages")))
+    /// Chapters of `tutorial` read so far.
+    pub fn read_count(&self, tutorial: &library::Tutorial) -> usize {
+        self.done.get(&tutorial.id).map_or(0, |d| {
+            tutorial
+                .chapters
+                .iter()
+                .filter(|c| d.contains(&c.id))
+                .count()
+        })
     }
-}
 
-fn expand_home(path: &str) -> PathBuf {
-    match path.strip_prefix("~/") {
-        Some(rest) => std::env::var_os("HOME")
-            .map_or_else(|| PathBuf::from(path), |h| PathBuf::from(h).join(rest)),
-        None => PathBuf::from(path),
+    /// Tutorials on the home, after the search and the shelf filter. A
+    /// search also matches chapter titles: (tutorial index, matching
+    /// chapter indices).
+    pub fn shelf(&self) -> Vec<(usize, Vec<usize>)> {
+        let q = self.search.trim().to_lowercase();
+        self.tutorials
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| self.category.as_ref().is_none_or(|c| *c == t.category))
+            .filter_map(|(i, t)| {
+                if q.is_empty() {
+                    return Some((i, Vec::new()));
+                }
+                let chapters: Vec<usize> = t
+                    .chapters
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, c)| c.title.to_lowercase().contains(&q))
+                    .map(|(j, _)| j)
+                    .collect();
+                let hit = t.title.to_lowercase().contains(&q)
+                    || t.language.to_lowercase().contains(&q)
+                    || t.summary.to_lowercase().contains(&q);
+                (hit || !chapters.is_empty()).then_some((i, chapters))
+            })
+            .collect()
     }
-}
 
-impl AcademyUi {
     fn paths(&self) -> Result<AcademyPaths, String> {
-        match &self.paths {
-            Some(p) => Ok(p.clone()),
-            None => AcademyPaths::current(),
-        }
+        self.paths
+            .clone()
+            .ok_or_else(|| "The Academy has no data folder in this window".to_owned())
     }
 
     fn store(&self) -> Result<ac::store::Store, String> {
@@ -203,86 +186,62 @@ impl AcademyUi {
 }
 
 impl AppState {
+    /// Keep Academy progress and playgrounds in this edition's data folder
+    /// (the app shell calls this at start-up; nothing is read until the
+    /// library is opened).
+    pub fn enable_academy(&mut self, paths: AcademyPaths) {
+        self.academy.paths = Some(paths);
+    }
+
     pub(crate) fn academy_action(&mut self, action: AcademyAction) {
+        if !self.academy.loaded && action != AcademyAction::Refresh {
+            self.academy_refresh();
+        }
         let result = match action {
             AcademyAction::Refresh => {
                 self.academy_refresh();
                 Ok(())
             }
-            AcademyAction::Start { course, stage } => self.academy_start(&course, stage),
-            AcademyAction::Resume => self.academy_resume(),
-            AcademyAction::Stage(i) => match self.academy.lesson.as_ref() {
-                Some(l) => {
-                    let id = self.academy.entries[l.course].course.id.clone();
-                    self.academy_start(&id, i)
-                }
-                None => Err("Open a course first".into()),
+            AcademyAction::Home => {
+                self.academy.reading = None;
+                self.show_window(WindowId::Welcome);
+                Ok(())
+            }
+            AcademyAction::Open { tutorial, chapter } => {
+                self.academy_open(&tutorial, chapter.as_deref())
+            }
+            AcademyAction::Chapter(i) => self.academy_chapter(i),
+            AcademyAction::Next => match &self.academy.reading {
+                Some(r) => self.academy_chapter(r.chapter + 1),
+                None => Ok(()),
             },
-            AcademyAction::NextHint => {
-                if let Some((_, stage)) = self.academy.lesson_stage() {
-                    let n = stage.hints.len();
-                    if let Some(l) = &mut self.academy.lesson {
-                        l.hints = (l.hints + 1).min(n);
-                    }
+            AcademyAction::Prev => match &self.academy.reading {
+                Some(r) if r.chapter > 0 => self.academy_chapter(r.chapter - 1),
+                _ => Ok(()),
+            },
+            AcademyAction::Continue => match self.academy.resume.clone() {
+                Some((t, c)) => self.academy_open(&t, Some(&c)),
+                None => Err("Nothing to continue yet: pick a tutorial".into()),
+            },
+            AcademyAction::Search(q) => {
+                self.academy.search = q;
+                Ok(())
+            }
+            AcademyAction::Category(c) => {
+                self.academy.category = c;
+                Ok(())
+            }
+            AcademyAction::Answer { question, choice } => {
+                if let Some(r) = &mut self.academy.reading {
+                    r.answers.entry(question).or_insert(choice);
                 }
                 Ok(())
             }
-            AcademyAction::Check => self.academy_check(),
-            AcademyAction::ReferenceDiff => self.academy_reference_diff(),
-            AcademyAction::SetImportPath(p) => {
-                self.academy.import_path = p;
+            AcademyAction::TryIt(n) => self.academy_try_it(n),
+            AcademyAction::ShowLibrary => {
+                self.show_window(WindowId::Welcome);
                 Ok(())
             }
-            AcademyAction::Import => self.academy_import(),
-            AcademyAction::NewCourseForm => {
-                self.academy.new_course = Some(NewCourseForm {
-                    title: String::new(),
-                    language: COURSE_LANGUAGES[0].to_owned(),
-                });
-                self.show_window(WindowId::Academy);
-                Ok(())
-            }
-            AcademyAction::SetNewTitle(t) => {
-                if let Some(f) = &mut self.academy.new_course {
-                    f.title = t;
-                }
-                Ok(())
-            }
-            AcademyAction::SetNewLanguage(l) => {
-                if let Some(f) = &mut self.academy.new_course {
-                    f.language = l;
-                }
-                Ok(())
-            }
-            AcademyAction::CreateCourse => self.academy_create_course(),
-            AcademyAction::SelectStudioStage(i) => {
-                if let Some(s) = &mut self.academy.studio {
-                    s.selected = i.min(s.stages.len().saturating_sub(1));
-                }
-                Ok(())
-            }
-            AcademyAction::SetStageTitle(t) => {
-                if let Some(s) = &mut self.academy.studio {
-                    s.stage_title = t;
-                }
-                Ok(())
-            }
-            AcademyAction::AddStage => self.academy_add_stage(),
-            AcademyAction::SetPlaceholderHint(h) => {
-                if let Some(s) = &mut self.academy.studio {
-                    s.hint = h;
-                }
-                Ok(())
-            }
-            AcademyAction::MarkPlaceholder => self.academy_mark_placeholder(),
-            AcademyAction::SetHiddenName(n) => {
-                if let Some(s) = &mut self.academy.studio {
-                    s.hidden_name = n;
-                }
-                Ok(())
-            }
-            AcademyAction::NewHidden => self.academy_new_hidden(),
-            AcademyAction::Export => self.academy_export(),
         };
         if let Err(e) = result {
             self.report(e, true);
@@ -292,15 +251,17 @@ impl AppState {
     fn academy_refresh(&mut self) {
         let first = !self.academy.loaded;
         self.academy.loaded = true;
-        let paths = self.academy.paths();
-        let installed = paths
-            .as_ref()
-            .map(AcademyPaths::installed)
-            .unwrap_or_default();
-        let (entries, errors) = ac::catalog(&installed);
-        self.academy.entries = entries;
-        self.academy.errors = errors;
-        match paths.and_then(|p| Ok((p.store()?, p.learn))) {
+        match library::catalog() {
+            Ok(t) => {
+                self.academy.tutorials = t;
+                self.academy.error = None;
+            }
+            Err(e) => self.academy.error = Some(e),
+        }
+        let Some(paths) = self.academy.paths.clone() else {
+            return;
+        };
+        match paths.store().map(|s| (s, paths.learn)) {
             Ok((store, learn)) => {
                 if first && let Some(learn) = learn.filter(|l| l.is_file()) {
                     match store.import_learn(&learn) {
@@ -320,425 +281,257 @@ impl AppState {
                 }
                 self.academy.done = self
                     .academy
-                    .entries
+                    .tutorials
                     .iter()
-                    .map(|e| {
-                        let id = e.course.id.clone();
-                        (id.clone(), store.done(&id).unwrap_or_default())
-                    })
+                    .map(|t| (t.id.clone(), store.done(&t.id).unwrap_or_default()))
                     .collect();
-                self.academy.mastery = store.mastery().unwrap_or_default();
-                self.academy.resume = store.resume().unwrap_or_default();
+                // Resume only into a chapter that still exists.
+                self.academy.resume = store.resume().unwrap_or_default().filter(|(t, c)| {
+                    self.academy
+                        .tutorial(t)
+                        .is_some_and(|(_, t)| t.chapter_index(c).is_some())
+                });
             }
             Err(e) => self.report(e, true),
         }
-        self.academy_project_changed();
     }
 
-    /// After a project opened: a lesson workspace picks its stage up again,
-    /// a course folder opens Educator Studio.
-    pub(crate) fn academy_project_changed(&mut self) {
-        let Some(root) = self.project.root.clone() else {
-            self.academy.lesson = None;
-            self.academy.studio = None;
-            return;
-        };
-        self.academy.studio = root
-            .join("course.toml")
-            .is_file()
-            .then(|| self.academy_studio_view(&root));
-        if self
+    fn academy_open(&mut self, tutorial: &str, chapter: Option<&str>) -> Result<(), String> {
+        let (ti, t) = self
             .academy
-            .lesson
-            .as_ref()
-            .is_some_and(|l| l.workspace == root)
-        {
-            return;
-        }
-        self.academy.lesson = None;
-        if let Some((course, stage)) = ac::workspace::stage_of(&root)
-            && let Some(ci) = self
+            .tutorial(tutorial)
+            .ok_or_else(|| format!("No tutorial {tutorial}"))?;
+        let ci = match chapter {
+            Some(c) => t
+                .chapter_index(c)
+                .ok_or_else(|| format!("{}: no chapter {c}", t.title))?,
+            // Where the reader stopped in this tutorial, or the start.
+            None => self
                 .academy
-                .entries
-                .iter()
-                .position(|e| e.course.id == course)
-            && let Some(si) = self.academy.entries[ci].course.stage_index(&stage)
-        {
-            self.academy.lesson = Some(Lesson {
-                course: ci,
-                stage: si,
-                workspace: root,
-                hints: 0,
-                result: None,
-            });
-        }
-    }
-
-    fn academy_studio_view(&self, root: &Path) -> StudioView {
-        let old = self.academy.studio.as_ref().filter(|s| s.root == root);
-        let mut view = StudioView {
-            root: root.to_path_buf(),
-            selected: old.map_or(0, |s| s.selected),
-            hint: old.map(|s| s.hint.clone()).unwrap_or_default(),
-            ..StudioView::default()
+                .resume
+                .as_ref()
+                .filter(|(rt, _)| rt == tutorial)
+                .and_then(|(_, c)| t.chapter_index(c))
+                .unwrap_or(0),
         };
-        match ac::course::read_dir(root, ac::package::MAX_BYTES).and_then(|f| ac::Course::parse(&f))
-        {
-            Ok(c) => {
-                view.title = c.title;
-                view.language = c.language;
-                view.stages = c.stages.into_iter().map(|s| (s.id, s.title)).collect();
-            }
-            Err(e) => view.problem = Some(e),
-        }
-        view.selected = view.selected.min(view.stages.len().saturating_sub(1));
-        view
+        self.academy.reading = Some(Reading {
+            tutorial: ti,
+            chapter: 0,
+            pieces: Vec::new(),
+            highlights: Vec::new(),
+            answers: BTreeMap::new(),
+        });
+        self.academy_chapter(ci)
     }
 
-    fn academy_start(&mut self, course_id: &str, stage_index: usize) -> Result<(), String> {
-        if !self.academy.loaded {
-            self.academy_refresh();
+    fn academy_chapter(&mut self, ci: usize) -> Result<(), String> {
+        let Some(r) = &self.academy.reading else {
+            return Err("Open a tutorial first".into());
+        };
+        let t = &self.academy.tutorials[r.tutorial];
+        let Some(c) = t.chapters.get(ci) else {
+            return Ok(());
+        };
+        let src = library::chapter_source(&t.id, &c.id)
+            .ok_or_else(|| format!("{}: chapter {} is missing", t.title, c.id))?;
+        let pieces = library::parse_chapter(src).map_err(|e| format!("{}: {e}", c.title))?;
+        let (tid, cid) = (t.id.clone(), c.id.clone());
+        let r = self.academy.reading.as_mut().expect("checked above");
+        r.chapter = ci;
+        r.highlights = pieces.iter().map(highlight_piece).collect();
+        r.pieces = pieces;
+        r.answers.clear();
+        if let Ok(store) = self.academy.store() {
+            let _ = store.opened(&tid, &cid);
+            let _ = store.complete(&tid, &cid);
         }
-        let ci = self
-            .academy
-            .entries
-            .iter()
-            .position(|e| e.course.id == course_id)
-            .ok_or_else(|| format!("No course {course_id}"))?;
-        let course = self.academy.entries[ci].course.clone();
-        let stage = course.stages.get(stage_index).ok_or("No such stage")?;
-        if self.academy.checking {
-            return Err("Wait for the running Check to finish".into());
-        }
-        let ws = self.academy.paths()?.workspace(&course.id);
-        let written = ac::workspace::start(&ws, &course.id, stage)?;
-        if let Ok(s) = self.academy.store() {
-            let _ = s.opened(&course.id, &stage.id);
-        }
-        if self.project.root.as_deref() != Some(ws.as_path()) {
-            self.open_project(&ws)
-                .map_err(|e| format!("Cannot open {}: {e}", ws.display()))?;
-        } else {
-            // Same project: open tabs show the stage's new text, and the tree its new files.
-            for path in &written {
-                if let Ok(text) = std::fs::read_to_string(path) {
-                    for tab in &mut self.editors {
-                        if tab.path.as_deref() == Some(path.as_path()) {
-                            tab.buffer.replace_all(&text);
-                            tab.buffer.mark_saved();
-                        }
-                    }
-                }
-            }
-            self.reload_tree_pub();
-        }
-        self.academy.lesson = Some(Lesson {
-            course: ci,
-            stage: stage_index,
-            workspace: ws,
-            hints: 0,
-            result: None,
-        });
-        self.academy.resume = Some((course.id.clone(), stage.id.clone()));
-        if let Some(first) = written.first() {
-            self.open_file(first);
-        }
-        self.show_window(WindowId::Academy);
+        self.academy
+            .done
+            .entry(tid.clone())
+            .or_default()
+            .insert(cid.clone());
+        self.academy.resume = Some((tid, cid));
         Ok(())
     }
 
-    fn academy_resume(&mut self) -> Result<(), String> {
-        if !self.academy.loaded {
-            self.academy_refresh();
-        }
-        let (course, stage) = self
-            .academy
-            .resume
-            .clone()
-            .ok_or("Nothing to resume yet: pick a course")?;
-        let index = self
-            .academy
-            .entries
-            .iter()
-            .find(|e| e.course.id == course)
-            .and_then(|e| e.course.stage_index(&stage))
-            .ok_or_else(|| format!("Course {course} is no longer installed"))?;
-        self.academy_start(&course, index)
+    /// The open chapter's example `n`.
+    fn academy_example(&self, n: usize) -> Option<(&library::Tutorial, &str, &ac::Example)> {
+        let r = self.academy.reading.as_ref()?;
+        let t = self.academy.tutorials.get(r.tutorial)?;
+        let c = t.chapters.get(r.chapter)?;
+        r.pieces.iter().find_map(|p| match p {
+            Piece::Example(i, e) if *i == n => Some((t, c.id.as_str(), e)),
+            _ => None,
+        })
     }
 
-    fn academy_check(&mut self) -> Result<(), String> {
-        let (course, stage) = self.academy.lesson_stage().ok_or("Open a lesson first")?;
-        let (course_id, check, stage) = (course.id.clone(), stage.check.run.clone(), stage.clone());
-        let ws = self
-            .academy
-            .lesson
-            .as_ref()
-            .map(|l| l.workspace.clone())
-            .unwrap_or_default();
-        if self.project.root.as_deref() != Some(ws.as_path()) {
-            return Err(
-                "Check runs in the lesson's project: open it again from the Academy".into(),
-            );
-        }
-        if self.run.status == crate::state::RunStatus::Running {
+    fn academy_try_it(&mut self, n: usize) -> Result<(), String> {
+        let (t, chapter, e) = self.academy_example(n).ok_or("No such example")?;
+        let (tid, title, chapter, e) =
+            (t.id.clone(), t.title.clone(), chapter.to_owned(), e.clone());
+        let runner =
+            library::runner(&e.lang).ok_or_else(|| format!("{} examples do not run", e.lang))?;
+        if matches!(runner, Runner::Process { .. } | Runner::Sql)
+            && self.run.status == RunStatus::Running
+        {
             return Err("A process is running; stop it first (Ctrl+F2)".into());
         }
-        if !self.save_all_pub() {
-            return Ok(());
-        }
-        ac::workspace::install_hidden(&ws, &stage)?;
-        let (program, args) = check
-            .split_first()
-            .ok_or("This stage has no check command")?;
-        let launch = run::Launch {
-            name: format!("Check: {}", stage.title),
-            program: program.clone(),
-            args: args.to_vec(),
-            cwd: ws,
-            env: Vec::new(),
-            input: run::RunInput::Pipes,
+        let root = self.academy.paths()?.playground(&tid);
+        let dir = root.join(format!("{chapter}-{}", n + 1));
+        let file_name = match &runner {
+            Runner::Process { file, .. } => *file,
+            Runner::Sql => "main.sql",
+            Runner::Page => "index.html",
         };
-        self.academy.checking = true;
-        if let Some(l) = &mut self.academy.lesson {
-            l.result = None;
+        let file = dir.join(file_name);
+        // An example the reader changed keeps the change: Try it runs their
+        // version (delete the file to get the original back).
+        let edited = std::fs::read_to_string(&file).is_ok_and(|old| old != e.code);
+        if !edited {
+            std::fs::create_dir_all(&dir).map_err(|err| format!("{}: {err}", dir.display()))?;
+            std::fs::write(&file, &e.code).map_err(|err| format!("{}: {err}", file.display()))?;
         }
-        self.launch_adhoc(&format!("Check {course_id}/{}", stage.id), launch, true);
-        if self.run.status != crate::state::RunStatus::Running {
-            // It did not start (launch_adhoc reported why).
-            self.academy_run_finished(false);
-        }
-        Ok(())
-    }
-
-    /// The Run console's process ended (or never started): finish a Check.
-    pub(crate) fn academy_run_finished(&mut self, success: bool) {
-        if !std::mem::take(&mut self.academy.checking) {
-            return;
-        }
-        let Some((course, stage)) = self.academy.lesson_stage() else {
-            return;
-        };
-        let (course_id, language, stage) =
-            (course.id.clone(), course.language.clone(), stage.clone());
-        if let Some(l) = &self.academy.lesson {
-            ac::workspace::remove_hidden(&l.workspace, &stage);
-        }
-        let mistake = (!success).then_some("check failed");
-        match self.academy.store() {
-            Ok(s) => {
-                if let Err(e) = s.record(
-                    &course_id,
-                    &stage.id,
-                    &language,
-                    &stage.concepts,
-                    success,
-                    mistake,
-                ) {
-                    self.report(e, true);
-                }
-                self.academy.mastery = s.mastery().unwrap_or_default();
-            }
-            Err(e) => self.report(e, true),
-        }
-        if success {
-            self.academy
-                .done
-                .entry(course_id)
-                .or_default()
-                .insert(stage.id.clone());
-        }
-        if let Some(l) = &mut self.academy.lesson {
-            l.result = Some(success);
-        }
-        self.report(
-            if success {
-                format!("✓ {} passed", stage.title)
-            } else {
-                format!(
-                    "{}: not yet. Read the Run output, or reveal a hint",
-                    stage.title
-                )
-            },
-            !success,
-        );
-    }
-
-    fn academy_reference_diff(&mut self) -> Result<(), String> {
-        let (_, stage) = self.academy.lesson_stage().ok_or("Open a lesson first")?;
-        let ws = self
-            .academy
-            .lesson
-            .as_ref()
-            .map(|l| l.workspace.clone())
-            .unwrap_or_default();
-        let tab = self.active_tab().ok_or("Open one of the lesson's files")?;
-        let path = tab.path.clone().ok_or("Save the file first")?;
-        let rel = path
-            .strip_prefix(&ws)
-            .map_err(|_| "This file is not part of the lesson".to_owned())?
-            .components()
-            .map(|c| c.as_os_str().to_string_lossy().into_owned())
-            .collect::<Vec<_>>()
-            .join("/");
-        let reference = stage
-            .reference(&rel)
-            .ok_or_else(|| format!("No reference for {rel} in this stage"))?
-            .to_owned();
-        let mine = tab.buffer.rope().to_string();
-        self.diff = Some(crate::git_ui::DiffView::build(
-            path,
-            format!("{rel}: reference ↔ yours"),
-            Some(reference),
-            mine,
-        ));
-        self.show_window(WindowId::Diff);
-        Ok(())
-    }
-
-    fn academy_import(&mut self) -> Result<(), String> {
-        let raw = self.academy.import_path.trim().to_owned();
-        if raw.is_empty() {
-            return Err("Enter the path of a .dacademy package".into());
-        }
-        let path = expand_home(&raw);
-        let (course, files) = ac::package::read(&path)?;
-        let dir = self.academy.paths()?.installed();
-        std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-        ac::package::install(&course, &files, &dir)?;
-        self.academy.import_path.clear();
-        self.academy_refresh();
-        self.report(
-            format!(
-                "Installed course “{}” ({} stages)",
-                course.title,
-                course.stages.len()
-            ),
-            false,
-        );
-        Ok(())
-    }
-
-    fn academy_create_course(&mut self) -> Result<(), String> {
-        let form = self.academy.new_course.clone().ok_or("No course form")?;
-        if form.title.trim().is_empty() {
-            return Err("Give the course a title".into());
-        }
-        let parent = self.default_project_parent();
-        let dir = ac::studio::new_course(&parent, form.title.trim(), &form.language)?;
-        self.academy.new_course = None;
-        self.open_project(&dir)
-            .map_err(|e| format!("Cannot open {}: {e}", dir.display()))?;
-        self.academy_project_changed();
-        self.open_file(&dir.join("course.toml"));
-        self.show_window(WindowId::Academy);
-        self.report(format!("Course created in {}", dir.display()), false);
-        Ok(())
-    }
-
-    fn studio(&self) -> Result<&StudioView, String> {
-        self.academy
-            .studio
-            .as_ref()
-            .ok_or_else(|| "Open a course folder (with course.toml) to edit it".to_owned())
-    }
-
-    fn academy_add_stage(&mut self) -> Result<(), String> {
-        let s = self.studio()?;
-        let root = s.root.clone();
-        let title = if s.stage_title.trim().is_empty() {
-            format!("Stage {}", s.stages.len() + 1)
+        if self.project.root.as_deref() != Some(root.as_path()) {
+            self.open_project(&root)
+                .map_err(|err| format!("Cannot open {}: {err}", root.display()))?;
         } else {
-            s.stage_title.trim().to_owned()
-        };
-        let id = ac::studio::add_stage(&root, &title)?;
-        self.reload_tree_pub();
-        self.academy.studio = Some(self.academy_studio_view(&root));
-        if let Some(s) = &mut self.academy.studio {
-            s.selected = s.stages.len().saturating_sub(1);
+            self.welcome = false;
+            self.reload_tree_pub();
         }
-        self.open_file(&root.join("stages").join(&id).join("theory.md"));
-        Ok(())
-    }
-
-    fn academy_mark_placeholder(&mut self) -> Result<(), String> {
-        let s = self.studio()?;
-        let (root, hint) = (s.root.clone(), s.hint.clone());
-        let tab = self
-            .active_tab()
-            .ok_or("Open a stage file and select the answer")?;
-        let path = tab.path.clone().ok_or("Save the file first")?;
-        let sel = tab
-            .buffer
-            .selection()
-            .ok_or("Select the answer in the editor first")?;
-        let rope = tab.buffer.rope();
-        let (start, end) = (rope.char_to_byte(sel.start), rope.char_to_byte(sel.end));
-        let text = rope.to_string();
-        let new = ac::studio::mark_placeholder(&root, &path, &text, start, end, &hint)?;
-        if let Some(tab) = self.active_tab_mut() {
-            tab.buffer.replace_all(&new);
-        }
-        self.reload_tree_pub();
-        self.report("Answer placeholder marked; the original is the stage's reference (solution/). Save the file.", false);
-        Ok(())
-    }
-
-    fn academy_new_hidden(&mut self) -> Result<(), String> {
-        let s = self.studio()?;
-        let stage = s
-            .stages
-            .get(s.selected)
-            .map(|(id, _)| id.clone())
-            .ok_or("Add a stage first")?;
-        let name = s.hidden_name.trim().to_owned();
-        if name.is_empty() {
-            return Err("Name the hidden test file (for example tests/check_stage.rs)".into());
-        }
-        let path = ac::studio::new_hidden(&s.root.clone(), &stage, &name)?;
-        if let Some(s) = &mut self.academy.studio {
-            s.hidden_name.clear();
-        }
-        self.reload_tree_pub();
-        self.open_file(&path);
-        Ok(())
-    }
-
-    fn academy_export(&mut self) -> Result<(), String> {
-        let root = self.studio()?.root.clone();
+        self.open_file(&file);
         if !self.save_all_pub() {
             return Ok(());
         }
-        let out = ac::studio::export(&root)?;
-        self.reload_tree_pub();
-        self.report(format!("Exported {}", out.display()), false);
+        self.show_window(WindowId::Academy);
+        if edited {
+            self.report(
+                "Running your edited copy of this example (delete the file to get the original)",
+                false,
+            );
+        }
+        let code = std::fs::read_to_string(&file).unwrap_or(e.code);
+        let name = format!("{title}: {chapter} #{}", n + 1);
+        match runner {
+            Runner::Page => {
+                self.effects.push(crate::Command::OpenExternally(file));
+            }
+            Runner::Sql => self.academy_run_sql(&name, &code),
+            Runner::Process { file: f, steps } => {
+                let exe = dir.join(library::exe_name());
+                let queued = steps
+                    .iter()
+                    .map(|step| {
+                        let words: Vec<String> = step
+                            .iter()
+                            .map(|w| {
+                                w.replace("{file}", f)
+                                    .replace("{exe}", &exe.to_string_lossy())
+                            })
+                            .collect();
+                        Queued::Launch {
+                            name: name.clone(),
+                            launch: run::Launch {
+                                name: name.clone(),
+                                program: words[0].clone(),
+                                args: words[1..].to_vec(),
+                                cwd: dir.clone(),
+                                env: Vec::new(),
+                                input: run::RunInput::Pipes,
+                            },
+                            show_run: true,
+                        }
+                    })
+                    .collect();
+                self.run_queue(queued);
+            }
+        }
         Ok(())
     }
+
+    /// SQL examples run in-process (bundled SQLite), printed to the Run
+    /// console like a finished process.
+    fn academy_run_sql(&mut self, name: &str, sql: &str) {
+        let started = std::time::Instant::now();
+        self.run.queue.clear();
+        self.run.console.clear();
+        self.run.config_name = name.to_owned();
+        self.run.push_line(ConsoleLine::new(
+            ConsoleKind::Dim,
+            "$ SQLite (in-memory database)",
+        ));
+        let result = library::run_sql(sql);
+        let success = result.is_ok();
+        let (kind, text) = match result {
+            Ok(out) if out.is_empty() => (ConsoleKind::Dim, "(no rows returned)".to_owned()),
+            Ok(out) => (ConsoleKind::Normal, out),
+            Err(e) => (ConsoleKind::Error, format!("Error: {e}")),
+        };
+        for line in text.lines() {
+            self.run.push_line(ConsoleLine::new(kind, line));
+        }
+        self.run.status = RunStatus::Finished {
+            secs: started.elapsed().as_secs_f32(),
+            success,
+        };
+        self.layout.bottom = Some(WindowId::Run);
+    }
+}
+
+/// File extension for a code fence's language.
+fn extension(lang: &str) -> Option<&'static str> {
+    Some(match lang {
+        "python" | "py" => "py",
+        "rust" | "rs" => "rs",
+        "javascript" | "js" => "js",
+        "go" => "go",
+        "java" => "java",
+        "c" => "c",
+        "sql" => "sql",
+        "html" => "html",
+        "css" => "css",
+        "bash" | "sh" | "shell" => "sh",
+        "toml" => "toml",
+        "json" => "json",
+        _ => return None,
+    })
+}
+
+/// Colour a code piece the way the editor would.
+fn highlight_piece(p: &Piece) -> Vec<Vec<Highlight>> {
+    let (lang, code) = match p {
+        Piece::Example(_, e) => (e.lang.as_str(), e.code.as_str()),
+        Piece::Text(ac::markdown::Block::Code { lang, text }) => {
+            (lang.split_whitespace().next().unwrap_or(""), text.as_str())
+        }
+        _ => return Vec::new(),
+    };
+    let Some(ext) = extension(&lang.to_ascii_lowercase()) else {
+        return Vec::new();
+    };
+    let tab = crate::state::EditorTab::new(
+        format!("example.{ext}"),
+        None,
+        crate::TextBuffer::from_text(code),
+    );
+    let n = tab.buffer.rope().len_lines();
+    if let Some(s) = &tab.syntax {
+        s.highlight_lines(&tab.buffer, 0..n)
+    } else if let Some(l) = &tab.lexer {
+        l.highlight_lines(&tab.buffer, 0..n)
+    } else {
+        Vec::new()
+    }
+}
+
+/// Whether `path` is inside an Academy playground (for tests and the UI).
+pub fn in_playground(paths: &AcademyPaths, path: &Path) -> bool {
+    path.starts_with(paths.data.join("academy").join("playground"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn highlights_only_lesson_and_stage_files() {
-        let mut a = AcademyUi::default();
-        assert!(!a.highlights(Path::new("/w/c/main.rs")));
-        a.lesson = Some(Lesson {
-            course: 0,
-            stage: 0,
-            workspace: "/w/c".into(),
-            hints: 0,
-            result: None,
-        });
-        assert!(a.highlights(Path::new("/w/c/src/main.rs")));
-        assert!(!a.highlights(Path::new("/other/main.rs")));
-        a.studio = Some(StudioView {
-            root: "/course".into(),
-            ..StudioView::default()
-        });
-        assert!(a.highlights(Path::new("/course/stages/s/files/a.py")));
-        assert!(!a.highlights(Path::new("/course/course.toml")));
-    }
+    use crate::Command;
 
     fn tmp(tag: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("academy-state-{tag}-{}", std::process::id()));
@@ -747,144 +540,140 @@ mod tests {
         d
     }
 
-    fn act(s: &mut AppState, a: AcademyAction) -> Vec<crate::Command> {
-        s.apply(crate::Command::Academy(a))
+    fn act(s: &mut AppState, a: AcademyAction) -> Vec<Command> {
+        s.apply(Command::Academy(a))
     }
 
-    /// Catalog → start a stage → hint → Check (pass) → reference diff → next
-    /// stage, without touching the real data folder or Daedalus Learn.
-    #[test]
-    fn learner_flow() {
-        let data = tmp("learner");
+    fn reader(tag: &str) -> (AppState, PathBuf) {
+        let data = tmp(tag);
         let mut s = AppState::default();
         s.academy.paths = Some(AcademyPaths {
             data: data.clone(),
             learn: None,
         });
         act(&mut s, AcademyAction::Refresh);
-        assert!(s.academy.entries.len() >= 3, "{:?}", s.academy.errors);
+        assert!(s.academy.error.is_none(), "{:?}", s.academy.error);
+        (s, data)
+    }
 
+    /// Home → open → next/prev → progress and Continue survive a reload,
+    /// without touching the real data folder or Daedalus Learn.
+    #[test]
+    fn reading_flow() {
+        let (mut s, data) = reader("reading");
+        assert!(s.academy.tutorial("python").is_some());
         act(
             &mut s,
-            AcademyAction::Start {
-                course: "python-first-steps".into(),
-                stage: 0,
+            AcademyAction::Open {
+                tutorial: "python".into(),
+                chapter: None,
             },
         );
-        let ws = data.join("academy/workspaces/python-first-steps");
-        assert_eq!(s.project.root.as_deref(), Some(ws.as_path()));
-        let l = s.academy.lesson.clone().expect("lesson open");
-        assert_eq!((l.stage, l.hints), (0, 0));
-        let open = s
-            .active_tab()
-            .and_then(|t| t.path.clone())
-            .expect("a stage file is open");
-        assert!(s.highlights_placeholders(&open));
-        assert!(
-            s.active_tab()
-                .unwrap()
-                .buffer
-                .rope()
-                .to_string()
-                .contains("TODO")
-        );
-
-        act(&mut s, AcademyAction::NextHint);
-        assert_eq!(s.academy.lesson.as_ref().unwrap().hints, 1);
-
-        let fx = act(&mut s, AcademyAction::Check);
-        assert!(s.academy.checking);
-        assert!(
-            fx.iter().any(|c| matches!(c, crate::Command::StartRun(_))),
-            "{fx:?}"
-        );
-        let (_, stage) = s.academy.lesson_stage().unwrap();
-        let hidden = ws.join(&stage.hidden[0].0);
-        assert!(hidden.is_file(), "hidden test installed for Check");
-        let stage_id = stage.id.clone();
-        s.apply(crate::Command::RunFinished {
-            code: Some(0),
-            millis: 5,
-            stopped: false,
-        });
-        assert!(!s.academy.checking && !hidden.exists());
-        assert_eq!(s.academy.lesson.as_ref().unwrap().result, Some(true));
-        assert!(s.academy.is_done("python-first-steps", &stage_id));
+        let (t, c) = s.academy.open().expect("a chapter is open");
         assert_eq!(
-            s.academy.resume,
-            Some(("python-first-steps".into(), stage_id))
+            (t.id.as_str(), c.id.as_str()),
+            ("python", t.chapters[0].id.as_str())
         );
+        act(&mut s, AcademyAction::Next);
+        act(&mut s, AcademyAction::Next);
+        act(&mut s, AcademyAction::Prev);
+        let second = s.academy.open().unwrap().1.id.clone();
+        assert_eq!(s.academy.reading.as_ref().unwrap().chapter, 1);
+        assert_eq!(s.academy.read_count(&s.academy.tutorials[0].clone()), 3);
 
-        act(&mut s, AcademyAction::ReferenceDiff);
-        assert!(s.diff.is_some());
-
-        act(&mut s, AcademyAction::Stage(1));
-        assert_eq!(s.academy.lesson.as_ref().unwrap().stage, 1);
-
-        // Progress survives a restart.
-        let mut again = AppState::default();
-        again.academy.paths = Some(AcademyPaths {
-            data: data.clone(),
-            learn: None,
-        });
-        act(&mut again, AcademyAction::Refresh);
-        assert_eq!(
-            again
-                .academy
-                .done
-                .get("python-first-steps")
-                .map(BTreeSet::len),
-            Some(1)
-        );
-        assert!(!again.academy.mastery.is_empty());
+        // A fresh window: progress and Continue come back from the store.
+        let mut s2 = AppState::default();
+        s2.academy.paths = s.academy.paths.clone();
+        act(&mut s2, AcademyAction::Refresh);
+        assert_eq!(s2.academy.resume, Some(("python".into(), second.clone())));
+        act(&mut s2, AcademyAction::Continue);
+        assert_eq!(s2.academy.open().unwrap().1.id, second);
+        act(&mut s2, AcademyAction::Home);
+        assert!(s2.academy.reading.is_none());
         let _ = std::fs::remove_dir_all(&data);
     }
 
-    /// File › New › Academy Course → add a stage → export a package that
-    /// installs back into the catalog.
     #[test]
-    fn educator_flow() {
-        let data = tmp("educator");
-        let parent = tmp("educator-parent");
-        let mut s = AppState::default();
-        s.academy.paths = Some(AcademyPaths {
-            data: data.clone(),
-            learn: None,
-        });
-        s.config.touch_recent(&parent.join("anything"), "x", 1);
-        act(&mut s, AcademyAction::NewCourseForm);
-        act(&mut s, AcademyAction::SetNewTitle("Loops in Python".into()));
-        act(&mut s, AcademyAction::SetNewLanguage("Python".into()));
-        act(&mut s, AcademyAction::CreateCourse);
-        let course = parent.join("loops-in-python");
-        assert_eq!(s.project.root.as_deref(), Some(course.as_path()));
-        assert_eq!(s.academy.studio.as_ref().map(|v| v.stages.len()), Some(1));
+    fn search_and_shelves() {
+        let (mut s, data) = reader("search");
+        let all = s.academy.shelf().len();
+        assert_eq!(all, s.academy.tutorials.len());
+        act(&mut s, AcademyAction::Search("variables".into()));
+        let hits = s.academy.shelf();
+        assert!(!hits.is_empty() && hits.iter().all(|(_, ch)| !ch.is_empty()));
+        act(&mut s, AcademyAction::Search(String::new()));
+        act(&mut s, AcademyAction::Category(Some("Databases".into())));
+        assert!(s.academy.shelf().len() < all);
+        let _ = std::fs::remove_dir_all(&data);
+    }
 
-        act(&mut s, AcademyAction::SetStageTitle("While".into()));
-        act(&mut s, AcademyAction::AddStage);
-        let v = s.academy.studio.as_ref().unwrap();
-        assert_eq!((v.stages.len(), v.selected), (2, 1));
-
-        act(&mut s, AcademyAction::Export);
-        let pkg = course.join("loops-in-python.dacademy");
-        assert!(pkg.is_file());
+    /// Answers stick (the first choice counts), and a new chapter clears them.
+    #[test]
+    fn quiz_answers() {
+        let (mut s, data) = reader("quiz");
         act(
             &mut s,
-            AcademyAction::SetImportPath(pkg.display().to_string()),
+            AcademyAction::Open {
+                tutorial: "python".into(),
+                chapter: None,
+            },
         );
-        act(&mut s, AcademyAction::Import);
-        assert!(
-            s.academy
-                .entries
-                .iter()
-                .any(|e| e.course.id == "loops-in-python")
+        act(
+            &mut s,
+            AcademyAction::Answer {
+                question: 0,
+                choice: 1,
+            },
         );
+        act(
+            &mut s,
+            AcademyAction::Answer {
+                question: 0,
+                choice: 2,
+            },
+        );
+        assert_eq!(
+            s.academy.reading.as_ref().unwrap().answers.get(&0),
+            Some(&1)
+        );
+        act(&mut s, AcademyAction::Next);
+        assert!(s.academy.reading.as_ref().unwrap().answers.is_empty());
         let _ = std::fs::remove_dir_all(&data);
-        let _ = std::fs::remove_dir_all(&parent);
     }
 
+    /// Try it writes the example into the playground project and queues its
+    /// run; an edited copy is kept, not overwritten.
     #[test]
-    fn home_expansion() {
-        assert_eq!(expand_home("/a/b.dacademy"), PathBuf::from("/a/b.dacademy"));
+    fn try_it_writes_and_runs() {
+        let (mut s, data) = reader("tryit");
+        act(
+            &mut s,
+            AcademyAction::Open {
+                tutorial: "python".into(),
+                chapter: None,
+            },
+        );
+        let fx = act(&mut s, AcademyAction::TryIt(0));
+        let root = data.join("academy/playground/python");
+        assert_eq!(s.project.root.as_deref(), Some(root.as_path()));
+        assert!(!s.welcome);
+        let file = s
+            .active_tab()
+            .and_then(|t| t.path.clone())
+            .expect("example open");
+        assert!(file.starts_with(&root) && file.ends_with("main.py"));
+        assert!(in_playground(s.academy.paths.as_ref().unwrap(), &file));
+        assert!(
+            fx.iter().any(|c| matches!(c, Command::StartRun(_))),
+            "{fx:?}"
+        );
+
+        // Edit it on disk; Try it keeps the edit.
+        s.apply(Command::StopRun);
+        s.run.status = RunStatus::Idle;
+        std::fs::write(&file, "print('mine')\n").unwrap();
+        act(&mut s, AcademyAction::TryIt(0));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "print('mine')\n");
+        let _ = std::fs::remove_dir_all(&data);
     }
 }

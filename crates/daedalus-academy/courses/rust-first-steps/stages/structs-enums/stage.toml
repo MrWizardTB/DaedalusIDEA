@@ -1,6 +1,0 @@
-title = "Structs, enums and methods"
-concepts = ["structs", "enums", "methods", "match"]
-hints = ["`self.tasks.push(Task { title: title.to_string(), status: Status::Pending })` adds a task.", "`match self.tasks.get_mut(index) { Some(task) => …, None => false }`.", "pending: `self.tasks.iter().filter(|t| t.status == Status::Pending).count()`."]
-
-[check]
-run = ["cargo", "test", "--quiet"]

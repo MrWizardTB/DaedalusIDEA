@@ -1,0 +1,126 @@
+id = "python"
+title = "Python Tutorial"
+language = "python"
+category = "Programming"
+level = "Beginner"
+summary = "Python from your first print() to classes and generators: clear chapters, examples you can run, and a quick quiz at the end of each page."
+
+[[chapter]]
+id = "overview"
+title = "Python Overview"
+section = "Getting Started"
+
+[[chapter]]
+id = "setup"
+title = "Installing and Running Python"
+section = "Getting Started"
+
+[[chapter]]
+id = "syntax"
+title = "Basic Syntax"
+section = "Getting Started"
+
+[[chapter]]
+id = "variables"
+title = "Variables"
+section = "The Basics"
+
+[[chapter]]
+id = "data-types"
+title = "Data Types"
+section = "The Basics"
+
+[[chapter]]
+id = "numbers"
+title = "Numbers and Math"
+section = "The Basics"
+
+[[chapter]]
+id = "strings"
+title = "Strings"
+section = "The Basics"
+
+[[chapter]]
+id = "operators"
+title = "Operators"
+section = "The Basics"
+
+[[chapter]]
+id = "input-output"
+title = "Input and Output"
+section = "The Basics"
+
+[[chapter]]
+id = "if-else"
+title = "Conditions: if, elif, else"
+section = "Control Flow"
+
+[[chapter]]
+id = "loops"
+title = "Loops: for and while"
+section = "Control Flow"
+
+[[chapter]]
+id = "functions"
+title = "Functions"
+section = "Control Flow"
+
+[[chapter]]
+id = "lists"
+title = "Lists"
+section = "Data Structures"
+
+[[chapter]]
+id = "tuples"
+title = "Tuples"
+section = "Data Structures"
+
+[[chapter]]
+id = "dictionaries"
+title = "Dictionaries"
+section = "Data Structures"
+
+[[chapter]]
+id = "sets"
+title = "Sets"
+section = "Data Structures"
+
+[[chapter]]
+id = "comprehensions"
+title = "Comprehensions"
+section = "Data Structures"
+
+[[chapter]]
+id = "modules"
+title = "Modules and Packages"
+section = "Going Further"
+
+[[chapter]]
+id = "exceptions"
+title = "Exceptions"
+section = "Going Further"
+
+[[chapter]]
+id = "files"
+title = "Working with Files"
+section = "Going Further"
+
+[[chapter]]
+id = "classes"
+title = "Classes and Objects"
+section = "Object-Oriented Python"
+
+[[chapter]]
+id = "inheritance"
+title = "Inheritance"
+section = "Object-Oriented Python"
+
+[[chapter]]
+id = "generators"
+title = "Iterators and Generators"
+section = "Object-Oriented Python"
+
+[[chapter]]
+id = "next-steps"
+title = "Where to Go Next"
+section = "Object-Oriented Python"

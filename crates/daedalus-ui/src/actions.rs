@@ -146,18 +146,18 @@ pub fn window_shortcut(w: WindowId) -> Option<KeyboardShortcut> {
     }
 }
 
-/// File › New › Academy Course… (Daedalus Academy only).
-fn academy_new_entries() -> Vec<MenuEntry> {
+/// Help › Tutorial Library (Daedalus Academy only).
+fn academy_entries() -> Vec<MenuEntry> {
     #[cfg(feature = "academy")]
     if WindowId::Academy.in_edition() {
         use daedalus_core::academy_state::AcademyAction;
         return vec![
-            MenuEntry::Separator,
             act(
-                "Academy Course…",
-                Command::Academy(AcademyAction::NewCourseForm),
+                "Tutorial Library",
+                Command::Academy(AcademyAction::ShowLibrary),
                 None,
             ),
+            MenuEntry::Separator,
         ];
     }
     Vec::new()
@@ -252,10 +252,7 @@ fn all_menus() -> Vec<(&'static str, Vec<MenuEntry>)> {
                         ),
                         act("Directory…", Command::Files(FileAction::NewDirectory), None),
                         MenuEntry::Submenu("Scratch File", scratch_entries()),
-                    ]
-                    .into_iter()
-                    .chain(academy_new_entries())
-                    .collect(),
+                    ],
                 ),
                 window("New Project…", NewProject, sc(NewProject)),
                 act("Open…", Command::OpenProjectDialog, ks(CTRL, Key::O)),
@@ -576,15 +573,18 @@ fn all_menus() -> Vec<(&'static str, Vec<MenuEntry>)> {
         ),
         (
             "Help",
-            vec![
-                window("Find Action…", SearchEverywhere, None),
-                MenuEntry::Separator,
-                act(
-                    "Check for Updates…",
-                    Command::CheckForUpdates { manual: true },
-                    None,
-                ),
-            ],
+            academy_entries()
+                .into_iter()
+                .chain([
+                    window("Find Action…", SearchEverywhere, None),
+                    MenuEntry::Separator,
+                    act(
+                        "Check for Updates…",
+                        Command::CheckForUpdates { manual: true },
+                        None,
+                    ),
+                ])
+                .collect(),
         ),
     ]
 }

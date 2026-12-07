@@ -6,7 +6,7 @@
 //! - `stumbles(concept, mistake, count)`.
 //! - `attempts(task, at, passed, cases_passed, cases_total, mistake)`: every Check.
 //! - `progress(course, stage, done_at)`, `opened(course, stage, at)`: for the
-//!   catalog, the skill tree and Resume Learning.
+//!   library (a tutorial is the course, a chapter the stage) and Continue.
 //! - `migrations(name)`: one-time imports already done (Learn v4).
 //!
 //! Opened lazily, on the first Academy action; nothing here runs at start-up.
@@ -110,8 +110,20 @@ impl Store {
     pub fn opened(&self, course: &str, stage: &str) -> Result<(), String> {
         self.db
             .execute(
-                "INSERT INTO opened (course, stage, at) VALUES (?1, ?2, ?3)
-                 ON CONFLICT (course, stage) DO UPDATE SET at = excluded.at",
+                // REPLACE gives the row a new rowid, which orders opens
+                // within the same second.
+                "INSERT OR REPLACE INTO opened (course, stage, at) VALUES (?1, ?2, ?3)",
+                params![course, stage, now()],
+            )
+            .map(drop)
+            .map_err(e)
+    }
+
+    /// Mark a chapter (stage) as read.
+    pub fn complete(&self, course: &str, stage: &str) -> Result<(), String> {
+        self.db
+            .execute(
+                "INSERT OR IGNORE INTO progress (course, stage, done_at) VALUES (?1, ?2, ?3)",
                 params![course, stage, now()],
             )
             .map(drop)

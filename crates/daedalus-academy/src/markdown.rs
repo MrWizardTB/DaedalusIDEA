@@ -17,6 +17,11 @@ pub enum Block {
         items: Vec<Vec<Span>>,
     },
     Quote(Vec<Span>),
+    /// A pipe table: header cells, then rows of cells.
+    Table {
+        header: Vec<Vec<Span>>,
+        rows: Vec<Vec<Vec<Span>>>,
+    },
     Code {
         lang: String,
         text: String,
@@ -87,6 +92,30 @@ pub fn parse(src: &str) -> Vec<Block> {
                 level,
                 text: inline(t[level as usize..].trim()),
             });
+        } else if t.starts_with('|') {
+            flush(&mut para, &mut out);
+            let mut rows = vec![cells(t)];
+            while let Some(next) = lines
+                .peek()
+                .map(|l| l.trim())
+                .filter(|l| l.starts_with('|'))
+            {
+                rows.push(cells(next));
+                lines.next();
+            }
+            // `|---|:--:|` separates the header from the body.
+            let header = if rows.len() > 1 && rows[1].iter().all(|c| is_rule_cell(c)) {
+                let h = rows.remove(0);
+                rows.remove(0);
+                h
+            } else {
+                Vec::new()
+            };
+            let span = |r: Vec<String>| r.iter().map(|c| inline(c)).collect::<Vec<_>>();
+            out.push(Block::Table {
+                header: span(header),
+                rows: rows.into_iter().map(span).collect(),
+            });
         } else if t == "---" || t == "***" || t == "___" {
             flush(&mut para, &mut out);
             out.push(Block::Rule);
@@ -129,6 +158,29 @@ pub fn parse(src: &str) -> Vec<Block> {
     }
     flush(&mut para, &mut out);
     out
+}
+
+/// The cells of a `| a | b |` row (`\|` is a literal bar).
+fn cells(row: &str) -> Vec<String> {
+    let inner = row.trim().trim_start_matches('|');
+    let inner = inner.strip_suffix('|').unwrap_or(inner);
+    let mut out = vec![String::new()];
+    let mut chars = inner.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' if chars.peek() == Some(&'|') => {
+                out.last_mut().unwrap().push('|');
+                chars.next();
+            }
+            '|' => out.push(String::new()),
+            c => out.last_mut().unwrap().push(c),
+        }
+    }
+    out.into_iter().map(|c| c.trim().to_owned()).collect()
+}
+
+fn is_rule_cell(c: &str) -> bool {
+    !c.is_empty() && c.chars().all(|ch| matches!(ch, '-' | ':')) && c.contains('-')
 }
 
 fn heading_level(t: &str) -> Option<u8> {
@@ -247,6 +299,18 @@ mod tests {
         );
         assert_eq!(b[6], Block::Math("a^2 + b^2".into()));
         assert_eq!(b[7], Block::Rule);
+    }
+
+    #[test]
+    fn tables() {
+        let md = "| Op | Means |\n|----|:-----:|\n| `+` | add |\n| `a \\| b` | or |\n";
+        let blocks = parse(md);
+        let [Block::Table { header, rows }] = blocks.as_slice() else {
+            panic!("{blocks:?}")
+        };
+        assert_eq!(header.len(), 2);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[1][0], vec![Span::Code("a | b".into())]);
     }
 
     #[test]

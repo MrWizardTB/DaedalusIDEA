@@ -22,7 +22,7 @@ daedalus-academy = { workspace = true, optional = true }
 
 [features]
 database = ["daedalus-services/database"]
-# The Academy (courses, Check, Educator Studio): edition-academy only.
+# The Academy (the tutorial library): edition-academy only.
 academy = ["dep:daedalus-academy"]
 grammar-rust = ["daedalus-services/grammar-rust"]
 grammar-python = ["daedalus-services/grammar-python"]

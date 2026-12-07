@@ -1,578 +1,984 @@
-//! Daedalus Academy windows (Academy edition only).
+//! Daedalus Academy: the tutorial library (Academy edition only).
 //!
-//! - [`show`]: the Academy tool window beside the editor: the open lesson
-//!   (stage navigator, theory, progressive hints, Check, reference diff),
-//!   Educator Studio when the project is a course folder, or the catalog.
-//! - [`home`]: the Welcome screen's Academy home: Resume Learning, the course
-//!   catalog and the local skill tree.
+//! - [`library`]: the whole window when no editor is shown (it takes the
+//!   Welcome screen's place): the shelves of tutorials, then a tutorial with
+//!   its chapter sidebar and the chapter page.
+//! - [`show`]: the Academy tool window beside the editor: the open chapter,
+//!   so an example can be read while it runs.
+//!
+//! A chapter page is Markdown with runnable examples (**Try it**), their
+//! output, and quizzes.
 
-use daedalus_core::academy::markdown::{self, Block, Span};
-use daedalus_core::academy_state::{AcademyAction, COURSE_LANGUAGES};
+use daedalus_core::academy::library::{Example, Piece, Question, Tutorial};
+use daedalus_core::academy::markdown::{Block, Span};
+use daedalus_core::academy_state::{AcademyAction, Reading};
+use daedalus_core::syntax::Highlight;
 use daedalus_core::{AppState, Command, CommandBus, WindowId};
+use egui::text::LayoutJob;
 use egui::{
-    Align, Align2, Frame, Layout, Rect, RichText, ScrollArea, Sense, Stroke, Ui, pos2, vec2,
+    Align, Align2, Color32, CornerRadius, FontId, Frame, Layout, Margin, Rect, RichText,
+    ScrollArea, Sense, Stroke, Ui, pos2, vec2,
 };
 
+use crate::editor_view::highlight_color;
+use crate::icons::{self, Icon};
 use crate::theme;
 use crate::widgets::{self, ButtonKind};
 
-const BAR_H: f32 = 34.0;
-const ACTIONS_H: f32 = 52.0;
+const HEADER_H: f32 = 56.0;
+const SIDEBAR_W: f32 = 280.0;
+const PAGE_W: f32 = 860.0;
+const CARD_W: f32 = 300.0;
+const CARD_H: f32 = 170.0;
 
 fn act(bus: &mut CommandBus, a: AcademyAction) {
     bus.push(Command::Academy(a));
 }
 
-fn label(ui: &mut Ui, text: impl Into<String>, size: f32, color: egui::Color32) {
-    ui.add(
-        egui::Label::new(
-            RichText::new(text.into())
-                .font(theme::ui_font(size))
-                .color(color),
-        )
-        .wrap(),
-    );
+fn wrapped(ui: &mut Ui, text: impl Into<String>, font: FontId, color: Color32) {
+    ui.add(egui::Label::new(RichText::new(text.into()).font(font).color(color)).wrap());
 }
 
-fn heading(ui: &mut Ui, text: &str, size: f32) {
-    widgets::text(ui, text, theme::semibold(size), theme::text_emphasis());
-}
-
-/// The tool window.
-pub fn show(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
-    let full = ui.available_rect_before_wrap();
-    let p = ui.painter().clone();
-    let bar = Rect::from_min_size(full.min, vec2(full.width(), BAR_H));
-    p.rect_filled(bar, 0.0, theme::bg_bar());
-    p.hline(
-        bar.x_range(),
-        bar.bottom() - 0.5,
-        Stroke::new(1.0, theme::border()),
-    );
-    let a = &state.academy;
-    let title = if a.lesson.is_some() {
-        "Lesson"
-    } else if a.studio.is_some() {
-        "Educator Studio"
-    } else {
-        "Academy"
-    };
-    p.text(
-        pos2(bar.left() + 12.0, bar.center().y),
-        Align2::LEFT_CENTER,
-        title,
-        theme::semibold(13.0),
-        theme::accent(),
-    );
-    let r = Rect::from_center_size(pos2(bar.right() - 16.0, bar.center().y), vec2(22.0, 22.0));
-    let hide = ui
-        .interact(r, ui.scope_id().with("academy_hide"), Sense::click())
-        .on_hover_text("Hide");
-    if hide.hovered() {
-        p.rect_filled(r, 3.0, theme::hover());
+/// Short mark and colour of a tutorial's badge.
+fn badge(t: &Tutorial) -> (&'static str, Color32) {
+    match t.id.as_str() {
+        "python" => ("Py", Color32::from_rgb(0x3b, 0x77, 0xa8)),
+        "rust" => ("Rs", Color32::from_rgb(0xb7, 0x41, 0x0e)),
+        "c" => ("C", Color32::from_rgb(0x55, 0x5f, 0x9e)),
+        "java" => ("Jv", Color32::from_rgb(0xc2, 0x6b, 0x1c)),
+        "go" => ("Go", Color32::from_rgb(0x00, 0x8e, 0xa8)),
+        "html" => ("<>", Color32::from_rgb(0xd0, 0x4a, 0x2a)),
+        "css" => ("{}", Color32::from_rgb(0x2f, 0x6f, 0xd0)),
+        "javascript" => ("JS", Color32::from_rgb(0xb8, 0x9a, 0x10)),
+        "sql" => ("DB", Color32::from_rgb(0x3d, 0x8b, 0x5a)),
+        _ => ("•", theme::accent()),
     }
-    p.text(
-        r.center(),
+}
+
+fn paint_badge(ui: &Ui, rect: Rect, t: &Tutorial) {
+    let (mark, color) = badge(t);
+    ui.painter().rect_filled(rect, 8.0, color);
+    ui.painter().text(
+        rect.center(),
         Align2::CENTER_CENTER,
-        "–",
-        theme::ui_font(13.0),
-        theme::text_secondary(),
+        mark,
+        theme::semibold(rect.height() * 0.42),
+        Color32::WHITE,
     );
-    if hide.clicked() {
-        bus.push(Command::CloseWindow(WindowId::Academy));
-    }
-    if !a.loaded {
-        act(bus, AcademyAction::Refresh);
-    }
-
-    let body = Rect::from_min_max(pos2(full.left(), bar.bottom()), full.max);
-    if a.new_course.is_some() {
-        let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(body.shrink2(vec2(16.0, 12.0))));
-        new_course_form(&mut ui, state, bus);
-    } else if a.lesson.is_some() {
-        lesson(ui, body, state, bus);
-    } else if a.studio.is_some() {
-        let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(body.shrink2(vec2(16.0, 12.0))));
-        studio(&mut ui, state, bus);
-    } else {
-        let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(body.shrink2(vec2(16.0, 12.0))));
-        ScrollArea::vertical()
-            .id_salt("academy_catalog")
-            .auto_shrink([false, false])
-            .show(&mut ui, |ui| {
-                catalog(ui, state, bus, false);
-            });
-    }
-    ui.allocate_rect(full, Sense::hover());
 }
 
-// ---- Lesson ---------------------------------------------------------------
-
-fn lesson(ui: &mut Ui, body: Rect, state: &AppState, bus: &mut CommandBus) {
-    let a = &state.academy;
-    let (Some(l), Some((course, stage))) = (&a.lesson, a.lesson_stage()) else {
-        return;
-    };
-    let actions = Rect::from_min_max(pos2(body.left(), body.bottom() - ACTIONS_H), body.max);
-    let top = Rect::from_min_max(body.min, pos2(body.right(), actions.top()));
-    let mut ui_top = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(top.shrink2(vec2(16.0, 10.0)))
-            .layout(Layout::top_down(Align::Min)),
-    );
-    let ui_t = &mut ui_top;
-    widgets::text(ui_t, &course.title, theme::ui_font(12.0), theme::text_dim());
-    heading(ui_t, &stage.title, 17.0);
-    ui_t.add_space(6.0);
-    // Stage navigator: Stage 1 → N.
-    ui_t.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
-        for (i, s) in course.stages.iter().enumerate() {
-            let done = a.is_done(&course.id, &s.id);
-            let text = if done {
-                format!("{} ✓", i + 1)
-            } else {
-                format!("{}", i + 1)
-            };
-            let current = i == l.stage;
-            let resp = widgets::filter_chip(ui, &text, current).on_hover_text(&s.title);
-            if resp.clicked() && !current {
-                act(bus, AcademyAction::Stage(i));
-            }
-            if i + 1 < course.stages.len() {
-                widgets::text(ui, "→", theme::ui_font(11.0), theme::text_dim());
-            }
-        }
-    });
-    ui_t.add_space(4.0);
-    widgets::hairline(ui_t);
-    ScrollArea::vertical()
-        .id_salt(("academy_theory", &course.id, &stage.id))
-        .auto_shrink([false, false])
-        .show(ui_t, |ui| {
-            ui.set_width(ui.available_width());
-            render_markdown(ui, &stage.theory);
-            ui.add_space(10.0);
-            if !stage.hints.is_empty() {
-                widgets::hairline(ui);
-                ui.add_space(6.0);
-                heading(ui, "Hints", 14.0);
-                for (i, h) in stage.hints.iter().take(l.hints).enumerate() {
-                    ui.add_space(4.0);
-                    widgets::card(ui, egui::Margin::same(10), |ui| {
-                        ui.set_width(ui.available_width());
-                        label(
-                            ui,
-                            format!("Hint {}: {h}", i + 1),
-                            13.0,
-                            theme::text_secondary(),
-                        );
-                    });
-                }
-                ui.add_space(6.0);
-                if l.hints < stage.hints.len() {
-                    let text = format!("Show hint {} of {}", l.hints + 1, stage.hints.len());
-                    if widgets::link(ui, &text).clicked() {
-                        act(bus, AcademyAction::NextHint);
-                    }
-                } else {
-                    label(
-                        ui,
-                        "No more hints. Compare with the reference if you are stuck.",
-                        12.0,
-                        theme::text_dim(),
-                    );
-                }
-            }
-            ui.add_space(16.0);
-        });
-
-    // Action bar.
-    let p = ui.painter();
-    p.rect_filled(actions, 0.0, theme::bg_bar());
-    p.hline(
-        actions.x_range(),
-        actions.top() + 0.5,
-        Stroke::new(1.0, theme::border()),
-    );
-    let mut ui_b = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(actions.shrink2(vec2(12.0, 10.0)))
-            .layout(Layout::left_to_right(Align::Center)),
-    );
-    let ui_b = &mut ui_b;
-    ui_b.spacing_mut().item_spacing.x = 8.0;
-    let check_label = if a.checking { "Checking…" } else { "Check" };
-    if widgets::button(ui_b, ButtonKind::Accent, check_label)
-        .on_hover_text("Run the stage's tests")
-        .clicked()
-        && !a.checking
-    {
-        act(bus, AcademyAction::Check);
-    }
-    if widgets::button(ui_b, ButtonKind::Secondary, "Reference diff")
-        .on_hover_text("Compare the active file with the reference solution")
-        .clicked()
-    {
-        act(bus, AcademyAction::ReferenceDiff);
-    }
-    let passed = a.is_done(&course.id, &stage.id);
-    if l.stage + 1 < course.stages.len()
-        && widgets::button(
-            ui_b,
-            if passed {
-                ButtonKind::Primary
-            } else {
-                ButtonKind::Secondary
-            },
-            "Next →",
-        )
-        .on_hover_text(if passed {
-            "Next stage"
-        } else {
-            "Next stage (this one is not passed yet)"
-        })
-        .clicked()
-    {
-        act(bus, AcademyAction::Stage(l.stage + 1));
-    }
-    match l.result {
-        Some(true) => widgets::text(ui_b, "✓ Passed", theme::semibold(13.0), theme::success()),
-        Some(false) => widgets::text(ui_b, "Not yet", theme::semibold(13.0), theme::error()),
-        None => widgets::text(ui_b, "", theme::ui_font(12.0), theme::text_dim()),
-    };
+/// Name a painted control for screen readers (and UI tests).
+fn labelled(resp: &egui::Response, text: &str) {
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
 }
 
-// ---- Catalog and home -----------------------------------------------------
-
-/// Index of the first stage not passed (or the last one).
-fn next_stage(state: &AppState, course: &daedalus_core::academy::Course) -> usize {
-    course
-        .stages
-        .iter()
-        .position(|s| !state.academy.is_done(&course.id, &s.id))
-        .unwrap_or(course.stages.len().saturating_sub(1))
-}
-
-fn progress_bar(ui: &mut Ui, done: usize, total: usize, width: f32) {
-    let (r, _) = ui.allocate_exact_size(vec2(width, 6.0), Sense::hover());
-    let p = ui.painter();
-    p.rect_filled(r, 3.0, theme::bg_button());
+fn progress_bar(ui: &Ui, rect: Rect, done: usize, total: usize) {
+    ui.painter()
+        .rect_filled(rect, rect.height() / 2.0, theme::bg_button());
     if total > 0 && done > 0 {
-        let w = r.width() * (done as f32 / total as f32).min(1.0);
-        p.rect_filled(
-            Rect::from_min_size(r.min, vec2(w, r.height())),
-            3.0,
+        let w = rect.width() * (done as f32 / total as f32).min(1.0);
+        ui.painter().rect_filled(
+            Rect::from_min_size(rect.min, vec2(w, rect.height())),
+            rect.height() / 2.0,
             theme::accent(),
         );
     }
 }
 
-fn catalog(ui: &mut Ui, state: &AppState, bus: &mut CommandBus, wide: bool) {
+// ---- The library (full window) -----------------------------------------------
+
+/// The library, taking the whole window.
+pub fn library(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
+    egui::CentralPanel::no_frame().show(ui, |ui| {
+        let full = ui.max_rect();
+        ui.painter().rect_filled(full, 0.0, theme::bg_editor());
+        let header = Rect::from_min_size(full.min, vec2(full.width(), HEADER_H));
+        let mut hui = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(header.shrink2(vec2(20.0, 0.0)))
+                .layout(Layout::left_to_right(Align::Center)),
+        );
+        ui.painter().rect_filled(header, 0.0, theme::bg_bar());
+        ui.painter().hline(
+            header.x_range(),
+            header.bottom() - 0.5,
+            Stroke::new(1.0, theme::border()),
+        );
+        header_bar(&mut hui, state, bus);
+        let body = Rect::from_min_max(pos2(full.left(), header.bottom()), full.max);
+        let mut bui = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(body)
+                .layout(Layout::top_down(Align::Min)),
+        );
+        let a = &state.academy;
+        if let Some(e) = &a.error {
+            bui.add_space(40.0);
+            wrapped(
+                &mut bui,
+                format!("The library did not load: {e}"),
+                theme::ui_font(14.0),
+                theme::error(),
+            );
+        } else if let Some(r) = &a.reading {
+            tutorial_view(&mut bui, body, state, r, bus);
+        } else {
+            home(&mut bui, state, bus);
+        }
+    });
+}
+
+fn header_bar(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
+    ui.spacing_mut().item_spacing.x = 10.0;
+    let (logo, resp) = ui.allocate_exact_size(vec2(24.0, 24.0), Sense::click());
+    icons::paint(ui.painter(), logo, Icon::Logo, theme::accent());
+    let title = widgets::text(
+        ui,
+        "Daedalus Academy",
+        theme::semibold(16.0),
+        theme::text_emphasis(),
+    )
+    .interact(Sense::click());
+    if resp.clicked() || title.clicked() {
+        act(bus, AcademyAction::Home);
+    }
+    ui.add_space(18.0);
     let a = &state.academy;
-    ui.spacing_mut().item_spacing.y = 8.0;
-    if let Some((course_id, stage_id)) = &a.resume
-        && let Some(course) = a
-            .entries
-            .iter()
-            .map(|e| &e.course)
-            .find(|c| &c.id == course_id)
-    {
-        let stage = course
-            .stages
-            .iter()
-            .find(|s| &s.id == stage_id)
-            .map_or("", |s| s.title.as_str());
-        widgets::card(ui, egui::Margin::same(12), |ui| {
-            ui.set_width(ui.available_width());
-            widgets::text(
-                ui,
-                "Resume learning",
-                theme::semibold(13.0),
-                theme::accent(),
-            );
-            label(
-                ui,
-                format!("{} · {stage}", course.title),
-                13.0,
-                theme::text_emphasis(),
-            );
-            if widgets::button(ui, ButtonKind::Accent, "Resume").clicked() {
-                act(bus, AcademyAction::Resume);
-            }
+    let home = a.reading.is_none();
+    if widgets::filter_chip(ui, "All tutorials", home && a.category.is_none()).clicked() {
+        act(bus, AcademyAction::Category(None));
+        act(bus, AcademyAction::Home);
+    }
+    for c in daedalus_core::academy::library::CATEGORIES {
+        let on = home && a.category.as_deref() == Some(*c);
+        if widgets::filter_chip(ui, c, on).clicked() {
+            act(bus, AcademyAction::Category(Some((*c).to_owned())));
+            act(bus, AcademyAction::Home);
+        }
+    }
+    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        if state.project.root.is_some()
+            && widgets::button(ui, ButtonKind::Secondary, "Back to Editor").clicked()
+        {
+            bus.push(Command::CloseWindow(WindowId::Welcome));
+        }
+        if widgets::button(ui, ButtonKind::Secondary, "Open Project").clicked() {
+            bus.push(Command::OpenProjectDialog);
+        }
+        if widgets::button(ui, ButtonKind::Secondary, "New Project").clicked() {
+            bus.push(Command::NewProject);
+        }
+        let w = 260.0f32.min(ui.available_width() - 8.0).max(120.0);
+        let (changed, _) = widgets::text_input_sized(
+            ui,
+            "academy_search",
+            &a.search,
+            vec2(w, 30.0),
+            "Search tutorials and chapters",
+            false,
+            false,
+        );
+        if let Some(q) = changed {
+            act(bus, AcademyAction::Search(q));
+            act(bus, AcademyAction::Home);
+        }
+    });
+}
+
+fn home(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
+    let a = &state.academy;
+    ScrollArea::vertical()
+        .id_salt("academy_home")
+        .auto_shrink(false)
+        .show(ui, |ui| {
+            let avail = ui.available_width();
+            let pad = ((avail - 1280.0) / 2.0).max(40.0);
+            Frame::new()
+                .inner_margin(Margin {
+                    left: pad as i8,
+                    right: pad as i8,
+                    top: 32,
+                    bottom: 40,
+                })
+                .show(ui, |ui| {
+                    ui.set_width(avail - 2.0 * pad);
+                    home_body(ui, state, a, bus);
+                });
         });
+}
+
+fn home_body(
+    ui: &mut Ui,
+    _state: &AppState,
+    a: &daedalus_core::academy_state::AcademyUi,
+    bus: &mut CommandBus,
+) {
+    let chapters: usize = a.tutorials.iter().map(|t| t.chapters.len()).sum();
+    widgets::text(
+        ui,
+        "Learn to program, one chapter at a time",
+        theme::semibold(26.0),
+        theme::text_emphasis(),
+    );
+    ui.add_space(4.0);
+    wrapped(
+        ui,
+        format!(
+            "{} tutorials · {chapters} chapters · examples you can run with one click · quick quizzes. Everything works offline.",
+            a.tutorials.len()
+        ),
+        theme::ui_font(14.0),
+        theme::text_secondary(),
+    );
+    ui.add_space(20.0);
+
+    if a.search.trim().is_empty()
+        && let Some((tid, cid)) = &a.resume
+        && let Some((_, t)) = a.tutorial(tid)
+        && let Some(c) = t.chapter_index(cid).map(|i| &t.chapters[i])
+    {
+        continue_card(ui, a, t, &c.title, bus);
+        ui.add_space(24.0);
     }
-    heading(ui, "Course catalog", if wide { 18.0 } else { 15.0 });
-    if a.entries.is_empty() && a.loaded {
-        label(ui, "No courses found.", 13.0, theme::text_secondary());
+
+    let shelf = a.shelf();
+    if shelf.is_empty() {
+        ui.add_space(20.0);
+        wrapped(
+            ui,
+            format!("Nothing matches “{}”.", a.search.trim()),
+            theme::ui_font(14.0),
+            theme::text_dim(),
+        );
+        return;
     }
-    for e in &a.entries {
-        let c = &e.course;
-        let done = a
-            .done
-            .get(&c.id)
-            .map_or(0, |d| c.stages.iter().filter(|s| d.contains(&s.id)).count());
-        widgets::card(ui, egui::Margin::same(12), |ui| {
-            ui.set_width(ui.available_width());
+    let searching = !a.search.trim().is_empty();
+    for cat in daedalus_core::academy::library::CATEGORIES {
+        let items: Vec<&(usize, Vec<usize>)> = shelf
+            .iter()
+            .filter(|(i, _)| a.tutorials[*i].category == *cat)
+            .collect();
+        if items.is_empty() {
+            continue;
+        }
+        widgets::text(ui, *cat, theme::semibold(18.0), theme::text_emphasis());
+        ui.add_space(10.0);
+        let cols = ((ui.available_width() + 16.0) / (CARD_W + 16.0))
+            .floor()
+            .max(1.0) as usize;
+        let card_w = (ui.available_width() - 16.0 * (cols as f32 - 1.0)) / cols as f32;
+        for row in items.chunks(cols) {
             ui.horizontal(|ui| {
-                widgets::text(ui, &c.title, theme::semibold(14.0), theme::text_emphasis());
-                widgets::chip(ui, &c.language);
-                if matches!(e.source, daedalus_core::academy::Source::Installed(_)) {
-                    widgets::chip(ui, "installed");
+                ui.spacing_mut().item_spacing.x = 16.0;
+                for (i, _) in row {
+                    tutorial_card(ui, a, &a.tutorials[*i], card_w, bus);
                 }
             });
-            if !c.summary.is_empty() {
-                label(ui, &c.summary, 12.5, theme::text_secondary());
+            if searching {
+                for (i, hits) in row {
+                    let t = &a.tutorials[*i];
+                    for ci in hits.iter().take(8) {
+                        ui.horizontal(|ui| {
+                            ui.add_space(8.0);
+                            if widgets::link(
+                                ui,
+                                &format!("{} › {}", t.title, t.chapters[*ci].title),
+                            )
+                            .clicked()
+                            {
+                                act(
+                                    bus,
+                                    AcademyAction::Open {
+                                        tutorial: t.id.clone(),
+                                        chapter: Some(t.chapters[*ci].id.clone()),
+                                    },
+                                );
+                            }
+                        });
+                    }
+                }
             }
-            ui.horizontal(|ui| {
-                progress_bar(ui, done, c.stages.len(), 120.0);
+            ui.add_space(16.0);
+        }
+        ui.add_space(12.0);
+    }
+}
+
+fn continue_card(
+    ui: &mut Ui,
+    a: &daedalus_core::academy_state::AcademyUi,
+    t: &Tutorial,
+    chapter: &str,
+    bus: &mut CommandBus,
+) {
+    let w = ui.available_width().min(760.0);
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, 84.0), Sense::click());
+    labelled(&resp, &format!("Continue: {} › {chapter}", t.title));
+    let p = ui.painter();
+    p.rect(
+        rect,
+        10.0,
+        if resp.hovered() {
+            theme::hover()
+        } else {
+            theme::bg_card()
+        },
+        Stroke::new(1.0, theme::accent_tint(140)),
+        egui::StrokeKind::Inside,
+    );
+    paint_badge(
+        ui,
+        Rect::from_min_size(rect.min + vec2(18.0, 18.0), vec2(48.0, 48.0)),
+        t,
+    );
+    let x = rect.left() + 84.0;
+    p.text(
+        pos2(x, rect.top() + 20.0),
+        Align2::LEFT_TOP,
+        "CONTINUE WHERE YOU LEFT OFF",
+        theme::semibold(11.0),
+        theme::accent(),
+    );
+    p.text(
+        pos2(x, rect.top() + 38.0),
+        Align2::LEFT_TOP,
+        format!("{} › {chapter}", t.title),
+        theme::semibold(16.0),
+        theme::text_emphasis(),
+    );
+    let done = a.read_count(t);
+    p.text(
+        pos2(rect.right() - 20.0, rect.top() + 24.0),
+        Align2::RIGHT_TOP,
+        format!("{done} of {} read", t.chapters.len()),
+        theme::ui_font(12.0),
+        theme::text_secondary(),
+    );
+    progress_bar(
+        ui,
+        Rect::from_min_size(
+            pos2(rect.right() - 180.0, rect.top() + 46.0),
+            vec2(160.0, 6.0),
+        ),
+        done,
+        t.chapters.len(),
+    );
+    if resp
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .clicked()
+    {
+        act(bus, AcademyAction::Continue);
+    }
+}
+
+fn tutorial_card(
+    ui: &mut Ui,
+    a: &daedalus_core::academy_state::AcademyUi,
+    t: &Tutorial,
+    w: f32,
+    bus: &mut CommandBus,
+) {
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, CARD_H), Sense::click());
+    labelled(&resp, &t.title);
+    let hovered = resp.hovered();
+    let p = ui.painter();
+    p.rect(
+        rect,
+        10.0,
+        if hovered {
+            theme::hover()
+        } else {
+            theme::bg_card()
+        },
+        Stroke::new(
+            1.0,
+            if hovered {
+                theme::accent_tint(160)
+            } else {
+                theme::border()
+            },
+        ),
+        egui::StrokeKind::Inside,
+    );
+    let inner = rect.shrink(16.0);
+    paint_badge(ui, Rect::from_min_size(inner.min, vec2(40.0, 40.0)), t);
+    p.text(
+        pos2(inner.left() + 52.0, inner.top() + 2.0),
+        Align2::LEFT_TOP,
+        &t.title,
+        theme::semibold(15.5),
+        theme::text_emphasis(),
+    );
+    p.text(
+        pos2(inner.left() + 52.0, inner.top() + 23.0),
+        Align2::LEFT_TOP,
+        format!("{} · {} chapters", t.level, t.chapters.len()),
+        theme::ui_font(12.0),
+        theme::text_dim(),
+    );
+    let summary = p.layout(
+        t.summary.clone(),
+        theme::ui_font(12.5),
+        theme::text_secondary(),
+        inner.width(),
+    );
+    let clip = Rect::from_min_size(
+        pos2(inner.left(), inner.top() + 54.0),
+        vec2(inner.width(), 52.0),
+    );
+    p.with_clip_rect(clip)
+        .galley(clip.min, summary, theme::text_secondary());
+    let done = a.read_count(t);
+    let bottom = inner.bottom();
+    if done > 0 {
+        progress_bar(
+            ui,
+            Rect::from_min_size(
+                pos2(inner.left(), bottom - 6.0),
+                vec2(inner.width() - 90.0, 6.0),
+            ),
+            done,
+            t.chapters.len(),
+        );
+        p.text(
+            pos2(inner.right(), bottom - 3.0),
+            Align2::RIGHT_CENTER,
+            format!("{done}/{} read", t.chapters.len()),
+            theme::ui_font(11.5),
+            theme::text_secondary(),
+        );
+    } else {
+        p.text(
+            pos2(inner.left(), bottom - 3.0),
+            Align2::LEFT_CENTER,
+            "Start reading →",
+            theme::semibold(12.5),
+            theme::accent(),
+        );
+    }
+    if resp
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .clicked()
+    {
+        act(
+            bus,
+            AcademyAction::Open {
+                tutorial: t.id.clone(),
+                chapter: None,
+            },
+        );
+    }
+}
+
+// ---- A tutorial: sidebar + chapter ---------------------------------------------
+
+fn tutorial_view(ui: &mut Ui, body: Rect, state: &AppState, r: &Reading, bus: &mut CommandBus) {
+    let a = &state.academy;
+    let Some(t) = a.tutorials.get(r.tutorial) else {
+        return;
+    };
+    let side = Rect::from_min_size(
+        body.min,
+        vec2(SIDEBAR_W.min(body.width() * 0.35), body.height()),
+    );
+    ui.painter().rect_filled(side, 0.0, theme::bg_bar());
+    ui.painter().vline(
+        side.right() + 0.5,
+        side.y_range(),
+        Stroke::new(1.0, theme::border()),
+    );
+    let mut sui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(side)
+            .layout(Layout::top_down(Align::Min)),
+    );
+    sidebar(&mut sui, a, t, r, bus);
+
+    let main = Rect::from_min_max(pos2(side.right() + 1.0, body.top()), body.max);
+    let mut mui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(main)
+            .layout(Layout::top_down(Align::Min)),
+    );
+    ScrollArea::vertical()
+        .id_salt(("academy_page", r.tutorial, r.chapter))
+        .auto_shrink(false)
+        .show(&mut mui, |ui| {
+            let avail = ui.available_width();
+            let w = PAGE_W.min(avail - 64.0).max(200.0);
+            let pad = ((avail - w) / 2.0).max(24.0);
+            Frame::new()
+                .inner_margin(Margin {
+                    left: pad as i8,
+                    right: pad as i8,
+                    top: 24,
+                    bottom: 48,
+                })
+                .show(ui, |ui| {
+                    ui.set_width(w);
+                    chapter_page(ui, t, r, true, bus);
+                });
+        });
+}
+
+fn sidebar(
+    ui: &mut Ui,
+    a: &daedalus_core::academy_state::AcademyUi,
+    t: &Tutorial,
+    r: &Reading,
+    bus: &mut CommandBus,
+) {
+    let inner = ui.max_rect().shrink2(vec2(14.0, 16.0));
+    ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
+        ui.horizontal(|ui| {
+            let (b, _) = ui.allocate_exact_size(vec2(34.0, 34.0), Sense::hover());
+            paint_badge(ui, b, t);
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 2.0;
+                widgets::text(ui, &t.title, theme::semibold(15.0), theme::text_emphasis());
+                let done = a.read_count(t);
                 widgets::text(
                     ui,
-                    format!("{done} / {} stages", c.stages.len()),
-                    theme::ui_font(12.0),
+                    format!("{done} of {} chapters read", t.chapters.len()),
+                    theme::ui_font(11.5),
                     theme::text_dim(),
                 );
             });
-            let label = if done == 0 {
-                "Start"
-            } else if done == c.stages.len() {
-                "Review"
+        });
+        ui.add_space(6.0);
+        let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), 5.0), Sense::hover());
+        progress_bar(ui, bar, a.read_count(t), t.chapters.len());
+        ui.add_space(10.0);
+        ScrollArea::vertical()
+            .id_salt(("academy_toc", &t.id))
+            .auto_shrink(false)
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 1.0;
+                let mut section = "";
+                for (i, c) in t.chapters.iter().enumerate() {
+                    if c.section != section {
+                        section = &c.section;
+                        ui.add_space(10.0);
+                        widgets::text(
+                            ui,
+                            section.to_uppercase(),
+                            theme::semibold(10.5),
+                            theme::text_dim(),
+                        );
+                        ui.add_space(4.0);
+                    }
+                    if toc_row(ui, &c.title, i == r.chapter, a.is_done(&t.id, &c.id)).clicked() {
+                        act(bus, AcademyAction::Chapter(i));
+                    }
+                }
+            });
+    });
+}
+
+fn toc_row(ui: &mut Ui, title: &str, selected: bool, read: bool) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
+    labelled(&resp, title);
+    let p = ui.painter();
+    if selected {
+        p.rect_filled(rect, 5.0, theme::accent_tint(40));
+        p.rect_filled(
+            Rect::from_min_size(rect.min, vec2(3.0, rect.height())),
+            1.5,
+            theme::accent(),
+        );
+    } else if resp.hovered() {
+        p.rect_filled(rect, 5.0, theme::hover());
+    }
+    let color = if selected {
+        theme::text_emphasis()
+    } else {
+        theme::text()
+    };
+    let font = if selected {
+        theme::semibold(13.0)
+    } else {
+        theme::ui_font(13.0)
+    };
+    let text = widgets::elide(ui, title, font.clone(), rect.width() - 40.0);
+    p.text(
+        pos2(rect.left() + 12.0, rect.center().y),
+        Align2::LEFT_CENTER,
+        text,
+        font,
+        color,
+    );
+    if read {
+        p.text(
+            pos2(rect.right() - 10.0, rect.center().y),
+            Align2::RIGHT_CENTER,
+            "✓",
+            theme::ui_font(12.0),
+            theme::success(),
+        );
+    }
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// Previous / Next, with the chapter titles.
+fn page_nav(ui: &mut Ui, t: &Tutorial, r: &Reading, bus: &mut CommandBus) {
+    ui.horizontal(|ui| {
+        if r.chapter > 0 {
+            let prev = &t.chapters[r.chapter - 1].title;
+            if widgets::button(ui, ButtonKind::Secondary, &format!("‹  {prev}")).clicked() {
+                act(bus, AcademyAction::Prev);
+            }
+        }
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if let Some(next) = t.chapters.get(r.chapter + 1) {
+                if widgets::button(ui, ButtonKind::Accent, &format!("{}  ›", next.title)).clicked()
+                {
+                    act(bus, AcademyAction::Next);
+                }
             } else {
-                "Continue"
-            };
-            let stage = if done == c.stages.len() {
-                0
-            } else {
-                next_stage(state, c)
-            };
-            if widgets::button(
-                ui,
-                if done == 0 {
-                    ButtonKind::Accent
-                } else {
-                    ButtonKind::Secondary
-                },
-                label,
-            )
-            .clicked()
-            {
-                act(
-                    bus,
-                    AcademyAction::Start {
-                        course: c.id.clone(),
-                        stage,
-                    },
+                widgets::text(
+                    ui,
+                    "You reached the end of this tutorial.",
+                    theme::ui_font(13.0),
+                    theme::success(),
                 );
             }
         });
-    }
-    for err in &a.errors {
-        label(ui, err, 12.0, theme::error());
-    }
-    ui.add_space(4.0);
-    heading(ui, "Install a course", 14.0);
-    ui.horizontal(|ui| {
-        let w = (ui.available_width() - 90.0).max(120.0);
-        if let Some(p) = widgets::text_input(
-            ui,
-            "academy_import",
-            &a.import_path,
-            w,
-            "Path to a .dacademy file",
-            true,
-        ) {
-            act(bus, AcademyAction::SetImportPath(p));
-        }
-        if widgets::button(ui, ButtonKind::Secondary, "Install").clicked() {
-            act(bus, AcademyAction::Import);
-        }
     });
-    if widgets::link(ui, "Write your own course (Educator Studio)…").clicked() {
-        act(bus, AcademyAction::NewCourseForm);
-    }
 }
 
-fn skill_tree(ui: &mut Ui, state: &AppState) {
-    let a = &state.academy;
-    heading(ui, "Skill tree", 18.0);
-    if a.mastery.is_empty() {
-        label(
-            ui,
-            "Your concepts appear here as you check stages.",
-            13.0,
-            theme::text_secondary(),
-        );
+/// The chapter page; `wide` adds the breadcrumb and the top navigation.
+fn chapter_page(ui: &mut Ui, t: &Tutorial, r: &Reading, wide: bool, bus: &mut CommandBus) {
+    let Some(c) = t.chapters.get(r.chapter) else {
         return;
-    }
-    if let Some(i) = &a.imported {
-        label(
-            ui,
-            format!(
-                "Includes your Daedalus Learn history ({} tasks, {} checks).",
-                i.tasks, i.attempts
-            ),
-            12.0,
-            theme::text_dim(),
-        );
-    }
-    for m in a.mastery.iter().take(24) {
+    };
+    if wide {
         ui.horizontal(|ui| {
-            let (r, _) = ui.allocate_exact_size(vec2(150.0, 18.0), Sense::hover());
-            ui.painter().text(
-                r.left_center(),
-                Align2::LEFT_CENTER,
-                &m.concept,
-                theme::ui_font(12.5),
-                theme::text_emphasis(),
-            );
-            progress_bar(ui, m.solved as usize, m.tried.max(1) as usize, 120.0);
-            let mut tail = format!("{}/{}", m.solved, m.tried);
-            if let Some((mistake, n)) = &m.stumble {
-                tail.push_str(&format!(" · stumbled {n}× ({mistake})"));
+            ui.spacing_mut().item_spacing.x = 6.0;
+            if widgets::link(ui, "Library").clicked() {
+                act(bus, AcademyAction::Home);
             }
-            widgets::text(ui, tail, theme::ui_font(11.5), theme::text_dim());
+            widgets::text(ui, "›", theme::ui_font(12.5), theme::text_dim());
+            widgets::text(ui, &t.title, theme::ui_font(12.5), theme::text_secondary());
+            widgets::text(ui, "›", theme::ui_font(12.5), theme::text_dim());
+            widgets::text(
+                ui,
+                &c.section,
+                theme::ui_font(12.5),
+                theme::text_secondary(),
+            );
         });
+        ui.add_space(12.0);
+        page_nav(ui, t, r, bus);
+        ui.add_space(14.0);
+    }
+    pieces(ui, r, bus);
+    ui.add_space(22.0);
+    widgets::hairline(ui);
+    ui.add_space(14.0);
+    page_nav(ui, t, r, bus);
+}
+
+fn pieces(ui: &mut Ui, r: &Reading, bus: &mut CommandBus) {
+    ui.spacing_mut().item_spacing.y = 8.0;
+    for (i, piece) in r.pieces.iter().enumerate() {
+        let hl = r.highlights.get(i).map(Vec::as_slice).unwrap_or_default();
+        match piece {
+            Piece::Text(Block::Code { lang, text }) => {
+                let lang = lang.split_whitespace().next().unwrap_or("");
+                code_box(ui, ("code", i), lang, text, hl, None, bus);
+            }
+            Piece::Text(b) => block(ui, b),
+            Piece::Example(n, e) => example(ui, i, *n, e, hl, bus),
+            Piece::Quiz(qs) => quiz(ui, qs, r, bus),
+        }
     }
 }
 
-/// The Welcome screen's right column in Daedalus Academy.
-pub fn home(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
-    if !state.academy.loaded {
-        act(bus, AcademyAction::Refresh);
+fn language_label(lang: &str) -> &str {
+    match lang {
+        "python" | "py" => "Python",
+        "rust" | "rs" => "Rust",
+        "javascript" | "js" => "JavaScript",
+        "go" => "Go",
+        "java" => "Java",
+        "c" => "C",
+        "sql" => "SQL",
+        "html" => "HTML",
+        "css" => "CSS",
+        "bash" | "sh" | "shell" => "Terminal",
+        "" | "text" => "",
+        other => other,
     }
-    ScrollArea::vertical()
-        .id_salt("academy_home")
-        .auto_shrink([false, false])
+}
+
+/// One code line per row, coloured as in the editor.
+fn code_job(code: &str, hl: &[Vec<Highlight>], font: &FontId) -> LayoutJob {
+    let mut job = LayoutJob::default();
+    let plain = theme::syntax::plain();
+    for (li, line) in code.split('\n').enumerate() {
+        if li > 0 {
+            job.append("\n", 0.0, egui::TextFormat::simple(font.clone(), plain));
+        }
+        let classes = hl.get(li);
+        let mut start = 0;
+        let class_at = |b: usize| classes.and_then(|c| c.get(b)).copied().unwrap_or_default();
+        let bytes: Vec<usize> = line
+            .char_indices()
+            .map(|(b, _)| b)
+            .chain([line.len()])
+            .collect();
+        for w in 1..bytes.len() {
+            let (b, prev) = (bytes[w], bytes[w - 1]);
+            if b == line.len() || class_at(b) != class_at(prev) {
+                job.append(
+                    &line[start..b],
+                    0.0,
+                    egui::TextFormat::simple(font.clone(), highlight_color(class_at(start))),
+                );
+                start = b;
+            }
+        }
+    }
+    job
+}
+
+/// A code box with a language strip; `run`: the Try it example index.
+fn code_box(
+    ui: &mut Ui,
+    id: (&str, usize),
+    lang: &str,
+    code: &str,
+    hl: &[Vec<Highlight>],
+    run: Option<usize>,
+    bus: &mut CommandBus,
+) {
+    let label = language_label(lang);
+    Frame::new()
+        .fill(theme::bg_bar())
+        .stroke(Stroke::new(1.0, theme::border()))
+        .corner_radius(8.0)
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            catalog(ui, state, bus, true);
-            ui.add_space(12.0);
-            skill_tree(ui, state);
-            ui.add_space(12.0);
+            ui.spacing_mut().item_spacing.y = 0.0;
+            if !label.is_empty() || run.is_some() {
+                Frame::new()
+                    .inner_margin(Margin::symmetric(12, 6))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            widgets::text(ui, label, theme::semibold(11.5), theme::text_dim());
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                if let Some(n) = run
+                                    && widgets::button_sized(
+                                        ui,
+                                        ButtonKind::Accent,
+                                        "▶  Try it",
+                                        None,
+                                        26.0,
+                                    )
+                                    .on_hover_text("Open this example in the editor and run it")
+                                    .clicked()
+                                {
+                                    act(bus, AcademyAction::TryIt(n));
+                                }
+                                if widgets::link(ui, "Copy").clicked() {
+                                    ui.ctx().copy_text(code.to_owned());
+                                }
+                            });
+                        });
+                    });
+                let r = ui.min_rect();
+                ui.painter()
+                    .hline(r.x_range(), r.bottom(), Stroke::new(1.0, theme::border()));
+            }
+            Frame::new()
+                .inner_margin(Margin::symmetric(14, 12))
+                .show(ui, |ui| {
+                    ScrollArea::horizontal().id_salt(id).show(ui, |ui| {
+                        ui.add(egui::Label::new(code_job(code, hl, &theme::mono(13.0))).extend());
+                    });
+                });
         });
 }
 
-// ---- Educator Studio ------------------------------------------------------
-
-fn new_course_form(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
-    let Some(f) = &state.academy.new_course else {
-        return;
-    };
-    ui.spacing_mut().item_spacing.y = 8.0;
-    heading(ui, "New Academy course", 16.0);
-    label(
-        ui,
-        "A course is a project folder: course.toml, then stages/<id>/ with theory.md, the learner's files/, \
-         the reference solution/ and hidden/ verification tests.",
-        12.5,
-        theme::text_secondary(),
-    );
-    let w = ui.available_width().min(360.0);
-    if let Some(t) = widgets::labelled_input(ui, "Title", &f.title, w, None, false) {
-        act(bus, AcademyAction::SetNewTitle(t));
-    }
-    widgets::field_label(ui, "Language");
-    let options: Vec<(&str, bool)> = COURSE_LANGUAGES
-        .iter()
-        .map(|l| (*l, *l == f.language))
-        .collect();
-    if let Some(i) = widgets::dropdown(ui, "academy_new_lang", &f.language, w - 12.0, &options) {
-        act(
-            bus,
-            AcademyAction::SetNewLanguage(COURSE_LANGUAGES[i].to_owned()),
-        );
+fn example(
+    ui: &mut Ui,
+    piece: usize,
+    n: usize,
+    e: &Example,
+    hl: &[Vec<Highlight>],
+    bus: &mut CommandBus,
+) {
+    code_box(ui, ("example", piece), &e.lang, &e.code, hl, Some(n), bus);
+    if let Some(out) = &e.output {
+        Frame::new()
+            .fill(theme::bg_editor())
+            .stroke(Stroke::new(1.0, theme::border()))
+            .corner_radius(CornerRadius {
+                nw: 0,
+                ne: 0,
+                sw: 8,
+                se: 8,
+            })
+            .inner_margin(Margin::symmetric(14, 10))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                widgets::text(ui, "OUTPUT", theme::semibold(10.5), theme::text_dim());
+                ui.add_space(4.0);
+                ScrollArea::horizontal()
+                    .id_salt(("output", piece))
+                    .show(ui, |ui| {
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(out)
+                                    .font(theme::mono(12.5))
+                                    .color(theme::text()),
+                            )
+                            .extend(),
+                        );
+                    });
+            });
     }
     ui.add_space(6.0);
-    ui.horizontal(|ui| {
-        if widgets::button(ui, ButtonKind::Accent, "Create").clicked() {
-            act(bus, AcademyAction::CreateCourse);
-        }
-        if widgets::button(ui, ButtonKind::Secondary, "Cancel").clicked() {
-            act(bus, AcademyAction::Refresh);
-            bus.push(Command::CloseWindow(WindowId::Academy));
-        }
-    });
 }
 
-fn studio(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
-    let Some(s) = &state.academy.studio else {
-        return;
+fn quiz(ui: &mut Ui, qs: &[(usize, Question)], r: &Reading, bus: &mut CommandBus) {
+    ui.add_space(6.0);
+    Frame::new()
+        .fill(theme::bg_card())
+        .stroke(Stroke::new(1.0, theme::accent_tint(110)))
+        .corner_radius(10.0)
+        .inner_margin(Margin::same(16))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let answered = qs.iter().filter(|(n, _)| r.answers.contains_key(n)).count();
+            let right = qs
+                .iter()
+                .filter(|(n, q)| r.answers.get(n) == Some(&q.answer))
+                .count();
+            ui.horizontal(|ui| {
+                widgets::text(
+                    ui,
+                    "Check yourself",
+                    theme::semibold(15.0),
+                    theme::text_emphasis(),
+                );
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if answered > 0 {
+                        widgets::text(
+                            ui,
+                            format!("{right} of {} right", qs.len()),
+                            theme::semibold(12.5),
+                            if right == qs.len() {
+                                theme::success()
+                            } else {
+                                theme::text_secondary()
+                            },
+                        );
+                    }
+                });
+            });
+            ui.add_space(6.0);
+            for (qi, (n, q)) in qs.iter().enumerate() {
+                if qi > 0 {
+                    ui.add_space(10.0);
+                }
+                spans(
+                    ui,
+                    &daedalus_core::academy::markdown::inline(&format!("{}. {}", qi + 1, q.prompt)),
+                    14.0,
+                    theme::text_emphasis(),
+                );
+                ui.add_space(4.0);
+                let chosen = r.answers.get(n).copied();
+                for (oi, o) in q.options.iter().enumerate() {
+                    if option_row(ui, oi, o, chosen, q.answer).clicked() && chosen.is_none() {
+                        act(
+                            bus,
+                            AcademyAction::Answer {
+                                question: *n,
+                                choice: oi,
+                            },
+                        );
+                    }
+                }
+                if let Some(c) = chosen {
+                    let (text, color) = if c == q.answer {
+                        ("Right.", theme::success())
+                    } else {
+                        ("Not quite.", theme::error())
+                    };
+                    ui.horizontal_wrapped(|ui| {
+                        widgets::text(ui, text, theme::semibold(13.0), color);
+                        if !q.explain.is_empty() {
+                            spans(
+                                ui,
+                                &daedalus_core::academy::markdown::inline(&q.explain),
+                                13.0,
+                                theme::text_secondary(),
+                            );
+                        }
+                    });
+                }
+            }
+        });
+    ui.add_space(6.0);
+}
+
+fn option_row(
+    ui: &mut Ui,
+    i: usize,
+    text: &str,
+    chosen: Option<usize>,
+    answer: usize,
+) -> egui::Response {
+    let letter = (b'A' + i as u8) as char;
+    let font = theme::ui_font(13.5);
+    let galley = ui.painter().layout(
+        text.to_owned(),
+        font.clone(),
+        theme::text(),
+        ui.available_width() - 60.0,
+    );
+    let h = galley.size().y.max(18.0) + 14.0;
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::click());
+    labelled(&resp, text);
+    let (bg, stroke) = match chosen {
+        Some(_) if i == answer => (theme::success().gamma_multiply(0.18), theme::success()),
+        Some(c) if c == i => (theme::error().gamma_multiply(0.18), theme::error()),
+        None if resp.hovered() => (theme::hover(), theme::accent_tint(160)),
+        _ => (theme::bg_editor(), theme::border()),
     };
-    ScrollArea::vertical().id_salt("academy_studio").auto_shrink([false, false]).show(ui, |ui| {
-        ui.spacing_mut().item_spacing.y = 8.0;
-        ui.set_width(ui.available_width());
-        heading(ui, if s.title.is_empty() { "Course" } else { &s.title }, 16.0);
-        if let Some(p) = &s.problem {
-            label(ui, format!("Not a valid course yet: {p}"), 12.5, theme::error());
-        } else {
-            widgets::text(ui, format!("{} · {} stages", s.language, s.stages.len()), theme::ui_font(12.0), theme::text_dim());
-        }
-        widgets::hairline(ui);
-        heading(ui, "Stages", 14.0);
-        for (i, (id, title)) in s.stages.iter().enumerate() {
-            if widgets::nav_item(ui, &format!("{}. {title}  ({id})", i + 1), i == s.selected, false).clicked() {
-                act(bus, AcademyAction::SelectStudioStage(i));
-            }
-        }
-        ui.horizontal(|ui| {
-            let w = (ui.available_width() - 100.0).max(120.0);
-            if let Some(t) = widgets::text_input(ui, "academy_stage_title", &s.stage_title, w, "New stage title", false) {
-                act(bus, AcademyAction::SetStageTitle(t));
-            }
-            if widgets::button(ui, ButtonKind::Secondary, "Add stage").clicked() {
-                act(bus, AcademyAction::AddStage);
-            }
-        });
-        widgets::hairline(ui);
-        heading(ui, "Answer placeholders", 14.0);
-        label(
-            ui,
-            "Select the answer in a file under stages/<stage>/files/, then mark it: the learner sees a TODO \
-             comment, the original becomes the stage's reference.",
-            12.5,
-            theme::text_secondary(),
-        );
-        ui.horizontal(|ui| {
-            let w = (ui.available_width() - 130.0).max(120.0);
-            if let Some(h) = widgets::text_input(ui, "academy_hint", &s.hint, w, "TODO text (optional)", false) {
-                act(bus, AcademyAction::SetPlaceholderHint(h));
-            }
-            if widgets::button(ui, ButtonKind::Accent, "Mark selection").clicked() {
-                act(bus, AcademyAction::MarkPlaceholder);
-            }
-        });
-        widgets::hairline(ui);
-        heading(ui, "Hidden verification tests", 14.0);
-        let stage = s.stages.get(s.selected).map_or("—", |(id, _)| id.as_str());
-        label(
-            ui,
-            format!("Files in stages/{stage}/hidden/ are copied into the learner's project only while Check runs."),
-            12.5,
-            theme::text_secondary(),
-        );
-        ui.horizontal(|ui| {
-            let w = (ui.available_width() - 100.0).max(120.0);
-            if let Some(n) =
-                widgets::text_input(ui, "academy_hidden", &s.hidden_name, w, "tests/check_stage.rs", true)
-            {
-                act(bus, AcademyAction::SetHiddenName(n));
-            }
-            if widgets::button(ui, ButtonKind::Secondary, "New file").clicked() {
-                act(bus, AcademyAction::NewHidden);
-            }
-        });
-        widgets::hairline(ui);
-        heading(ui, "Package", 14.0);
-        label(ui, "Export checks the course and writes <id>.dacademy next to course.toml.", 12.5, theme::text_secondary());
-        if widgets::button(ui, ButtonKind::Primary, "Export .dacademy").clicked() {
-            act(bus, AcademyAction::Export);
-        }
-    });
+    let p = ui.painter();
+    p.rect(
+        rect.shrink2(vec2(0.0, 2.0)),
+        6.0,
+        bg,
+        Stroke::new(1.0, stroke),
+        egui::StrokeKind::Inside,
+    );
+    p.text(
+        pos2(rect.left() + 14.0, rect.center().y),
+        Align2::LEFT_CENTER,
+        letter,
+        theme::semibold(13.0),
+        theme::text_dim(),
+    );
+    p.galley(
+        pos2(rect.left() + 36.0, rect.center().y - galley.size().y / 2.0),
+        galley,
+        theme::text(),
+    );
+    if chosen.is_none() {
+        resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        resp
+    }
 }
 
-// ---- Theory pages -----------------------------------------------------------
+// ---- Markdown ----------------------------------------------------------------
 
-fn spans(ui: &mut Ui, spans: &[Span], size: f32, color: egui::Color32) {
+fn spans(ui: &mut Ui, spans: &[Span], size: f32, color: Color32) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
         for s in spans {
@@ -599,7 +1005,7 @@ fn spans(ui: &mut Ui, spans: &[Span], size: f32, color: egui::Color32) {
                     ui.label(
                         RichText::new(t)
                             .font(theme::mono(size - 1.0))
-                            .color(theme::text_emphasis())
+                            .color(theme::accent())
                             .background_color(theme::bg_button()),
                     );
                 }
@@ -608,8 +1014,7 @@ fn spans(ui: &mut Ui, spans: &[Span], size: f32, color: egui::Color32) {
                         RichText::new(t)
                             .font(theme::mono(size - 1.0))
                             .color(theme::accent()),
-                    )
-                    .on_hover_text("Math (LaTeX source)");
+                    );
                 }
                 Span::Link { text, url } => {
                     ui.hyperlink_to(
@@ -624,120 +1029,230 @@ fn spans(ui: &mut Ui, spans: &[Span], size: f32, color: egui::Color32) {
     });
 }
 
-/// Draw a theory page.
-pub fn render_markdown(ui: &mut Ui, src: &str) {
-    ui.spacing_mut().item_spacing.y = 6.0;
-    for block in markdown::parse(src) {
-        match block {
-            Block::Heading { level, text } => {
-                ui.add_space(if level <= 2 { 6.0 } else { 2.0 });
-                let size = match level {
-                    1 => 19.0,
-                    2 => 16.0,
-                    _ => 14.0,
+fn plain(spans: &[Span]) -> String {
+    spans
+        .iter()
+        .map(|s| match s {
+            Span::Text(t) | Span::Bold(t) | Span::Italic(t) | Span::Code(t) | Span::Math(t) => {
+                t.as_str()
+            }
+            Span::Link { text, .. } => text.as_str(),
+        })
+        .collect()
+}
+
+fn block(ui: &mut Ui, b: &Block) {
+    match b {
+        Block::Heading { level, text } => {
+            ui.add_space(match level {
+                1 => 2.0,
+                2 => 14.0,
+                _ => 8.0,
+            });
+            let size = match level {
+                1 => 28.0,
+                2 => 20.0,
+                _ => 16.0,
+            };
+            wrapped(
+                ui,
+                plain(text),
+                theme::semibold(size),
+                theme::text_emphasis(),
+            );
+            if *level == 1 {
+                ui.add_space(4.0);
+            }
+        }
+        Block::Paragraph(s) => spans(ui, s, 14.5, theme::text()),
+        Block::List { ordered, items } => {
+            for (i, item) in items.iter().enumerate() {
+                ui.horizontal(|ui| {
+                    let mark = if *ordered {
+                        format!("{}.", i + 1)
+                    } else {
+                        "•".to_owned()
+                    };
+                    let (r, _) = ui.allocate_exact_size(vec2(24.0, 20.0), Sense::hover());
+                    ui.painter().text(
+                        r.right_top() + vec2(-8.0, 1.0),
+                        Align2::RIGHT_TOP,
+                        mark,
+                        theme::ui_font(14.0),
+                        theme::text_dim(),
+                    );
+                    ui.vertical(|ui| spans(ui, item, 14.5, theme::text()));
+                });
+            }
+        }
+        Block::Quote(s) => {
+            Frame::new()
+                .fill(theme::accent_tint(22))
+                .corner_radius(6.0)
+                .inner_margin(Margin {
+                    left: 16,
+                    right: 12,
+                    top: 10,
+                    bottom: 10,
+                })
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    let top = ui.cursor().top();
+                    spans(ui, s, 14.0, theme::text());
+                    let r = ui.min_rect();
+                    ui.painter().vline(
+                        r.left() - 10.0,
+                        (top - 4.0)..=(r.bottom() + 4.0),
+                        Stroke::new(3.0, theme::accent()),
+                    );
+                });
+        }
+        Block::Table { header, rows } => table(ui, header, rows),
+        Block::Code { text, .. } => {
+            ui.label(RichText::new(text).font(theme::mono(13.0)));
+        }
+        Block::Math(text) => {
+            ui.label(
+                RichText::new(text)
+                    .font(theme::mono(13.0))
+                    .color(theme::accent()),
+            );
+        }
+        Block::Rule => widgets::hairline(ui),
+    }
+}
+
+fn table(ui: &mut Ui, header: &[Vec<Span>], rows: &[Vec<Vec<Span>>]) {
+    let cols = header
+        .len()
+        .max(rows.iter().map(Vec::len).max().unwrap_or(0));
+    if cols == 0 {
+        return;
+    }
+    Frame::new()
+        .stroke(Stroke::new(1.0, theme::border()))
+        .corner_radius(8.0)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+            let col_w = ui.available_width() / cols as f32;
+            let row_ui = |ui: &mut Ui, cells: &[Vec<Span>], head: bool, stripe: bool| {
+                let top = ui.cursor().top();
+                let fill = if head {
+                    theme::bg_bar()
+                } else if stripe {
+                    theme::bg_card()
+                } else {
+                    Color32::TRANSPARENT
                 };
-                ui.horizontal_wrapped(|ui| {
-                    for s in &text {
-                        let t = match s {
-                            Span::Text(t)
-                            | Span::Bold(t)
-                            | Span::Italic(t)
-                            | Span::Code(t)
-                            | Span::Math(t) => t,
-                            Span::Link { text, .. } => text,
-                        };
-                        ui.label(
-                            RichText::new(t)
-                                .font(theme::semibold(size))
-                                .color(theme::text_emphasis()),
+                let bg = ui.painter().add(egui::Shape::Noop);
+                ui.horizontal_top(|ui| {
+                    for c in 0..cols {
+                        ui.allocate_ui_with_layout(
+                            vec2(col_w, 0.0),
+                            Layout::top_down(Align::Min),
+                            |ui| {
+                                Frame::new().inner_margin(Margin::symmetric(12, 7)).show(
+                                    ui,
+                                    |ui| {
+                                        ui.set_width(col_w - 24.0);
+                                        let cell =
+                                            cells.get(c).map(Vec::as_slice).unwrap_or_default();
+                                        if head {
+                                            wrapped(
+                                                ui,
+                                                plain(cell),
+                                                theme::semibold(13.0),
+                                                theme::text_emphasis(),
+                                            );
+                                        } else {
+                                            spans(ui, cell, 13.5, theme::text());
+                                        }
+                                    },
+                                );
+                            },
                         );
                     }
                 });
+                let r = Rect::from_min_max(
+                    pos2(ui.min_rect().left(), top),
+                    pos2(ui.min_rect().right(), ui.cursor().top()),
+                );
+                ui.painter().set(bg, egui::Shape::rect_filled(r, 0.0, fill));
+            };
+            if !header.is_empty() {
+                row_ui(ui, header, true, false);
             }
-            Block::Paragraph(s) => spans(ui, &s, 13.5, theme::text_secondary()),
-            Block::List { ordered, items } => {
-                for (i, item) in items.iter().enumerate() {
-                    ui.horizontal(|ui| {
-                        let mark = if ordered {
-                            format!("{}.", i + 1)
-                        } else {
-                            "•".to_owned()
-                        };
-                        let (r, _) = ui.allocate_exact_size(vec2(20.0, 18.0), Sense::hover());
-                        ui.painter().text(
-                            r.right_top() + vec2(-6.0, 1.0),
-                            Align2::RIGHT_TOP,
-                            mark,
-                            theme::ui_font(13.0),
-                            theme::text_dim(),
-                        );
-                        ui.vertical(|ui| spans(ui, item, 13.5, theme::text_secondary()));
-                    });
-                }
+            for (i, r) in rows.iter().enumerate() {
+                row_ui(ui, r, false, i % 2 == 1);
             }
-            Block::Quote(s) => {
-                Frame::new()
-                    .inner_margin(egui::Margin {
-                        left: 10,
-                        right: 4,
-                        top: 2,
-                        bottom: 2,
-                    })
-                    .stroke(Stroke::NONE)
-                    .show(ui, |ui| {
-                        let top = ui.cursor().top();
-                        spans(ui, &s, 13.0, theme::text_dim());
-                        let bottom = ui.min_rect().bottom();
-                        let x = ui.min_rect().left() - 8.0;
-                        ui.painter().vline(
-                            x,
-                            top..=bottom,
-                            Stroke::new(3.0, theme::accent_tint(120)),
-                        );
-                    });
-            }
-            Block::Code { text, .. } => {
-                Frame::new()
-                    .fill(theme::bg_bar())
-                    .corner_radius(6.0)
-                    .inner_margin(egui::Margin::same(10))
-                    .show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ScrollArea::horizontal()
-                            .id_salt(("academy_code", &text))
-                            .show(ui, |ui| {
-                                ui.add(
-                                    egui::Label::new(
-                                        RichText::new(&text)
-                                            .font(theme::mono(12.5))
-                                            .color(theme::text_emphasis()),
-                                    )
-                                    .extend(),
-                                );
-                            });
-                    });
-            }
-            Block::Math(text) => {
-                Frame::new()
-                    .fill(theme::bg_bar())
-                    .corner_radius(6.0)
-                    .inner_margin(egui::Margin::same(10))
-                    .show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        widgets::text(
-                            ui,
-                            "math (LaTeX source)",
-                            theme::ui_font(10.5),
-                            theme::text_dim(),
-                        );
-                        ui.label(
-                            RichText::new(&text)
-                                .font(theme::mono(13.0))
-                                .color(theme::accent()),
-                        );
-                    });
-            }
-            Block::Rule => widgets::hairline(ui),
+        });
+}
+
+// ---- The tool window beside the editor ------------------------------------------
+
+/// The Academy tool window: the open chapter (or a way to the library).
+pub fn show(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
+    let a = &state.academy;
+    let full = ui.available_rect_before_wrap();
+    let bar = Rect::from_min_size(full.min, vec2(full.width(), 36.0));
+    ui.painter().rect_filled(bar, 0.0, theme::bg_bar());
+    ui.painter().hline(
+        bar.x_range(),
+        bar.bottom() - 0.5,
+        Stroke::new(1.0, theme::border()),
+    );
+    let mut bui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(bar.shrink2(vec2(10.0, 0.0)))
+            .layout(Layout::left_to_right(Align::Center)),
+    );
+    let title = a
+        .open()
+        .map_or("Academy".to_owned(), |(t, _)| t.title.clone());
+    widgets::text(
+        &mut bui,
+        title,
+        theme::semibold(13.0),
+        theme::text_emphasis(),
+    );
+    bui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        if widgets::link(ui, "Open in Library").clicked() {
+            act(bus, AcademyAction::ShowLibrary);
         }
-    }
+    });
+    let body = Rect::from_min_max(pos2(full.left(), bar.bottom()), full.max);
+    let mut ui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(body)
+            .layout(Layout::top_down(Align::Min)),
+    );
+    let Some(r) = &a.reading else {
+        ui.add_space(24.0);
+        ui.vertical_centered(|ui| {
+            wrapped(
+                ui,
+                "Pick a tutorial in the library.",
+                theme::ui_font(13.0),
+                theme::text_dim(),
+            );
+            ui.add_space(8.0);
+            if widgets::button(ui, ButtonKind::Accent, "Open the Library").clicked() {
+                act(bus, AcademyAction::ShowLibrary);
+            }
+        });
+        return;
+    };
+    let Some(t) = a.tutorials.get(r.tutorial) else {
+        return;
+    };
+    ScrollArea::vertical()
+        .id_salt(("academy_side", r.tutorial, r.chapter))
+        .auto_shrink(false)
+        .show(&mut ui, |ui| {
+            Frame::new().inner_margin(Margin::same(16)).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                chapter_page(ui, t, r, false, bus);
+            });
+        });
 }

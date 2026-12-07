@@ -118,6 +118,12 @@ impl DaedalusApp {
         if let Some(dirs) = daedalus_core::edition::Dirs::current() {
             state.enable_history(dirs.data.join("history"));
         }
+        // Academy progress and Try-it playgrounds: paths only, read when the
+        // library first opens.
+        #[cfg(feature = "edition-academy")]
+        if let Ok(paths) = daedalus_core::academy_state::AcademyPaths::current() {
+            state.enable_academy(paths);
+        }
         let config_path = config::config_path();
         match config_path.as_deref().map(Config::load_lenient) {
             Some(Ok((c, reset))) => {

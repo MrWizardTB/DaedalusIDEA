@@ -1,7 +1,0 @@
-format = 1
-id = "web-first-steps"
-title = "Web: First Steps"
-language = "HTML"
-summary = "HTML, CSS and JavaScript for a small reading-list page, checked with node --test."
-author = "Daedalus Academy"
-stages = ["html", "css", "javascript"]

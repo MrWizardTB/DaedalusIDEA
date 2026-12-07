@@ -1,6 +1,0 @@
-title = "Classes and errors"
-concepts = ["classes", "exceptions", "state"]
-hints = ["`raise ValueError(\"message\")` stops the method and reports the problem.", "Check the bad cases first (amount <= 0, amount > self.balance), then change self.balance.", "deposit: `if amount <= 0: raise ValueError(...)` then `self.balance += amount`."]
-
-[check]
-run = ["python3", "-m", "unittest", "-v", "check_stage"]
