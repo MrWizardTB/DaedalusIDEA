@@ -67,6 +67,7 @@ edition-php = ["grammar-php", "grammar-html", "grammar-css", "grammar-javascript
 edition-data = ["grammar-json", "grammar-md", "grammar-toml"]
 # Notepad++-style: every grammar, no language-specific tool windows.
 edition-lite = ["all-grammars"]
+edition-academy = ["all-grammars"]
 
 
 [lints]

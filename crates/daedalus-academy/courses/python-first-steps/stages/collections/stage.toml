@@ -1,0 +1,6 @@
+title = "Lists and dictionaries"
+concepts = ["dicts", "loops", "sorting"]
+hints = ["`counts.get(word, 0) + 1` reads a count with a default.", "`sorted(pairs, key=...)` sorts; a key of `(-count, word)` puts big counts first and breaks ties alphabetically.", "`ranked = sorted(counts.items(), key=lambda p: (-p[1], p[0]))`, then `[w for w, _ in ranked[:n]]`."]
+
+[check]
+run = ["python3", "-m", "unittest", "-v", "check_stage"]

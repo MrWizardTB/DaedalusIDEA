@@ -19,12 +19,17 @@ daedalus-app ──► daedalus-ui ──► daedalus-core ──► daedalus-se
   re-exports every lang/services module under its old path (`daedalus_core::lsp`).
 - `daedalus-ui` depends on `daedalus-core` only and never touches files, processes
   or the network; no egui below the UI. Checked by `daedalus-core/tests/architecture.rs`.
+- `daedalus-academy` (course model, `.dacademy`, progress store, Learn v4 import,
+  Educator Studio) is an optional dep of core behind feature `academy`, turned on
+  only by `edition-academy`; ui's `academy` feature adds its window. The pro
+  editions never link it (`tests/edition_isolation.rs`).
 - Unit tests in services/core that need every language call
   `crate::edition::all_languages()` (a guard); lang's own tests start that way.
 
 ## Hub types (most connected — changes here ripple everywhere)
 | Symbol | Where | Role |
 |---|---|---|
+| (v5-academy) | **Daedalus Academy** (`edition-academy`, all grammars, capability `academy`): new crate `daedalus-academy` (course format + checks, `.dacademy` zip import/export with path/size limits, rusqlite store with skill tree and one-time read-only Daedalus Learn v4 import, stage workspaces with hidden tests, Studio ops, own Markdown renderer with math shown as source; 3 built-in tracks Rust/Python/Web embedded by `build.rs`). Core `academy_state.rs` (`Command::Academy(AcademyAction)`, `AcademyUi`, `AcademyPaths` injectable for tests; hooks in `OpenProject`, `RunFinished`, `RunNotStarted`, `ShowWindow(Welcome)`); `WindowId::Academy` (ALL = 24, Ctrl+Alt+A, right dock); ui `windows/tools/academy.rs` (lesson, catalog, Studio) + Welcome home; editor tints `TODO` lines via `AppState::highlights_placeholders`; File › New › Academy Course… | new crate; core command.rs, state.rs, academy_state.rs, lib.rs; ui academy.rs, welcome.rs, main_window.rs, actions.rs, editor_view.rs; Cargo features in lang/services/core/ui/app |
 | (uncommitted) | Editions phase 2: per-edition accent icons with badges (`make-icons.py --editions`), `EDITION=` in all packaging scripts (desktop/plist templates, Inno AppId per edition), `scripts/build-editions`, 16×3 CI matrix; old env-var `scripts/editions` removed. See [[Editions]] | scripts, packaging, .github, ui assets |
 | fe20b7a | Editions phase 1: `packaging/editions.tsv` + core `build.rs` → `daedalus_core::edition`; `edition-<slug>` features (≤1, none = all-languages build); per-edition dirs, child env (`lsp::tool_command`/`tool_env`), `.daedalus/<slug>/` project files, language/tool-window filters; `tests/edition_isolation.rs` | core (new module, config, servers, lsp, run, bookmarks, debug, profiler), ui, app |
 | (uncommitted) | Run Current File: assembly (`.s` via cc, `.asm` via nasm) and C# (`dotnet run`); `cpp` edition is now C-family (C, C++, C#, assembly; one run config each); LICENSE-MIT/APACHE added | run.rs, scripts/editions, repo root |
@@ -45,7 +50,7 @@ daedalus-app ──► daedalus-ui ──► daedalus-core ──► daedalus-se
 ## External dependencies (approved list — ask before adding any other)
 eframe, egui, ropey, tree-sitter (+ grammars: bash c cpp css go html java javascript json
 kotlin-ng md python rust toml-ng typescript), lsp-types, git2, portable-pty, rusqlite,
-serde, serde_json, toml, resvg (*approval still pending*); path crate `daedalus-plugins` (../DaedalusPlugins).
+serde, serde_json, toml, resvg (*approval still pending*), zip (deflate only; `.dacademy` packages, Academy edition only, approved 2026-12-07); path crate `daedalus-plugins` (../DaedalusPlugins).
 
 ## Invariants / gotchas
 - Security: never execute or load code from the opened project without an explicit user action (Run, Debug, terminal). Servers start on file open, so they must be the bundled `daedalus-ls` or come from PATH/toolchains only; the IDE never downloads servers (test `never_runs_servers_from_the_project`).

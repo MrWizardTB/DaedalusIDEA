@@ -134,6 +134,8 @@ pub fn show(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
             WindowId::Maven => ("right_tool_maven", 460.0),
             WindowId::Cargo => ("right_tool_cargo", 460.0),
             WindowId::Website => ("right_tool_website", 440.0),
+            // The lesson sits beside the code: wide enough for theory.
+            WindowId::Academy => ("right_tool_academy", 520.0),
             _ => ("right_tool", 380.0),
         };
         Panel::right(id)
@@ -147,6 +149,8 @@ pub fn show(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
                 WindowId::Maven => windows::maven::show(ui, state, bus),
                 WindowId::Cargo => windows::cargo::show(ui, state, bus),
                 WindowId::Website => windows::website::show(ui, state, bus),
+                #[cfg(feature = "academy")]
+                WindowId::Academy => windows::academy::show(ui, state, bus),
                 _ => {}
             });
     }
@@ -368,6 +372,7 @@ fn right_strip(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
             WindowId::Database,
             WindowId::Maven,
             WindowId::Website,
+            WindowId::Academy,
         ]
         .into_iter()
         .filter(|w| w.in_edition())

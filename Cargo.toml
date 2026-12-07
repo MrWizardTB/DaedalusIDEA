@@ -6,6 +6,7 @@ members = [
     "crates/daedalus-core",
     "crates/daedalus-ui",
     "crates/daedalus-app",
+    "crates/daedalus-academy",
 ]
 
 [workspace.package]
@@ -19,6 +20,7 @@ daedalus-lang = { path = "crates/daedalus-lang" }
 daedalus-services = { path = "crates/daedalus-services" }
 daedalus-core = { path = "crates/daedalus-core" }
 daedalus-ui = { path = "crates/daedalus-ui" }
+daedalus-academy = { path = "crates/daedalus-academy" }
 # Shared plugins (one repo for every IDE, the HUB and Agora): data only.
 daedalus-plugins = { path = "../../AdditionalTools/DaedalusPlugins" }
 eframe = "0.37"
@@ -35,6 +37,8 @@ tree-sitter = "0.27"
 git2 = { version = "0.20", default-features = false }
 # SQLite is compiled in: no system libsqlite3 needed.
 rusqlite = { version = "0.41", features = ["bundled"] }
+# .dacademy course packages (Academy edition only).
+zip = { version = "9", default-features = false, features = ["deflate"] }
 tree-sitter-rust = "0.24"
 tree-sitter-python = "0.25"
 tree-sitter-typescript = "0.23"

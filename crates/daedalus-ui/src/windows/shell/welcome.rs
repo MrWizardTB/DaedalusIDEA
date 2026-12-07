@@ -246,6 +246,13 @@ fn left_column(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
 }
 
 fn right_column(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
+    // Daedalus Academy: the course catalog, Resume Learning and the skill
+    // tree take the place of the recent projects.
+    #[cfg(feature = "academy")]
+    if WindowId::Academy.in_edition() {
+        crate::windows::academy::home(ui, state, bus);
+        return;
+    }
     let area = ui.max_rect();
     let mut open_first = false;
     ui.horizontal(|ui| {

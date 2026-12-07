@@ -1,0 +1,6 @@
+title = "Behaviour with JavaScript"
+concepts = ["javascript", "arrays", "immutability", "modules"]
+hints = ["The spread syntax `[...books, item]` makes a new array with one more item.", "`books.map((book, i) => ...)` builds a new array; return a changed copy only where `i === index`.", "remaining: `books.filter((b) => !b.done).length`."]
+
+[check]
+run = ["node", "--test", "check_stage.test.mjs"]

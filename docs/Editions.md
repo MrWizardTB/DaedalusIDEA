@@ -14,6 +14,7 @@ daedalusIDEA compiles into 10 separate IDEs from one workspace. Each has its own
 | go | Daedalus Go | Go | — |
 | mobile | Daedalus Mobile & Apple | Swift, Dart | — |
 | devops | Daedalus DevOps & Data | Shell, Dockerfile, YAML, Terraform, JSON, TOML | Database |
+| academy | Daedalus Academy | every language | Academy |
 
 Markdown is in every edition. The list is a hard boundary: a file in another edition's language opens as plain text, and no grammar, language server, debugger, runner, template or plugin of another edition is offered or compiled in.
 

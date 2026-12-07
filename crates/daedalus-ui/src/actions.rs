@@ -133,6 +133,7 @@ pub fn window_shortcut(w: WindowId) -> Option<KeyboardShortcut> {
         Cargo => ks(or(CTRL, ALT), Key::C),
         Database => ks(or(CTRL, ALT), Key::D),
         Website => ks(or(CTRL, ALT), Key::W),
+        Academy => ks(or(CTRL, ALT), Key::A),
         Settings => ks(or(CTRL, ALT), Key::S),
         ProjectStructure => ks(or(or(CTRL, ALT), SHIFT), Key::S),
         RunConfigurations => ks(or(ALT, SHIFT), Key::F10),
@@ -142,6 +143,23 @@ pub fn window_shortcut(w: WindowId) -> Option<KeyboardShortcut> {
         Welcome | Usages => None,
         SearchEverywhere => ks(or(CTRL, SHIFT), Key::A),
     }
+}
+
+/// File › New › Academy Course… (Daedalus Academy only).
+fn academy_new_entries() -> Vec<MenuEntry> {
+    #[cfg(feature = "academy")]
+    if WindowId::Academy.in_edition() {
+        use daedalus_core::academy_state::AcademyAction;
+        return vec![
+            MenuEntry::Separator,
+            act(
+                "Academy Course…",
+                Command::Academy(AcademyAction::NewCourseForm),
+                None,
+            ),
+        ];
+    }
+    Vec::new()
 }
 
 /// The menu bar, top to bottom. Every window is reachable from here.
@@ -215,6 +233,7 @@ fn all_menus() -> Vec<(&'static str, Vec<MenuEntry>)> {
         window("Cargo", Cargo, sc(Cargo)),
         window("Database", Database, sc(Database)),
         window("Website", Website, sc(Website)),
+        window("Academy", Academy, sc(Academy)),
     ];
     vec![
         (
@@ -232,7 +251,10 @@ fn all_menus() -> Vec<(&'static str, Vec<MenuEntry>)> {
                         ),
                         act("Directory…", Command::Files(FileAction::NewDirectory), None),
                         MenuEntry::Submenu("Scratch File", scratch_entries()),
-                    ],
+                    ]
+                    .into_iter()
+                    .chain(academy_new_entries())
+                    .collect(),
                 ),
                 window("New Project…", NewProject, sc(NewProject)),
                 act("Open…", Command::OpenProjectDialog, ks(CTRL, Key::O)),

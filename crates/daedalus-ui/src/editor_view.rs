@@ -521,6 +521,24 @@ fn code_area(
                 theme::paused_line(),
             );
         }
+        // Academy answer placeholders: `TODO` lines of a lesson or course file.
+        if tab
+            .path
+            .as_deref()
+            .is_some_and(|p| state.highlights_placeholders(p))
+        {
+            for l in first..last {
+                if buf.line_content(l).to_string().contains("TODO") {
+                    let r = Rect::from_min_size(pos2(origin.x, line_top(l)), vec2(full_w, lh()));
+                    painter.rect_filled(r, 0.0, theme::accent_tint(28));
+                    painter.rect_filled(
+                        Rect::from_min_size(r.min, vec2(3.0, r.height())),
+                        0.0,
+                        theme::accent(),
+                    );
+                }
+            }
+        }
         // Current line.
         if current_line && (first..last).contains(&cursor.line) {
             painter.rect_filled(

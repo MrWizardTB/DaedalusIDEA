@@ -49,6 +49,9 @@ pub enum WindowId {
     Usages,
     /// Release notes and publishing of a Daedalus website project (right).
     Website,
+    /// Daedalus Academy: the lesson beside the editor, the catalog and
+    /// Educator Studio (right; Academy edition only).
+    Academy,
 }
 
 /// Where a window is shown.
@@ -80,12 +83,15 @@ impl WindowId {
             Self::Database if !cfg!(feature = "database") => return false,
             Self::Database => "database",
             Self::Website => "website",
+            // Compiled in only with the `academy` feature (edition-academy).
+            Self::Academy if !cfg!(feature = "academy") => return false,
+            Self::Academy => "academy",
             _ => return true,
         };
         crate::edition::tool_window_mounted(key)
     }
 
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 24] = [
         Self::Welcome,
         Self::NewProject,
         Self::Settings,
@@ -109,6 +115,7 @@ impl WindowId {
         Self::Plugins,
         Self::Usages,
         Self::Website,
+        Self::Academy,
     ];
 
     pub fn title(self) -> &'static str {
@@ -136,6 +143,7 @@ impl WindowId {
             Self::Plugins => "Plugins",
             Self::Usages => "Usages",
             Self::Website => "Website",
+            Self::Academy => "Academy",
         }
     }
 
@@ -158,9 +166,12 @@ impl WindowId {
             | Self::Debugger
             | Self::Profiler
             | Self::Usages => Placement::Bottom,
-            Self::Gradle | Self::Maven | Self::Cargo | Self::Database | Self::Website => {
-                Placement::Right
-            }
+            Self::Gradle
+            | Self::Maven
+            | Self::Cargo
+            | Self::Database
+            | Self::Website
+            | Self::Academy => Placement::Right,
         }
     }
 
@@ -183,7 +194,8 @@ impl WindowId {
             | Self::Structure
             | Self::Database
             | Self::Plugins
-            | Self::Website => 8,
+            | Self::Website
+            | Self::Academy => 8,
         }
     }
 }
@@ -721,6 +733,9 @@ pub enum Command {
     Plugin(PluginAction),
     /// Website tool window.
     Website(crate::website_state::WebsiteAction),
+    /// Daedalus Academy (edition-academy only).
+    #[cfg(feature = "academy")]
+    Academy(crate::academy_state::AcademyAction),
     Maven(MavenAction),
     Cargo(CargoAction),
     /// Detect every plugin in the background (effect for the app layer).
