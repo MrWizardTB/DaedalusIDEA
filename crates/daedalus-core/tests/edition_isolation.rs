@@ -354,3 +354,23 @@ fn curation_filters_by_edition() {
         .collect();
     assert_eq!(live, ["web", "php", "lite"]);
 }
+
+/// Only Daedalus Academy has the Academy: the professional editions (and
+/// the all-languages build) neither list the capability nor mount the window.
+#[test]
+fn academy_is_only_in_the_academy_edition() {
+    for e in edition::EDITIONS {
+        assert_eq!(
+            e.tool_windows.contains(&"academy"),
+            e.slug == "academy",
+            "{}: the academy capability belongs to edition-academy only",
+            e.slug
+        );
+    }
+    let this = edition::current().map_or("", |e| e.slug);
+    assert_eq!(
+        daedalus_core::WindowId::Academy.in_edition(),
+        this == "academy",
+        "the Academy window is mounted only in edition-academy (this build: {this:?})"
+    );
+}

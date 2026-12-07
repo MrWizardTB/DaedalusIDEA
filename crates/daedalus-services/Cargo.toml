@@ -49,6 +49,7 @@ edition-php = ["daedalus-lang/edition-php", "database"]
 edition-data = ["daedalus-lang/edition-data", "database"]
 # Notepad++-style: every grammar, no language-specific tool windows.
 edition-lite = ["daedalus-lang/edition-lite"]
+edition-academy = ["daedalus-lang/edition-academy"]
 
 [lints]
 workspace = true

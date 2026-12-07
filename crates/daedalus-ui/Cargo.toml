@@ -13,6 +13,10 @@ egui.workspace = true
 ropey.workspace = true
 resvg.workspace = true
 
+[features]
+# The Academy windows: edition-academy only.
+academy = ["daedalus-core/academy"]
+
 [lints]
 workspace = true
 

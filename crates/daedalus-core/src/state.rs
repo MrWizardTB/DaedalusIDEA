@@ -697,6 +697,9 @@ pub struct AppState {
     pub find: crate::text_ops::FindState,
     /// The Website tool window's site.
     pub website: crate::website_state::WebsiteUi,
+    /// Daedalus Academy (edition-academy only).
+    #[cfg(feature = "academy")]
+    pub academy: crate::academy_state::AcademyUi,
     /// The Diff window's content while it is open.
     pub diff: Option<crate::git_ui::DiffView>,
     pub structure_view: StructureView,
@@ -777,6 +780,21 @@ pub struct SettingsUi {
 impl AppState {
     pub fn active_tab(&self) -> Option<&EditorTab> {
         self.editors.get(self.active_editor?)
+    }
+
+    /// Whether the editor marks answer placeholders (`TODO` lines) in `path`:
+    /// files of an Academy lesson or of a course being written. Always false
+    /// outside the Academy edition.
+    pub fn highlights_placeholders(&self, path: &Path) -> bool {
+        #[cfg(feature = "academy")]
+        {
+            self.academy.highlights(path)
+        }
+        #[cfg(not(feature = "academy"))]
+        {
+            let _ = path;
+            false
+        }
     }
 
     pub fn active_tab_mut(&mut self) -> Option<&mut EditorTab> {
@@ -1228,6 +1246,10 @@ impl AppState {
                 if let Err(e) = self.open_project(&path) {
                     self.report(format!("Cannot open {}: {e}", path.display()), true);
                 }
+                #[cfg(feature = "academy")]
+                if self.academy.loaded {
+                    self.academy_project_changed();
+                }
             }
             Command::OpenFile(path) => self.open_file(&path),
             Command::OpenFileAt { path, line } => self.open_file_at(&path, Some(line)),
@@ -1476,6 +1498,8 @@ impl AppState {
             Command::Profiler(a) => self.profiler_action(a),
             Command::Plugin(a) => self.plugin_action(a),
             Command::Website(a) => self.website_action(a),
+            #[cfg(feature = "academy")]
+            Command::Academy(a) => self.academy_action(a),
             Command::Find(a) => self.find_action(a),
             Command::Lines(op) => self.line_op(op),
             Command::Maven(a) => self.maven_action(a),
@@ -1624,6 +1648,8 @@ impl AppState {
                 });
             }
             Command::RunNotStarted(why) => {
+                #[cfg(feature = "academy")]
+                self.academy_run_finished(false);
                 self.run.pending_restart = false;
                 self.run.accepts_input = false;
                 self.run
@@ -1691,6 +1717,8 @@ impl AppState {
                     .push_line(ConsoleLine::new(ConsoleKind::Normal, ""));
                 self.run.push_line(ConsoleLine::new(kind, text));
                 self.run.status = RunStatus::Finished { secs, success };
+                #[cfg(feature = "academy")]
+                self.academy_run_finished(success);
                 self.continue_queue(success, stopped);
             }
             Command::NewTerminal(shell) => self.new_terminal(shell.as_deref(), None),
@@ -2866,7 +2894,18 @@ impl AppState {
         }
         match w {
             WindowId::Settings => self.settings.draft = Some(self.config.clone()),
-            WindowId::Welcome => self.welcome_ui.refresh(&self.config.recent_projects),
+            WindowId::Welcome => {
+                self.welcome_ui.refresh(&self.config.recent_projects);
+                // The Academy's home is the Welcome screen.
+                #[cfg(feature = "academy")]
+                if WindowId::Academy.in_edition() {
+                    self.academy_action(crate::academy_state::AcademyAction::Refresh);
+                }
+            }
+            #[cfg(feature = "academy")]
+            WindowId::Academy if !self.academy.loaded => {
+                self.academy_action(crate::academy_state::AcademyAction::Refresh);
+            }
             WindowId::NewProject => {
                 self.wizard = Some(WizardState::with_prefs(
                     self.default_project_parent(),

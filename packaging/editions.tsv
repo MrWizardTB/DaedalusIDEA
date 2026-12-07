@@ -12,3 +12,4 @@
 11	php	Daedalus PHP	dev.daedalus.IDEA.PHP	#B994C8	PHP,SQL,HTML,CSS,SCSS,Less,JavaScript,TypeScript,JSON,Markdown	database,live-edit	PHP 8, Laravel/Slim/Symfony, HTML/CSS/JS, MySQL & SQL
 12	data	Daedalus Data	dev.daedalus.IDEA.Data	#4DB6E8	SQL,JSON,YAML,TOML,XML,Markdown	database	SQL, SQLite & MySQL, JSON, YAML
 13	lite	Daedalus Lite	dev.daedalus.IDEA.Lite	#7FB77E		website,live-edit	Lightweight editor for every language, with website release tools
+14	academy	Daedalus Academy	dev.daedalus.IDEA.Academy	#E8B04A		academy	Learn to code: guided courses for every language

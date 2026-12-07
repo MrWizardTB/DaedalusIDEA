@@ -138,14 +138,24 @@ fn welcome_lists_recents_and_wizard_creates_a_project() {
     state.apply(Command::ShowWindow(WindowId::Welcome));
     for width in [1440.0, 1280.0] {
         let h = Harness::new(state_clone(&state), width);
-        for s in [
-            daedalus_core::edition::PRODUCT_NAME,
-            "Recent projects",
-            "ariadne",
-            "Rust · Cargo",
-            "Folder not found",
-            "Tip: Search Everywhere",
-        ] {
+        // Daedalus Academy's Welcome shows its course catalog instead.
+        let expected: &[&str] = if WindowId::Academy.in_edition() {
+            &[
+                daedalus_core::edition::PRODUCT_NAME,
+                "Course catalog",
+                "Skill tree",
+            ]
+        } else {
+            &[
+                daedalus_core::edition::PRODUCT_NAME,
+                "Recent projects",
+                "ariadne",
+                "Rust · Cargo",
+                "Folder not found",
+                "Tip: Search Everywhere",
+            ]
+        };
+        for &s in expected {
             assert!(h.has(s), "{s:?} missing at {width}px");
         }
     }

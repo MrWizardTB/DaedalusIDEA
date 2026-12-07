@@ -47,6 +47,8 @@ edition-php = ["daedalus-core/edition-php"]
 edition-data = ["daedalus-core/edition-data"]
 # Notepad++-style: every grammar, no language-specific tool windows.
 edition-lite = ["daedalus-core/edition-lite"]
+# Guided courses: every grammar plus the Academy (the other editions never link it).
+edition-academy = ["daedalus-core/edition-academy", "daedalus-ui/academy"]
 
 [lints]
 workspace = true

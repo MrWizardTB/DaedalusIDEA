@@ -15,9 +15,13 @@ toml.workspace = true
 serde_json.workspace = true
 ropey.workspace = true
 git2.workspace = true
+# Daedalus Academy: only in the Academy edition.
+daedalus-academy = { workspace = true, optional = true }
 
 [features]
 database = ["daedalus-services/database"]
+# The Academy (courses, Check, Educator Studio): edition-academy only.
+academy = ["dep:daedalus-academy"]
 grammar-rust = ["daedalus-services/grammar-rust"]
 grammar-python = ["daedalus-services/grammar-python"]
 grammar-typescript = ["daedalus-services/grammar-typescript"]
@@ -48,6 +52,7 @@ edition-php = ["daedalus-services/edition-php", "database"]
 edition-data = ["daedalus-services/edition-data", "database"]
 # Notepad++-style: every grammar, no language-specific tool windows.
 edition-lite = ["daedalus-services/edition-lite"]
+edition-academy = ["daedalus-services/edition-academy", "academy"]
 
 [lints]
 workspace = true

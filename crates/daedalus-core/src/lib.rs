@@ -15,6 +15,11 @@ pub use daedalus_services::{
     welcome,
 };
 
+#[cfg(feature = "academy")]
+pub mod academy_state;
+/// The Academy library (course model, Markdown, store), for the UI.
+#[cfg(feature = "academy")]
+pub use daedalus_academy as academy;
 pub mod bookmarks;
 pub mod cargo;
 pub mod command;

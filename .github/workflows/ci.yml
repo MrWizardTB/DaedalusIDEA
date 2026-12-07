@@ -44,7 +44,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        edition: [web, java, cs, cpp, rust, python, scripting, go, mobile, devops, php, data, lite]
+        edition: [web, java, cs, cpp, rust, python, scripting, go, mobile, devops, php, data, lite, academy]
     steps:
       - uses: actions/checkout@v4
       - name: Shared plugins (private DaedalusPlugins, next to this repo)

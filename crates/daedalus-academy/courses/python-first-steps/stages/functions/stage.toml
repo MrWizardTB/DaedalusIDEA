@@ -1,0 +1,6 @@
+title = "Functions and decisions"
+concepts = ["functions", "arithmetic", "conditionals"]
+hints = ["A function gives its result back with `return`.", "Fahrenheit is `celsius * 9 / 5 + 32`. Check the cold case first, then the hot one.", "`if celsius < 0: return \"freezing\"`, then `if celsius >= 30: return \"hot\"`, then `return \"mild\"`."]
+
+[check]
+run = ["python3", "-m", "unittest", "-v", "check_stage"]
