@@ -748,6 +748,8 @@ pub enum Command {
     Academy(crate::academy_state::AcademyAction),
     /// File › Local History.
     History(crate::history_state::HistoryAction),
+    /// Alt+Enter: intentions at the caret.
+    Intentions(crate::intentions_state::IntentionAction),
     Maven(MavenAction),
     Cargo(CargoAction),
     /// Detect every plugin in the background (effect for the app layer).

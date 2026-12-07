@@ -1,0 +1,19 @@
+[package]
+publish = false
+name = "daedalus-intentions"
+description = "Alt+Enter intentions: local rewrites at the caret, computed from the tree-sitter tree"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+daedalus-lang.workspace = true
+ropey.workspace = true
+tree-sitter.workspace = true
+
+[dev-dependencies]
+daedalus-lang = { workspace = true, features = ["grammar-rust", "grammar-javascript", "grammar-python", "grammar-typescript"] }
+
+[lints]
+workspace = true
