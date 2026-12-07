@@ -375,7 +375,7 @@ fn right_strip(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
             WindowId::Academy,
         ]
         .into_iter()
-        .filter(|w| w.in_edition())
+        .filter(|w| state.tool_window_relevant(*w))
         {
             if widgets::vertical_label(ui, w.title(), state.is_window_open(w)).clicked() {
                 bus.push(Command::ToggleWindow(w));

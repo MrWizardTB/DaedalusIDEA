@@ -45,30 +45,61 @@ fn generation(state: &AppState) -> usize {
     state.index.files.len() * 31 + state.index.symbols.len() * 7 + state.editors.len()
 }
 
+/// Common actions offered before anything is typed: (menu path, label).
+const STARTERS: &[(&str, &str)] = &[
+    ("Run", "Run Current File"),
+    ("Run", "Debug"),
+    ("Build", "Build Project"),
+    ("Edit", "Go to Line…"),
+    ("Code", "Reformat File"),
+    ("Git", "Commit…"),
+    ("File", "Open…"),
+    ("File", "Settings…"),
+    ("Tools", "Plugins…"),
+];
+
+/// Menu actions as candidates. An action inside a submenu is labelled with
+/// it ("Scratch File › Rust"), the detail names its menu and shortcut, and
+/// an action that also sits higher up the menus is listed once.
 fn action_candidates() -> Vec<Candidate> {
-    actions::all_actions()
-        .into_iter()
-        .map(|a| {
-            let keys = a
-                .shortcut
-                .map(|s| s.format(&egui::ModifierNames::NAMES, false))
-                .or(a.shortcut_hint.map(str::to_owned));
-            Candidate {
-                category: Category::Actions,
-                badge: 'A',
-                label: a.label.trim_end_matches('…').to_owned(),
-                detail: match keys {
-                    Some(k) => format!("Action · {k}"),
-                    None => "Action".into(),
-                },
-                target: Target::Command(a.command),
-            }
-        })
-        .collect()
+    let mut all = actions::all_actions_with_path();
+    // Shallowest first, so the dedup below keeps "File › New Project…" over
+    // "File › New › Project…"; the stable sort keeps menu order otherwise.
+    all.sort_by_key(|(path, _)| path.len());
+    let mut seen: Vec<Command> = Vec::new();
+    let mut out = Vec::new();
+    for (path, a) in all {
+        if seen.contains(&a.command) {
+            continue;
+        }
+        seen.push(a.command.clone());
+        let keys = a
+            .shortcut
+            .map(|s| s.format(&egui::ModifierNames::NAMES, false))
+            .or(a.shortcut_hint.map(str::to_owned));
+        let name = a.label.trim_end_matches('…');
+        let label = match path.get(1..) {
+            Some([.., sub]) => format!("{sub} › {name}"),
+            _ => name.to_owned(),
+        };
+        let menu = path.join(" › ");
+        out.push(Candidate {
+            category: Category::Actions,
+            badge: 'A',
+            label,
+            detail: match keys {
+                Some(k) => format!("{menu} · {k}"),
+                None => menu,
+            },
+            target: Target::Command(a.command),
+        });
+    }
+    out
 }
 
-/// Shown before anything is typed: open files, then actions.
-fn empty_query_candidates(state: &AppState) -> Vec<Candidate> {
+/// Shown before anything is typed: open files, then common actions (the
+/// Actions chip lists every action).
+fn empty_query_candidates(state: &AppState, all_actions: bool) -> Vec<Candidate> {
     let mut out: Vec<Candidate> = state
         .editors
         .iter()
@@ -83,7 +114,21 @@ fn empty_query_candidates(state: &AppState) -> Vec<Candidate> {
             })
         })
         .collect();
-    out.extend(action_candidates());
+    let actions = action_candidates();
+    if all_actions {
+        out.extend(actions);
+    } else {
+        for (menu, label) in STARTERS {
+            let name = label.trim_end_matches('…');
+            let top = |c: &Candidate| c.detail.split([' ', '·', '›']).next() == Some(*menu);
+            if let Some(c) = actions
+                .iter()
+                .find(|c| c.label.rsplit(" › ").next() == Some(name) && top(c))
+            {
+                out.push(c.clone());
+            }
+        }
+    }
     out
 }
 
@@ -93,7 +138,7 @@ fn refresh(st: &mut SearchState, state: &AppState) {
         return;
     }
     let candidates = if st.query.trim().is_empty() {
-        empty_query_candidates(state)
+        empty_query_candidates(state, category(st) == Category::Actions)
     } else {
         let mut c = state.search_candidates();
         c.extend(action_candidates());

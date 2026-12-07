@@ -864,6 +864,38 @@ impl AppState {
         self.status.error = error;
     }
 
+    /// Whether a right-hand tool window gets a stripe button: build-tool
+    /// windows only when the project uses that tool (or the window is open),
+    /// so a Rust project shows no Gradle or Maven. The Window menu still
+    /// opens every window of the edition.
+    pub fn tool_window_relevant(&self, w: WindowId) -> bool {
+        if !w.in_edition() {
+            return false;
+        }
+        if self.is_window_open(w) {
+            return true;
+        }
+        let Some(root) = self.project.root.as_deref() else {
+            return !matches!(
+                w,
+                WindowId::Cargo | WindowId::Gradle | WindowId::Maven | WindowId::Website
+            );
+        };
+        let has = |files: &[&str]| files.iter().any(|f| root.join(f).is_file());
+        match w {
+            WindowId::Cargo => has(&["Cargo.toml"]),
+            WindowId::Gradle => has(&[
+                "build.gradle.kts",
+                "build.gradle",
+                "settings.gradle.kts",
+                "settings.gradle",
+            ]),
+            WindowId::Maven => has(&["pom.xml"]),
+            WindowId::Website => crate::website::detect(root).is_some(),
+            _ => true,
+        }
+    }
+
     pub fn has_unsaved(&self) -> bool {
         self.editors.iter().any(|t| t.buffer.is_dirty())
     }
@@ -3671,6 +3703,28 @@ mod tests {
             message: "exited".into(),
         });
         assert!(s.apply(Command::CloseTerminal(other)).is_empty());
+    }
+
+    #[test]
+    fn build_tool_windows_follow_the_project() {
+        let dir = std::env::temp_dir().join(format!("daedalus-stripe-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("Cargo.toml"), "[package]\nname = \"x\"\n").unwrap();
+        let mut s = AppState::default();
+        s.apply(Command::OpenProject(dir.clone()));
+        let shown = |s: &AppState, w| s.tool_window_relevant(w);
+        assert_eq!(shown(&s, WindowId::Cargo), WindowId::Cargo.in_edition());
+        assert!(!shown(&s, WindowId::Maven) && !shown(&s, WindowId::Gradle));
+        assert!(!shown(&s, WindowId::Website));
+        // A build file added later shows its window on the next frame.
+        std::fs::write(dir.join("pom.xml"), "<project/>").unwrap();
+        assert_eq!(shown(&s, WindowId::Maven), WindowId::Maven.in_edition());
+        // An open window keeps its button.
+        if WindowId::Gradle.in_edition() {
+            s.apply(Command::ShowWindow(WindowId::Gradle));
+            assert!(shown(&s, WindowId::Gradle));
+        }
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

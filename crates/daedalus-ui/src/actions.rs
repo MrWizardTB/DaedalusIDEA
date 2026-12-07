@@ -709,6 +709,32 @@ pub fn all_actions() -> Vec<Action> {
     out
 }
 
+/// Every menu action with its menu path (`["File", "New"]`), in menu order.
+pub fn all_actions_with_path() -> Vec<(Vec<&'static str>, Action)> {
+    fn walk(
+        path: &mut Vec<&'static str>,
+        entries: Vec<MenuEntry>,
+        out: &mut Vec<(Vec<&'static str>, Action)>,
+    ) {
+        for e in entries {
+            match e {
+                MenuEntry::Action(a) => out.push((path.clone(), a)),
+                MenuEntry::Submenu(name, inner) => {
+                    path.push(name);
+                    walk(path, inner, out);
+                    path.pop();
+                }
+                MenuEntry::Separator => {}
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for (menu, entries) in menu_bar() {
+        walk(&mut vec![menu], entries, &mut out);
+    }
+    out
+}
+
 /// Global shortcuts, deduplicated, most specific (most modifiers) first so
 /// e.g. Ctrl+Shift+S wins over Ctrl+S.
 pub fn keymap() -> Vec<(KeyboardShortcut, Command)> {

@@ -95,6 +95,16 @@ fn paint_hero(ui: &Ui, rect: Rect) {
     };
     ui.painter()
         .image(tex.id(), rect, uv, Color32::from_gray(HERO_DIM));
+    // Fade the image out under the heading and along the left edge, where
+    // the project list starts, so text never sits on its busiest part.
+    if theme::current().dark {
+        let bg = theme::bg_editor();
+        let solid = |a: u8| Color32::from_rgba_unmultiplied(bg.r(), bg.g(), bg.b(), a);
+        let top = Rect::from_min_size(rect.min, vec2(rect.width(), 150.0_f32.min(rect.height())));
+        gradient(ui.painter(), top, solid(235), solid(0), true);
+        let side = Rect::from_min_size(rect.min, vec2(rect.width() * 0.45, rect.height()));
+        gradient(ui.painter(), side, solid(170), solid(0), false);
+    }
     // Light themes: a pale wash over the dark duotone, so dark headings and
     // the white cards on top stay readable.
     if !theme::current().dark {
@@ -105,6 +115,25 @@ fn paint_hero(ui: &Ui, rect: Rect) {
             Color32::from_rgba_unmultiplied(bg.r(), bg.g(), bg.b(), 214),
         );
     }
+}
+
+/// A two-colour linear gradient over `rect`: top → bottom when `vertical`,
+/// else left → right.
+fn gradient(painter: &egui::Painter, rect: Rect, from: Color32, to: Color32, vertical: bool) {
+    let mut mesh = egui::Mesh::default();
+    let (a, b, c, d) = if vertical {
+        (from, from, to, to)
+    } else {
+        (from, to, to, from)
+    };
+    // Corners: left-top, right-top, right-bottom, left-bottom.
+    mesh.colored_vertex(rect.left_top(), a);
+    mesh.colored_vertex(rect.right_top(), b);
+    mesh.colored_vertex(rect.right_bottom(), c);
+    mesh.colored_vertex(rect.left_bottom(), d);
+    mesh.add_triangle(0, 1, 2);
+    mesh.add_triangle(0, 2, 3);
+    painter.add(egui::Shape::mesh(mesh));
 }
 
 /// Brightness the hero image is drawn at (0–255).
@@ -132,9 +161,7 @@ fn left_column(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
         .wrap_mode(egui::TextWrapMode::Wrap),
     );
     let summary = daedalus_core::edition::current()
-        .map_or("An IDE for every language, with nothing to download", |e| {
-            e.summary
-        });
+        .map_or("One fast, native IDE for every language", |e| e.summary);
     ui.add(
         egui::Label::new(
             egui::RichText::new(summary)
