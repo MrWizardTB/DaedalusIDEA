@@ -406,10 +406,10 @@ fn appearance_extra(ui: &mut Ui, draft: &Config, state: &AppState, bus: &mut Com
     let lines: [&[(&str, egui::Color32)]; 4] = [
         &[
             ("// ", p.syntax_comment),
-            ("A small example", p.syntax_comment),
+            ("Greets someone by name", p.syntax_comment),
         ],
         &[
-            ("@inline ", p.syntax_annotation),
+            ("#[inline] ", p.syntax_annotation),
             ("fn ", p.syntax_keyword),
             ("greet", p.syntax_function),
             ("(name: ", p.text),
@@ -421,7 +421,7 @@ fn appearance_extra(ui: &mut Ui, draft: &Config, state: &AppState, bus: &mut Com
             ("n = ", p.text),
             ("42", p.syntax_number),
             ("; println!(", p.text),
-            ("\"hi {name}\"", p.syntax_string),
+            ("\"hi {name}, {n}\"", p.syntax_string),
             (");", p.text),
         ],
         &[("}", p.text)],

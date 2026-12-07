@@ -95,16 +95,39 @@ fn key(key: Key) -> Event {
 }
 
 #[test]
-fn empty_query_lists_open_files_first() {
+fn empty_query_lists_open_files_then_common_actions() {
     let mut h = Harness::new();
     h.frame(vec![]);
     let (_, texts) = h.frame(vec![]);
-    let open = texts.iter().position(|t| t == "open.rs");
-    // The first action row (its kind line reads "Action…"); which action
-    // comes first depends on the edition's languages.
-    let first_action = texts.iter().position(|t| t.starts_with("Action"));
+    let at = |s: &str| texts.iter().position(|t| t == s);
+    let open = at("open.rs");
     assert!(open.is_some(), "open file missing: {texts:?}");
-    assert!(open < first_action, "{texts:?}");
+    // Common actions follow, each with its menu and shortcut.
+    let run = at("Run Current File");
+    assert!(run.is_some() && open < run, "{texts:?}");
+    assert!(texts.iter().any(|t| t.starts_with("Run · ")), "{texts:?}");
+    // Not the whole menu: bare New-submenu entries stay out until typed.
+    assert!(at("Directory").is_none(), "{texts:?}");
+}
+
+#[test]
+fn actions_name_their_submenu_and_are_listed_once() {
+    let mut h = Harness::new();
+    h.frame(vec![]);
+    h.type_text("directory");
+    let (_, texts) = h.frame(vec![]);
+    assert!(texts.iter().any(|t| t == "New › Directory"), "{texts:?}");
+    h.frame(vec![key(Key::Escape)]);
+    let mut h = Harness::new();
+    h.frame(vec![]);
+    h.type_text("new project");
+    let (_, texts) = h.frame(vec![]);
+    // File › New Project… and File › New › Project… run the same command.
+    let hits = texts
+        .iter()
+        .filter(|t| *t == "New Project" || *t == "New › Project")
+        .count();
+    assert_eq!(hits, 1, "{texts:?}");
 }
 
 #[test]
