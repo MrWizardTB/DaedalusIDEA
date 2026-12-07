@@ -1,0 +1,126 @@
+id = "rust"
+title = "Rust Tutorial"
+language = "rust"
+category = "Programming"
+level = "Intermediate"
+summary = "Fast, safe systems programming: ownership and borrowing explained step by step, then structs, enums, traits, error handling and fearless concurrency."
+
+[[chapter]]
+id = "overview"
+title = "Rust Overview"
+section = "Getting Started"
+
+[[chapter]]
+id = "setup"
+title = "Installing Rust and Cargo"
+section = "Getting Started"
+
+[[chapter]]
+id = "hello"
+title = "Hello, World Explained"
+section = "Getting Started"
+
+[[chapter]]
+id = "variables"
+title = "Variables and Mutability"
+section = "The Basics"
+
+[[chapter]]
+id = "data-types"
+title = "Data Types"
+section = "The Basics"
+
+[[chapter]]
+id = "functions"
+title = "Functions"
+section = "The Basics"
+
+[[chapter]]
+id = "control-flow"
+title = "Control Flow"
+section = "The Basics"
+
+[[chapter]]
+id = "ownership"
+title = "Ownership"
+section = "Ownership"
+
+[[chapter]]
+id = "borrowing"
+title = "References and Borrowing"
+section = "Ownership"
+
+[[chapter]]
+id = "slices"
+title = "Slices and Strings"
+section = "Ownership"
+
+[[chapter]]
+id = "structs"
+title = "Structs"
+section = "Structuring Data"
+
+[[chapter]]
+id = "enums"
+title = "Enums and Option"
+section = "Structuring Data"
+
+[[chapter]]
+id = "match"
+title = "Pattern Matching"
+section = "Structuring Data"
+
+[[chapter]]
+id = "collections"
+title = "Vectors, Strings and HashMaps"
+section = "Structuring Data"
+
+[[chapter]]
+id = "errors"
+title = "Error Handling"
+section = "Structuring Data"
+
+[[chapter]]
+id = "generics"
+title = "Generics"
+section = "Abstraction"
+
+[[chapter]]
+id = "traits"
+title = "Traits"
+section = "Abstraction"
+
+[[chapter]]
+id = "lifetimes"
+title = "Lifetimes"
+section = "Abstraction"
+
+[[chapter]]
+id = "closures-iterators"
+title = "Closures and Iterators"
+section = "Abstraction"
+
+[[chapter]]
+id = "modules"
+title = "Modules and Crates"
+section = "Going Further"
+
+[[chapter]]
+id = "smart-pointers"
+title = "Smart Pointers"
+section = "Going Further"
+
+[[chapter]]
+id = "concurrency"
+title = "Fearless Concurrency"
+section = "Going Further"
+
+[[chapter]]
+id = "testing"
+title = "Writing Tests"
+section = "Going Further"
+
+[[chapter]]
+id = "next-steps"
+title = "Where to Go Next"
+section = "Going Further"

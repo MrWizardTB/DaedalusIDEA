@@ -1,0 +1,101 @@
+id = "javascript"
+title = "JavaScript Tutorial"
+language = "javascript"
+category = "Web"
+level = "Beginner"
+summary = "The language of the web, from variables and functions to objects, classes, async code and the DOM. Examples run in Node.js or in your browser."
+
+[[chapter]]
+id = "overview"
+title = "JavaScript Overview"
+section = "Getting Started"
+
+[[chapter]]
+id = "setup"
+title = "Running JavaScript"
+section = "Getting Started"
+
+[[chapter]]
+id = "variables"
+title = "Variables: let and const"
+section = "The Basics"
+
+[[chapter]]
+id = "data-types"
+title = "Data Types"
+section = "The Basics"
+
+[[chapter]]
+id = "operators"
+title = "Operators and Comparison"
+section = "The Basics"
+
+[[chapter]]
+id = "strings"
+title = "Strings and Template Literals"
+section = "The Basics"
+
+[[chapter]]
+id = "conditions"
+title = "Conditions"
+section = "Control Flow"
+
+[[chapter]]
+id = "loops"
+title = "Loops"
+section = "Control Flow"
+
+[[chapter]]
+id = "functions"
+title = "Functions and Arrow Functions"
+section = "Control Flow"
+
+[[chapter]]
+id = "arrays"
+title = "Arrays"
+section = "Data"
+
+[[chapter]]
+id = "objects"
+title = "Objects"
+section = "Data"
+
+[[chapter]]
+id = "destructuring"
+title = "Destructuring and Spread"
+section = "Data"
+
+[[chapter]]
+id = "maps-sets"
+title = "Map, Set and JSON"
+section = "Data"
+
+[[chapter]]
+id = "classes"
+title = "Classes"
+section = "Going Further"
+
+[[chapter]]
+id = "errors"
+title = "Errors and Exceptions"
+section = "Going Further"
+
+[[chapter]]
+id = "async"
+title = "Promises and async/await"
+section = "Going Further"
+
+[[chapter]]
+id = "modules"
+title = "Modules"
+section = "Going Further"
+
+[[chapter]]
+id = "dom"
+title = "The DOM and Events"
+section = "In the Browser"
+
+[[chapter]]
+id = "next-steps"
+title = "Where to Go Next"
+section = "In the Browser"

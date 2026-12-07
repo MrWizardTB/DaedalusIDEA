@@ -1,0 +1,81 @@
+id = "html"
+title = "HTML Tutorial"
+language = "html"
+category = "Web"
+level = "Beginner"
+summary = "The language of web pages: elements, text, links, images, lists, tables, forms and semantic layout. Every example opens in your browser."
+
+[[chapter]]
+id = "overview"
+title = "HTML Overview"
+section = "Getting Started"
+
+[[chapter]]
+id = "document"
+title = "Page Structure"
+section = "Getting Started"
+
+[[chapter]]
+id = "elements"
+title = "Elements and Attributes"
+section = "Getting Started"
+
+[[chapter]]
+id = "text"
+title = "Headings, Paragraphs and Text"
+section = "Content"
+
+[[chapter]]
+id = "links"
+title = "Links"
+section = "Content"
+
+[[chapter]]
+id = "images"
+title = "Images"
+section = "Content"
+
+[[chapter]]
+id = "lists"
+title = "Lists"
+section = "Content"
+
+[[chapter]]
+id = "tables"
+title = "Tables"
+section = "Content"
+
+[[chapter]]
+id = "forms"
+title = "Forms"
+section = "Interaction"
+
+[[chapter]]
+id = "inputs"
+title = "Input Types"
+section = "Interaction"
+
+[[chapter]]
+id = "semantic"
+title = "Semantic Layout"
+section = "Structure"
+
+[[chapter]]
+id = "media"
+title = "Audio, Video and Embeds"
+section = "Structure"
+
+[[chapter]]
+id = "head"
+title = "The Head: Meta, Styles and Scripts"
+section = "Structure"
+
+[[chapter]]
+id = "accessibility"
+title = "Accessibility Basics"
+section = "Structure"
+
+[[chapter]]
+id = "next-steps"
+title = "Where to Go Next"
+section = "Structure"

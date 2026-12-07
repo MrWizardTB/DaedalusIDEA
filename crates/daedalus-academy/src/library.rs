@@ -287,6 +287,22 @@ pub fn runner(lang: &str) -> Option<Runner> {
     })
 }
 
+/// The file Try it writes for a page example: a snippet is wrapped in a
+/// small UTF-8 document with a readable default style; a full document
+/// (it has `<html`) is kept as written.
+pub fn page_document(code: &str) -> String {
+    if code.to_ascii_lowercase().contains("<html") {
+        return code.to_owned();
+    }
+    format!(
+        "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n\
+         <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
+         <title>Daedalus Academy example</title>\n\
+         <style>body {{ font-family: system-ui, sans-serif; margin: 2rem; line-height: 1.5; }}</style>\n\
+         </head>\n<body>\n{code}\n</body>\n</html>\n"
+    )
+}
+
 /// The program name a compile step writes (`main`, `main.exe` on Windows).
 pub fn exe_name() -> &'static str {
     if cfg!(windows) { "main.exe" } else { "main" }
@@ -387,6 +403,18 @@ mod tests {
         assert_eq!(qs[1].0, 1);
         assert!(parse_chapter("```quiz\n? x\n* a\n* b\n```").is_err());
         assert!(parse_chapter("```quiz\n? x\n- a\n- b\n```").is_err());
+    }
+
+    #[test]
+    fn pages() {
+        let doc = page_document("<p>hi</p>");
+        assert!(
+            doc.starts_with("<!DOCTYPE html>")
+                && doc.contains("<p>hi</p>")
+                && doc.contains("utf-8")
+        );
+        let full = "<!DOCTYPE html>\n<html><body>x</body></html>";
+        assert_eq!(page_document(full), full);
     }
 
     #[test]
