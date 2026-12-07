@@ -45,6 +45,10 @@ pub struct EditorTab {
     pub syntax: Option<Syntax>,
     /// Keyword/string/comment colouring for languages without a grammar.
     pub lexer: Option<Lexer>,
+    /// Extend Selection: the selections before each step, and the one the
+    /// last step made (any other selection starts over).
+    expand_stack: Vec<std::ops::Range<usize>>,
+    expanded: Option<std::ops::Range<usize>>,
 }
 
 impl EditorTab {
@@ -70,6 +74,47 @@ impl EditorTab {
             language,
             syntax,
             lexer,
+            expand_stack: Vec::new(),
+            expanded: None,
+        }
+    }
+
+    fn selection_or_cursor(&self) -> std::ops::Range<usize> {
+        let c = self.buffer.cursor();
+        self.buffer.selection().unwrap_or(c..c)
+    }
+
+    fn select_range(&mut self, r: std::ops::Range<usize>) {
+        self.buffer.set_cursor(r.start, false);
+        if r.end > r.start {
+            self.buffer.set_cursor(r.end, true);
+        }
+        self.expanded = Some(r);
+    }
+
+    /// Extend Selection (Ctrl+W): the next enclosing syntax node (lexical
+    /// steps for languages without a grammar).
+    pub fn extend_selection(&mut self) {
+        self.sync_syntax();
+        let cur = self.selection_or_cursor();
+        if self.expanded.as_ref() != Some(&cur) {
+            self.expand_stack.clear();
+        }
+        let tree = self.syntax.as_ref().and_then(|s| s.tree());
+        if let Some(next) = crate::expand::extend(self.buffer.rope(), tree, cur.clone()) {
+            self.expand_stack.push(cur);
+            self.select_range(next);
+        }
+    }
+
+    /// Shrink Selection (Ctrl+Shift+W): undo the last Extend step.
+    pub fn shrink_selection(&mut self) {
+        if self.expanded.as_ref() != Some(&self.selection_or_cursor()) {
+            self.expand_stack.clear();
+            return;
+        }
+        if let Some(prev) = self.expand_stack.pop() {
+            self.select_range(prev);
         }
     }
 
@@ -1937,6 +1982,11 @@ impl AppState {
         let Some(tab) = self.active_tab_mut() else {
             return;
         };
+        match action {
+            EditorAction::ExtendSelection => return tab.extend_selection(),
+            EditorAction::ShrinkSelection => return tab.shrink_selection(),
+            _ => {}
+        }
         let lang = tab.language;
         let b = &mut tab.buffer;
         const PAGE: isize = 30;
@@ -1966,7 +2016,9 @@ impl AppState {
             EditorAction::Home { extend } => b.move_line_start(extend),
             EditorAction::End { extend } => b.move_line_end(extend),
             EditorAction::SelectAll => b.select_all(),
-            EditorAction::Indent => unreachable!("handled above"),
+            EditorAction::Indent
+            | EditorAction::ExtendSelection
+            | EditorAction::ShrinkSelection => unreachable!("handled above"),
             EditorAction::SetCursor { char_idx, extend } => b.set_cursor(char_idx, extend),
             EditorAction::SelectWord { char_idx } => b.select_word_at(char_idx),
             EditorAction::Undo => {
@@ -3341,6 +3393,37 @@ impl AppState {
 
 #[cfg(test)]
 mod tests {
+
+    /// Ctrl+W steps out, Ctrl+Shift+W steps back the same way, and moving
+    /// the cursor starts over.
+    #[test]
+    fn extend_and_shrink_selection() {
+        let mut t = EditorTab::new("a.txt", None, TextBuffer::from_text("f(alpha, beta)\n"));
+        t.buffer.set_cursor(10, false); // in "beta"
+        let text = |t: &EditorTab| t.buffer.selected_text().unwrap_or_default();
+        t.extend_selection();
+        assert_eq!(text(&t), "beta");
+        t.extend_selection();
+        assert_eq!(text(&t), "alpha, beta");
+        t.extend_selection();
+        assert_eq!(text(&t), "(alpha, beta)");
+        t.shrink_selection();
+        assert_eq!(text(&t), "alpha, beta");
+        t.shrink_selection();
+        assert_eq!(text(&t), "beta");
+        t.shrink_selection();
+        assert_eq!((t.buffer.selection(), t.buffer.cursor()), (None, 10));
+        t.shrink_selection();
+        assert_eq!(t.buffer.cursor(), 10, "nothing left to shrink");
+        t.extend_selection();
+        t.buffer.set_cursor(1, false);
+        t.shrink_selection();
+        assert_eq!(
+            (t.buffer.selection(), t.buffer.cursor()),
+            (None, 1),
+            "a new cursor starts over"
+        );
+    }
     use super::*;
 
     #[test]

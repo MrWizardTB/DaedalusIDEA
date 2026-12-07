@@ -631,6 +631,10 @@ pub enum EditorAction {
     },
     Undo,
     Redo,
+    /// Edit › Extend Selection (Ctrl+W): the next enclosing syntax node.
+    ExtendSelection,
+    /// Edit › Shrink Selection (Ctrl+Shift+W): back one Extend step.
+    ShrinkSelection,
     /// Code › Comment with Line Comment (Ctrl+/): the language's own
     /// marker (`//`, `#`, or `<!-- -->` per line in HTML).
     ToggleLineComment,
