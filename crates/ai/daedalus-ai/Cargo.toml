@@ -13,8 +13,13 @@ path = "src/bin/daedalus-ai-eval.rs"
 
 [dependencies]
 daedalus-services.workspace = true
+daedalus-psi-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
+daedalus-psi-parser.workspace = true
+daedalus-services = { workspace = true, features = ["grammar-rust"] }
 
 [lints]
 workspace = true

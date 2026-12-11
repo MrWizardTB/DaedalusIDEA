@@ -757,6 +757,8 @@ dependencies = [
 name = "daedalus-ai"
 version = "5.0.0-beta.2"
 dependencies = [
+ "daedalus-psi-core",
+ "daedalus-psi-parser",
  "daedalus-services",
  "serde",
  "serde_json",

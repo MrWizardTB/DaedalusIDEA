@@ -7,10 +7,10 @@
 //! nothing but the selection from a file outside the project root or one
 //! that looks like a secret (`.env`, keys).
 //!
-//! The source of symbols is a small trait, [`ContextSource`], so the PSI
-//! layer can replace the tree-sitter outline later.
-//! STUB(v6): switch [`LangSource`] to the PSI crates (crates/psi/*) once
-//! they are merged; until then symbols come from `daedalus-lang::outline`.
+//! The source of symbols is a small trait, [`ContextSource`]: the editor
+//! uses [`PsiSource`] (symbols and the enclosing chain from the tab's PSI,
+//! `daedalus-psi-core`), which falls back to the tree-sitter outline
+//! ([`LangSource`]) while the PSI is not built for the current text.
 
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -116,6 +116,88 @@ impl ContextSource for LangSource<'_> {
                 depth: m.depth,
             })
             .collect()
+    }
+}
+
+/// [`ContextSource`] over an open editor and its PSI (when current).
+pub struct PsiSource<'a> {
+    pub lang: LangSource<'a>,
+    /// The tab's PSI for the buffer's current version, if built.
+    pub psi: Option<&'a daedalus_psi_core::PsiFile>,
+}
+
+/// A declaration's head: its text up to the body (`{`, `:` + newline,
+/// `=`), on one line, at most 160 chars.
+fn head(text: &str) -> String {
+    let first = text.lines().next().unwrap_or_default();
+    let cut = first
+        .find('{')
+        .or_else(|| {
+            first
+                .trim_end()
+                .ends_with(':')
+                .then(|| first.trim_end().len() - 1)
+        })
+        .unwrap_or(first.len());
+    first[..cut].trim().chars().take(160).collect()
+}
+
+/// Symbols of a PSI file in [`Symbol`] form.
+pub fn psi_symbols(file: &daedalus_psi_core::PsiFile) -> Vec<Symbol> {
+    use daedalus_psi_core::PsiKind;
+    file.symbols()
+        .into_iter()
+        .map(|s| Symbol {
+            kind: if s.kind.is_type() || matches!(s.kind, PsiKind::Module | PsiKind::Impl) {
+                "class"
+            } else if s.kind.is_callable() {
+                "function"
+            } else {
+                "field"
+            },
+            detail: head(file.text_of(s.element)),
+            line: file.line_of(s.range.start),
+            end_line: file.line_of(s.range.end.saturating_sub(1).max(s.range.start)),
+            depth: s.depth,
+            name: s.name,
+        })
+        .collect()
+}
+
+impl ContextSource for PsiSource<'_> {
+    fn project_root(&self) -> Option<&Path> {
+        self.lang.project_root()
+    }
+
+    fn file_path(&self) -> Option<&Path> {
+        self.lang.file_path()
+    }
+
+    fn language_name(&self) -> &str {
+        self.lang.language_name()
+    }
+
+    fn line_count(&self) -> usize {
+        self.lang.line_count()
+    }
+
+    fn line(&self, i: usize) -> String {
+        self.lang.line(i)
+    }
+
+    fn selection(&self) -> Option<(String, Range<usize>)> {
+        self.lang.selection()
+    }
+
+    fn caret_line(&self) -> usize {
+        self.lang.caret_line()
+    }
+
+    fn symbols(&self) -> Vec<Symbol> {
+        match self.psi {
+            Some(f) => psi_symbols(f),
+            None => self.lang.symbols(),
+        }
     }
 }
 
@@ -579,6 +661,26 @@ mod tests {
         assert!(ctx.text.contains("vec![]"));
         assert!(!ctx.text.contains("HashMap") && !ctx.text.contains("outline"));
         assert!(ctx.file.is_none());
+    }
+
+    #[test]
+    fn psi_symbols_give_heads_spans_and_depths() {
+        let _g = daedalus_services::edition::all_languages();
+        let src = "pub struct Maze {\n    w: u32,\n}\nimpl Maze {\n    pub fn solve(&self) -> u32 {\n        1\n    }\n}\n";
+        let f = daedalus_psi_parser::parse(Language::Rust, src);
+        let syms = psi_symbols(&f);
+        let solve = syms.iter().find(|s| s.name == "solve").expect("solve");
+        assert_eq!(solve.kind, "function");
+        assert_eq!(solve.detail, "pub fn solve(&self) -> u32");
+        assert_eq!((solve.line, solve.end_line, solve.depth), (4, 6, 1));
+        let maze = syms.iter().find(|s| s.name == "Maze").unwrap();
+        assert_eq!((maze.kind, maze.line, maze.end_line), ("class", 0, 2));
+        // The enclosing chain at the caret comes from these symbols.
+        let chain: Vec<&str> = enclosing(&syms, 5)
+            .iter()
+            .map(|s| s.name.as_str())
+            .collect();
+        assert!(chain.ends_with(&["solve"]), "{chain:?}");
     }
 
     #[test]

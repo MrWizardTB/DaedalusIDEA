@@ -618,6 +618,28 @@ impl DaedalusApp {
             .map_err(|e| e.to_string())
     }
 
+    /// Keep the active tab's PSI current; its inspections run on a
+    /// worker thread and come back as `Command::InspectionsDone`.
+    fn refresh_psi(&mut self, ctx: &egui::Context) {
+        if let Some(job) = self.state.refresh_psi(Instant::now()) {
+            let spawned = self.spawn_job(ctx, "inspect", move |send| {
+                send(Command::InspectionsDone(Box::new(
+                    daedalus_core::psi_state::run_inspections(&job),
+                )));
+            });
+            if let Err(e) = spawned {
+                self.state
+                    .report(format!("Cannot run inspections: {e}"), true);
+            }
+        }
+        // A large file waits for a pause in typing: look again then.
+        if let Some(tab) = self.state.active_tab()
+            && tab.psi.fresh(tab.buffer.version()).is_none()
+        {
+            ctx.request_repaint_after(daedalus_core::psi_state::IDLE);
+        }
+    }
+
     fn poll_index(&mut self) {
         let Some(job) = &self.index_job else {
             return;
@@ -1356,6 +1378,7 @@ impl eframe::App for DaedalusApp {
         self.handle_input(&ctx);
         daedalus_ui::show(ui, &self.state, &mut self.bus);
         self.process_commands(&ctx);
+        self.refresh_psi(&ctx);
         self.sync_lsp(&ctx);
         self.sync_live_edit(&ctx);
         // Keep the memory readout fresh without spinning.

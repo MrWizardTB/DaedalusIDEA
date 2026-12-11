@@ -10,7 +10,7 @@
 //! Not in the education edition (`Command::in_edition`).
 
 use daedalus_ai::prompt::{self, Task};
-use daedalus_ai::psi_context::{self, LangSource};
+use daedalus_ai::psi_context::{self, LangSource, PsiSource};
 use daedalus_ai::{AiConfig, AiError, Message};
 
 use crate::command::{Command, WindowId};
@@ -218,12 +218,15 @@ impl AppState {
         }
         let ctx = match self.active_tab() {
             Some(tab) => {
-                let src = LangSource {
-                    root: self.project.root.as_deref(),
-                    path: tab.path.as_deref(),
-                    language: tab.language,
-                    buffer: &tab.buffer,
-                    syntax: tab.syntax.as_ref(),
+                let src = PsiSource {
+                    lang: LangSource {
+                        root: self.project.root.as_deref(),
+                        path: tab.path.as_deref(),
+                        language: tab.language,
+                        buffer: &tab.buffer,
+                        syntax: tab.syntax.as_ref(),
+                    },
+                    psi: tab.psi.fresh(tab.buffer.version()).map(|f| &**f),
                 };
                 let max = cfg.max_context_chars as usize;
                 if self.ai.include_context {

@@ -129,7 +129,8 @@ pub fn window_shortcut(w: WindowId) -> Option<KeyboardShortcut> {
         VersionControl => ks(ALT, Key::Num9),
         Terminal => ks(ALT, Key::F12),
         Gradle => ks(or(CTRL, ALT), Key::G),
-        Maven => ks(or(CTRL, ALT), Key::M),
+        // Ctrl+Alt+M is Refactor › Extract Function, as in JetBrains IDEs.
+        Maven => ks(or(or(CTRL, ALT), SHIFT), Key::M),
         Cargo => ks(or(CTRL, ALT), Key::C),
         Database => ks(or(CTRL, ALT), Key::D),
         Website => ks(or(CTRL, ALT), Key::W),
@@ -162,6 +163,32 @@ fn academy_entries() -> Vec<MenuEntry> {
         ];
     }
     Vec::new()
+}
+
+/// Refactor: rename and extract, computed on the PSI, previewed as a
+/// diff (not in the education edition: `Command::in_edition`).
+fn refactor_entries() -> Vec<MenuEntry> {
+    use daedalus_core::refactor_state::{RefactorAction, RefactorKind};
+    let start = |k| Command::Refactor(RefactorAction::Start(k));
+    vec![
+        // Shift+F6 renames files in the Project tree: editor-only here.
+        hinted(
+            "Rename…",
+            start(RefactorKind::Rename),
+            "Shift+F6 in the editor",
+        ),
+        MenuEntry::Separator,
+        act(
+            "Extract Variable…",
+            start(RefactorKind::ExtractVariable),
+            ks(or(CTRL, ALT), Key::V),
+        ),
+        act(
+            "Extract Function…",
+            start(RefactorKind::ExtractFunction),
+            ks(or(CTRL, ALT), Key::M),
+        ),
+    ]
 }
 
 /// The menu bar, top to bottom. Every window is reachable from here.
@@ -358,6 +385,7 @@ fn all_menus() -> Vec<(&'static str, Vec<MenuEntry>)> {
                 MenuEntry::Submenu("Tool Windows", tool_windows),
                 MenuEntry::Separator,
                 act("Show Minimap", Command::ToggleMinimap, None),
+                act("Show Breadcrumbs", Command::ToggleBreadcrumbs, None),
                 act(
                     "Maximize Tool Window",
                     Command::ToggleMaximizeBottom,
@@ -466,6 +494,7 @@ fn all_menus() -> Vec<(&'static str, Vec<MenuEntry>)> {
                 window("Inspect Code (Problems)", Problems, None),
             ],
         ),
+        ("Refactor", refactor_entries()),
         (
             "Build",
             vec![
@@ -852,6 +881,39 @@ mod tests {
         assert_eq!(parse_chord("Ctrl+"), None);
         assert_eq!(parse_chord("Ctrl+K+L"), None);
         assert_eq!(parse_chord("Hyper+K"), None);
+    }
+
+    #[test]
+    fn refactor_keys_and_edu_gate() {
+        use daedalus_core::refactor_state::{RefactorAction, RefactorKind};
+        let map = keymap();
+        let key = |k: RefactorKind| {
+            map.iter()
+                .find(|(_, c)| *c == Command::Refactor(RefactorAction::Start(k)))
+                .map(|(s, _)| format_chord(s))
+        };
+        if daedalus_core::edition::is_edu() {
+            assert_eq!(
+                key(RefactorKind::ExtractVariable),
+                None,
+                "no Refactor menu in edu"
+            );
+            assert!(!menu_bar().iter().any(|(n, _)| *n == "Refactor"));
+            return;
+        }
+        assert_eq!(
+            key(RefactorKind::ExtractVariable).as_deref(),
+            Some("Ctrl+Alt+V")
+        );
+        assert_eq!(
+            key(RefactorKind::ExtractFunction).as_deref(),
+            Some("Ctrl+Alt+M")
+        );
+        assert!(
+            all_actions()
+                .iter()
+                .any(|a| a.command == Command::ToggleBreadcrumbs)
+        );
     }
 
     #[test]
