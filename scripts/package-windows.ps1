@@ -28,16 +28,18 @@ if ($Cargo -notmatch '(?ms)^\[workspace\.package\].*?^version\s*=\s*"([^"]+)"') 
 $Version = $Matches[1]
 # Windows version fields take numbers only: 5.0.0-alpha.1 -> 5.0.0.
 $NumVersion = ($Version -split '[-+]')[0]
+# Cargo writes to CARGO_TARGET_DIR when it is set (shared caches), else target\.
+$Target = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $Root 'target' }
 $Dist = Join-Path $Root 'dist'
 New-Item -ItemType Directory -Force -Path $Dist | Out-Null
 
 if (-not $NoBuild) {
     cargo build --profile dist -p daedalus-app --target x86_64-pc-windows-msvc @Features
     if ($LASTEXITCODE -ne 0) { throw 'cargo build failed' }
-    $Built = Join-Path $Root 'target\x86_64-pc-windows-msvc\dist\daedalus.exe'
-    if ($Bin -ne 'daedalus') { Copy-Item $Built (Join-Path $Root "target\x86_64-pc-windows-msvc\dist\$Bin.exe") -Force }
+    $Built = Join-Path $Target 'x86_64-pc-windows-msvc\dist\daedalus.exe'
+    if ($Bin -ne 'daedalus') { Copy-Item $Built (Join-Path $Target "x86_64-pc-windows-msvc\dist\$Bin.exe") -Force }
 }
-$Exe = Join-Path $Root "target\x86_64-pc-windows-msvc\dist\$Bin.exe"
+$Exe = Join-Path $Target "x86_64-pc-windows-msvc\dist\$Bin.exe"
 if (-not (Test-Path $Exe)) { throw "missing $Exe (build first)" }
 
 # The edition's committed brand icon (editions/<slug>/icons); an edition

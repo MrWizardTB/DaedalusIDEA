@@ -4,6 +4,8 @@
 # unset = the all-languages daedalus build.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Cargo writes to CARGO_TARGET_DIR when it is set (shared caches), else target/.
+TARGET="${CARGO_TARGET_DIR:-$ROOT/target}"
 # Single source of truth: [workspace.package] version in Cargo.toml.
 VERSION="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version *= *"\(.*\)"/\1/p' "$ROOT/Cargo.toml")"
 DIST="$ROOT/dist"
@@ -41,7 +43,7 @@ cargo_build() {
     else
         cargo build --profile dist -p daedalus-app ${FEATURES[@]+"${FEATURES[@]}"} "$@"
     fi
-    local dir="$ROOT/target"
+    local dir="$TARGET"
     [[ "${1:-}" == --target ]] && dir="$dir/$2"
     if [[ "$BIN" != daedalus ]]; then
         cp "$dir/dist/daedalus" "$dir/dist/$BIN"
