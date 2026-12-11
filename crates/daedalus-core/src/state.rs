@@ -399,6 +399,11 @@ impl RunState {
     /// `complete` it ended with a newline. An open line on the same stream
     /// is updated in place, so a prompt shows before its newline arrives.
     pub fn output(&mut self, stream: run::OutputStream, raw: &str, complete: bool) {
+        if stream == run::OutputStream::Stdin {
+            // Echoed input, in its place in the run's sequence.
+            self.push_line(ConsoleLine::new(ConsoleKind::Input, raw));
+            return;
+        }
         let full = run::strip_ansi(run::visible_line(raw));
         let i = stream_index(stream);
         let text = full.get(self.shown[i]..).unwrap_or(&full).to_owned();
@@ -429,7 +434,9 @@ impl RunState {
         }
     }
 
-    /// Typed input: echoed here for pipes, by the terminal itself otherwise.
+    /// Typed input. The echo comes back with the output, in sequence: from
+    /// the process layer for pipes (`OutputStream::Stdin`), from the
+    /// terminal itself otherwise.
     pub fn typed(&mut self, text: &str) {
         self.input_history.push(text.to_owned());
         if self.terminal {
@@ -437,8 +444,6 @@ impl RunState {
                 self.pending_echo.pop_front();
             }
             self.pending_echo.push_back(text.to_owned());
-        } else {
-            self.push_line(ConsoleLine::new(ConsoleKind::Input, text));
         }
     }
 
@@ -454,7 +459,7 @@ impl RunState {
 fn stream_index(s: run::OutputStream) -> usize {
     match s {
         run::OutputStream::Stdout => 0,
-        run::OutputStream::Stderr => 1,
+        run::OutputStream::Stderr | run::OutputStream::Stdin => 1,
     }
 }
 

@@ -11,8 +11,8 @@ pub use daedalus_lang::{
 };
 pub use daedalus_services::{
     build, config, dap, database, dev_tools, live_edit, ls_server, lsp, mysql, new_project,
-    passive_vfs, run, server_registry, settings, structure, supervisor, terminal, themes,
-    toolchains, updates, vcs, website, welcome,
+    ordered_console, passive_vfs, run, server_registry, settings, structure, supervisor, terminal,
+    themes, toolchains, updates, vcs, website, welcome,
 };
 
 #[cfg(feature = "academy")]

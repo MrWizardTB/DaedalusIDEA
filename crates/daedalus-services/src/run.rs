@@ -828,6 +828,9 @@ pub fn parse_env(s: &str) -> Result<Vec<(String, String)>, String> {
 pub enum OutputStream {
     Stdout,
     Stderr,
+    /// Typed input echoed into the console (piped runs; a terminal echoes
+    /// by itself), queued in the same order as the output.
+    Stdin,
 }
 
 /// Name from `[package] name` in Cargo.toml.
@@ -1000,6 +1003,9 @@ pub fn strip_ansi(s: &str) -> String {
 
 /// Colour class for a line of build / program output.
 pub fn classify(stream: OutputStream, line: &str) -> ConsoleKind {
+    if stream == OutputStream::Stdin {
+        return ConsoleKind::Input;
+    }
     let t = line.trim_start();
     const STATUS: [&str; 11] = [
         "Compiling ",
