@@ -10,9 +10,9 @@ pub use daedalus_lang::{
     lexical, ls_nav, more_languages, outline, project, servers, shared_plugins, starters, syntax,
 };
 pub use daedalus_services::{
-    build, config, dap, database, dev_tools, live_edit, ls_server, lsp, mysql, new_project, run,
-    server_registry, settings, structure, supervisor, terminal, themes, toolchains, updates, vcs,
-    website, welcome,
+    build, config, dap, database, dev_tools, live_edit, ls_server, lsp, mysql, new_project,
+    passive_vfs, run, server_registry, settings, structure, supervisor, terminal, themes,
+    toolchains, updates, vcs, website, welcome,
 };
 
 #[cfg(feature = "academy")]

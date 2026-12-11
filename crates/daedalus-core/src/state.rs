@@ -683,7 +683,9 @@ impl ServerInfo {
 
 /// Languages whose server the project itself calls for, from build files.
 pub fn project_languages(root: &Path) -> Vec<Language> {
-    let has = |f: &str| root.join(f).exists();
+    // Read-only: opening a project never runs project code.
+    let vfs = crate::passive_vfs::PassiveVfs::new(root);
+    let has = |f: &str| vfs.exists(f);
     let mut out = Vec::new();
     if has("Cargo.toml") {
         out.push(Language::Rust);
