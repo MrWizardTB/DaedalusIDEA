@@ -10,7 +10,7 @@ REPO=${1:?usage: thin-edition <repo> <slug> [platform ref]}
 SLUG=${2:?usage: thin-edition <repo> <slug> [platform ref]}
 REF=${3:-v5}
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-row=$(awk -F'\t' -v s="$SLUG" '!/^#/ && $2 == s { print $3 }' "$ROOT/packaging/editions.tsv")
+row=$(awk -F'\t' -v s="$SLUG" '!/^#/ && $2 == s { print $3 }' "$ROOT/products/products.tsv")
 [[ -n "$row" ]] || { echo "unknown edition $SLUG" >&2; exit 1; }
 cd "$REPO"
 [[ -z "$(git status --porcelain)" ]] || { echo "$REPO has uncommitted changes" >&2; exit 1; }
@@ -21,7 +21,7 @@ echo "$REF" > PLATFORM
 mkdir -p .github/workflows
 cat > .github/workflows/release.yml <<EOF
 # $row is built from the shared Daedalus platform,
-# https://github.com/MrWizardTB/DaedalusIDEA (editions/$SLUG there).
+# https://github.com/MrWizardTB/DaedalusIDEA (products/$SLUG there).
 # This repo keeps the releases, so download and update links never change.
 # - PLATFORM names the DaedalusIDEA tag (or branch) a release builds.
 # - Pushing a tag vX.Y.Z publishes a release; a tag with "-" (v5.0.0-alpha.1)

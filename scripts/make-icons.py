@@ -8,15 +8,15 @@ ring, bigger centre). Colours follow media/brand/kit/BRAND.md:
   default (all languages)  Night tile, Stone path, Gold centre
   an edition               tile in the edition accent; path and centre in Ink,
                            or #F5F1E8 when the accent is dark (the kit's
-                           editions/ set; no badges, colour tells them apart)
+                           products/ set; no badges, colour tells them apart)
 
 Outputs are committed so packaging needs no image tools; only Pillow is
 needed to run it (the packaging scripts call it with `python3 -I`).
 
-  make-icons.py                       editions/default/icons (Night/Stone/Gold)
-  make-icons.py --editions            editions/<slug>/icons for every row of
-                                      packaging/editions.tsv, plus
-                                      crates/daedalus-ui/assets/icons/editions/<slug>.svg
+  make-icons.py                       products/default/icons (Night/Stone/Gold)
+  make-icons.py --editions            products/<slug>/icons for every row of
+                                      products/products.tsv, plus
+                                      platform/daedalus-ui/assets/icons/editions/<slug>.svg
   make-icons.py ACCENT DIR [SLUG]     daedalus.svg, daedalus-<n>.png, daedalus.ico
                                       for one accent into DIR (packaging)
   make-icons.py --brand ACCENT DIR    the brand/ layout: icon.svg, icon-<n>.png,
@@ -30,7 +30,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "editions" / "default" / "icons"
+OUT = ROOT / "products" / "default" / "icons"
 
 # ---- the mark (viewBox 0 0 256 256), copied from the brand kit -------------
 TILE = (16, 16, 240, 240, 52)  # x0, y0, x1, y1, corner radius
@@ -137,7 +137,7 @@ def write_brand(out: Path, title: str = "Daedalus") -> None:
 
 
 def tsv_rows():
-    for line in (ROOT / "packaging/editions.tsv").read_text().splitlines():
+    for line in (ROOT / "products/products.tsv").read_text().splitlines():
         if not line.strip() or line.startswith("#"):
             continue
         f = line.split("\t")
@@ -145,13 +145,13 @@ def tsv_rows():
 
 
 def editions() -> None:
-    assets = ROOT / "crates/daedalus-ui/assets/icons/editions"
+    assets = ROOT / "platform/daedalus-ui/assets/icons/editions"
     assets.mkdir(parents=True, exist_ok=True)
     for slug, product, accent in tsv_rows():
         set_accent(accent)
         (assets / f"{slug}.svg").write_text(svg(title=product))
-        write_set(ROOT / "editions" / slug / "icons", title=product)
-    print(f"edition icons written to {assets} and editions/<slug>/icons")
+        write_set(ROOT / "products" / slug / "icons", title=product)
+    print(f"edition icons written to {assets} and products/<slug>/icons")
 
 
 def main() -> None:

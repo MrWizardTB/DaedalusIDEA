@@ -7,11 +7,11 @@ direction and adds crates below or beside it.
 daedalus-app ──► daedalus-ui ──► daedalus-core ──► daedalus-services ──► daedalus-lang
                                       │                   ▲                    ▲
                                       ├──► daedalus-ai ───┘ (opt-in)           │
-                                      └──► crates/psi/* ───────────────────────┘ (tree-sitter)
+                                      └──► lang/psi/* ───────────────────────┘ (tree-sitter)
 ```
 (The exact links of PSI and AI into core are being settled on their branches.)
 
-## PSI engine (`crates/psi`)
+## PSI engine (`lang/psi`)
 Status: **in progress** (`v6/1-psi-core`; core crate written, others started).
 
 | Crate | Role | Status |
@@ -43,7 +43,7 @@ Status: **in progress** (`v6/3-services`).
 - Toolchain probe: one probe of installed SDKs/tools reused by Project
   Structure › SDKs and HUB Doctor (`DaedalusHUB/src/doctor.rs`) — planned.
 
-## Local AI layer (`crates/ai/daedalus-ai`, `ai/`)
+## Local AI layer (`platform/ai/daedalus-ai`, `ai/`)
 Status: **in progress** (`v6/4-ai`).
 - `endpoint` (loopback-only guard), `runtime` (list models, streamed chat,
   cancel; HTTP through system `curl` via `lsp::tool_command`), `psi_context`

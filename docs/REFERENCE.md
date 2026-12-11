@@ -6,9 +6,9 @@ The in-depth guide. For the overview, see the [README](../README.md).
 
 | Crate | Purpose |
 |---|---|
-| `crates/daedalus-core` | Project model, rope-backed editor buffer, command bus, `AppState` reducer (later: LSP, VCS, debug, build) |
-| `crates/daedalus-ui` | egui views — one file per window under `src/windows/`, theme, icons, action table |
-| `crates/daedalus-app` | `daedalus` binary: eframe wiring, keymap dispatch, effects, settings |
+| `platform/daedalus-core` | Project model, rope-backed editor buffer, command bus, `AppState` reducer (later: LSP, VCS, debug, build) |
+| `platform/daedalus-ui` | egui views — one file per window under `src/windows/`, theme, icons, action table |
+| `platform/daedalus-app` | `daedalus` binary: eframe wiring, keymap dispatch, effects, settings |
 
 Every window is a stateless function over `AppState`; every action (menu,
 toolbar, shortcut, Search Everywhere) is a `Command` pushed on the
@@ -76,7 +76,7 @@ search box narrow the list, which scrolls.
 Each new template writes a working Hello program, plus a sample test when
 "Sample tests" is on. It also writes its run (and test) configuration to
 `.daedalus/run.toml`. npm projects are detected from `package.json`
-instead. The templates are data, in `crates/daedalus-core/src/starters.rs`.
+instead. The templates are data, in `platform/daedalus-core/src/starters.rs`.
 
 **New File:** the project tree's **New** menu lists the project's languages
 first, and every other language the IDE knows under **More Languages**.
@@ -131,7 +131,7 @@ Terraform, TTCN-3, Turtle, V, Vala, Veryl, Vim script, XML, YAML, YANG,
 Crystal and Zig. Their files get completion, hover, go to definition,
 diagnostics and Ctrl+/ comments from the server, but **no syntax
 colouring**: no tree-sitter grammar is bundled for them yet (each would be
-a new crate). The table is `crates/daedalus-core/src/more_languages.rs`.
+a new crate). The table is `platform/daedalus-core/src/more_languages.rs`.
 The IDE never installs or downloads these servers; Plugins shows the
 command to install one yourself.
 Extra servers for built-in languages: ccls (C/C++) and
@@ -247,7 +247,7 @@ jumps to it. Saved in `<project>/.daedalus/bookmarks.toml`.
 
 ## Icons
 
-`crates/daedalus-ui/assets/icons` holds the daedalusIDEA icon pack: `ui/`
+`platform/daedalus-ui/assets/icons` holds the daedalusIDEA icon pack: `ui/`
 stroke icons (rasterized with resvg and tinted to the theme) and
 `languages/` file-type badges used in the project tree, editor tabs and the
 Plugins window.
@@ -259,5 +259,5 @@ Fake data is marked in code with `// placeholder: wired in milestone N`.
 
 ## Fonts
 
-Inter and JetBrains Mono are bundled under `crates/daedalus-ui/assets/fonts`
+Inter and JetBrains Mono are bundled under `platform/daedalus-ui/assets/fonts`
 (SIL Open Font License 1.1; licence files alongside).

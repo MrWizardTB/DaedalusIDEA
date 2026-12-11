@@ -28,8 +28,8 @@ AI layer is in [[03-ARCHITECTURE]] and [[12-MCP-CONNECTION]].
 ## v6 agent split
 | Agent | Branch | Area |
 |---|---|---|
-| A1 | `v6/1-psi-core` | `crates/psi` |
+| A1 | `v6/1-psi-core` | `lang/psi` |
 | A3 | `v6/3-services` (+ HUB `v6/doctor`) | supervisor, passive VFS, console, toolchain probe, HUB Doctor |
-| A4 | `v6/4-ai` | `crates/ai/daedalus-ai`, `ai/` |
+| A4 | `v6/4-ai` | `platform/ai/daedalus-ai`, `ai/` |
 | A5 | `v6/5-brand` | brand, these docs, release-repo `brand/` |
 | Integrator | — | merges the branches, flips Status lines, updates INDEX |

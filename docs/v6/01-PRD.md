@@ -7,7 +7,7 @@ release line is 5.0.0-beta.2 (`Cargo.toml`, `[workspace.package]`).
 
 ## Problem
 Daedalus 5 is one native Rust (egui) IDE platform (DaedalusIDEA) that builds
-14 editions from `packaging/editions.tsv`. Its code insight is split between
+14 editions from `products/products.tsv`. Its code insight is split between
 tree-sitter queries (`daedalus-lang`: syntax, outline, index, `ls_nav`), the
 bundled `daedalus-ls` and external language servers. Each feature walks the
 syntax tree its own way, so navigation, rename, intentions and inspections do
@@ -17,9 +17,9 @@ clear recovery, and the brand still uses the old labyrinth-D mark.
 ## Goals
 | # | Goal | Status |
 |---|---|---|
-| G1 | **PSI engine**: one program-structure model (`crates/psi`) that parsing, indexing, resolve, injected languages, inspections and refactorings all use | in progress (`v6/1-psi-core`) |
+| G1 | **PSI engine**: one program-structure model (`lang/psi`) that parsing, indexing, resolve, injected languages, inspections and refactorings all use | in progress (`v6/1-psi-core`) |
 | G2 | **Services hardening**: supervised language servers and debug adapters, a passive (read-only) project VFS, an ordered Run console, a toolchain probe shared with HUB Doctor | in progress (`v6/3-services`) |
-| G3 | **Local AI layer**: opt-in, off by default, local models only (`crates/ai/daedalus-ai`), with a model studio and evals outside the app | in progress (`v6/4-ai`) |
+| G3 | **Local AI layer**: opt-in, off by default, local models only (`platform/ai/daedalus-ai`), with a model studio and evals outside the app | in progress (`v6/4-ai`) |
 | G4 | **New brand**: the Labyrinth Tile in the app, the app icons and every release repo | in progress (`v6/5-brand`) |
 
 ## Non-goals

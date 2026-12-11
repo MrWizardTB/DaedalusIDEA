@@ -12,7 +12,7 @@
 //! - `daedalus-ui` talks to `daedalus-core` only and never touches the
 //!   file system, processes or the network itself: it renders state and
 //!   pushes commands.
-//! - The PSI crates (`crates/psi/*`: core, parser, index, resolve,
+//! - The PSI crates (`lang/psi/*`: core, parser, index, resolve,
 //!   inject, inspections, refactor) sit beside the language layer:
 //!   `daedalus-psi-core` depends on no Daedalus crate (and on no parser or
 //!   database), the others on `daedalus-lang` and each other at most; none
@@ -21,15 +21,33 @@
 
 use std::path::{Path, PathBuf};
 
-fn crates_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
+/// The workspace root (platform/daedalus-core/../..).
+fn workspace_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+/// The folder of `krate`, from `[workspace.dependencies]` in the workspace
+/// `Cargo.toml`, so the test follows the layout (platform/, lang/, …).
+/// `krate` may carry a group prefix (`psi/daedalus-psi-core`); only the
+/// last part is the crate name.
+fn crate_dir(krate: &str) -> PathBuf {
+    let name = krate.rsplit('/').next().unwrap();
+    let ws: toml::Table = std::fs::read_to_string(workspace_root().join("Cargo.toml"))
         .unwrap()
-        .to_path_buf()
+        .parse()
+        .unwrap();
+    let path = ws["workspace"]["dependencies"]
+        .get(name)
+        .and_then(|d| d.get("path"))
+        .and_then(|p| p.as_str())
+        .map(String::from)
+        .or_else(|| (name == "daedalus-app").then(|| "platform/daedalus-app".to_string()))
+        .unwrap_or_else(|| panic!("{name} is not a path dependency of the workspace"));
+    workspace_root().join(path)
 }
 
 fn manifest(krate: &str) -> toml::Table {
-    let text = std::fs::read_to_string(crates_dir().join(krate).join("Cargo.toml")).unwrap();
+    let text = std::fs::read_to_string(crate_dir(krate).join("Cargo.toml")).unwrap();
     text.parse().unwrap()
 }
 
@@ -45,7 +63,7 @@ fn deps(krate: &str) -> Vec<String> {
 /// Source of `krate` with `#[cfg(test)]` modules cut off.
 fn sources(krate: &str) -> Vec<(PathBuf, String)> {
     let mut out = Vec::new();
-    let mut stack = vec![crates_dir().join(krate).join("src")];
+    let mut stack = vec![crate_dir(krate).join("src")];
     while let Some(dir) = stack.pop() {
         for e in std::fs::read_dir(&dir).unwrap().flatten() {
             let p = e.path();
@@ -228,7 +246,7 @@ fn ai_layer_sits_below_the_state_and_has_no_ui() {
 
 #[test]
 fn every_crate_forbids_unsafe() {
-    let ws: toml::Table = std::fs::read_to_string(crates_dir().join("../Cargo.toml"))
+    let ws: toml::Table = std::fs::read_to_string(workspace_root().join("Cargo.toml"))
         .unwrap()
         .parse()
         .unwrap();

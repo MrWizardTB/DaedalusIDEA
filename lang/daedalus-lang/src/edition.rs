@@ -1,7 +1,7 @@
 //! Which IDE edition this binary is, and where it keeps its data.
 //!
 //! One `edition-<slug>` Cargo feature picks an edition at compile time (see
-//! `build.rs` and `packaging/editions.tsv`); no feature is the all-languages
+//! `build.rs` and `products/products.tsv`); no feature is the all-languages
 //! development build.
 //!
 //! Isolation, per edition:
@@ -20,7 +20,7 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-/// One row of `packaging/editions.tsv`.
+/// One row of `products/products.tsv`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EditionInfo {
     pub id: u8,
@@ -422,7 +422,7 @@ mod tests {
 
     #[test]
     fn every_edition_has_its_images() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../editions");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../products");
         let slugs = EDITIONS.iter().map(|e| e.slug).chain(["default"]);
         for slug in slugs {
             for f in [
@@ -441,7 +441,7 @@ mod tests {
     #[test]
     fn table_is_complete_and_unique() {
         // One entry per row of the table (scripts/make-edition adds rows).
-        let rows = include_str!("../../../packaging/editions.tsv")
+        let rows = include_str!("../../../products/products.tsv")
             .lines()
             .filter(|l| !l.trim().is_empty() && !l.starts_with('#'))
             .count();

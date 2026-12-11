@@ -37,7 +37,7 @@ To build your own projects, use one of the Daedalus IDEs.
 ## Source and releases
 
 The code is in [DaedalusIDEA](https://github.com/MrWizardTB/DaedalusIDEA)
-(feature `edition-academy`, tutorials in `crates/daedalus-academy/tutorials/`,
+(feature `edition-academy`, tutorials in `academy/daedalus-academy/tutorials/`,
 assets in `editions/academy/`). This repo keeps the releases: `PLATFORM` names
 the DaedalusIDEA tag a release builds, and pushing a tag `vX.Y.Z` publishes one
 (a tag with `-` makes a draft prerelease).

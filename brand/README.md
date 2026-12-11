@@ -25,7 +25,7 @@ DaedalusIDEA; don't edit them by hand.
 
 | Role | Hex |
 |---|---|
-| Tile (this app's colour, `packaging/editions.tsv`) | `#0B1120` |
+| Tile (this app's colour, `products/products.tsv`) | `#0B1120` |
 | Path and centre on this tile | `#ECE6D8` |
 | Night / Stone / Gold (the master mark) | `#0b1120` / `#ece6d8` / `#e8b04b` |
 

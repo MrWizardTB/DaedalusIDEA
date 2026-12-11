@@ -388,7 +388,7 @@ mod tests {
     )]
     fn builds_index_for_fixture() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../daedalus-core/tests/fixtures/sample-project");
+            .join("../../platform/daedalus-core/tests/fixtures/sample-project");
         let idx = build(&root, &AtomicBool::new(false));
         assert_eq!(
             idx.files,

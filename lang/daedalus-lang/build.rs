@@ -1,13 +1,13 @@
 //! Compile-time edition identity.
 //!
-//! Reads `packaging/editions.tsv` (the one table shared with the packaging
+//! Reads `products/products.tsv` (the one table shared with the packaging
 //! scripts) and writes `$OUT_DIR/edition_gen.rs` with:
 //! - `EDITIONS`: every row, for listings and tests;
 //! - the constants of the edition this build is for (`EDITION_ID`,
 //!   `EDITION_SLUG`, `PRODUCT_NAME`, `APP_ID`, `ACCENT_HEX`, `ACCENT_RGB`,
 //!   `DEFAULT_CONFIG_DIR`, `DEFAULT_DATA_DIR`, `DEFAULT_CACHE_DIR`,
 //!   `LANGUAGES`, `TOOL_WINDOWS`), and its images `HERO_PNG` and
-//!   `APP_ICON_PNG` from `editions/<slug>/`.
+//!   `APP_ICON_PNG` from `products/<slug>/`.
 //!
 //! The edition is picked with one `edition-<slug>` Cargo feature. No feature
 //! is the all-languages development build; two or more is a `compile_error!`.
@@ -36,7 +36,7 @@ fn list(s: &str) -> Vec<String> {
 
 fn main() {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
-    let table = manifest.join("../../packaging/editions.tsv");
+    let table = manifest.join("../../products/products.tsv");
     println!("cargo:rerun-if-changed={}", table.display());
     let text =
         std::fs::read_to_string(&table).unwrap_or_else(|e| panic!("{}: {e}", table.display()));
@@ -89,7 +89,7 @@ fn main() {
 
     let mut out = String::new();
     out.push_str(
-        "/// Every edition in `packaging/editions.tsv`.\npub const EDITIONS: &[EditionInfo] = &[\n",
+        "/// Every edition in `products/products.tsv`.\npub const EDITIONS: &[EditionInfo] = &[\n",
     );
     for r in &rows {
         let _ = writeln!(
@@ -176,11 +176,11 @@ fn main() {
         },
     );
 
-    // The edition's images: editions/<slug>/ (editions/default/ for the
+    // The edition's images: products/<slug>/ (products/default/ for the
     // all-languages build). `include_bytes!` makes Cargo rebuild when they change.
     let assets =
         manifest
-            .join("../../editions")
+            .join("../../products")
             .join(if slug.is_empty() { "default" } else { slug });
     for (name, file) in [
         ("HERO_PNG", "hero.png"),
@@ -190,7 +190,7 @@ fn main() {
         assert!(path.is_file(), "missing {}", path.display());
         let _ = writeln!(
             out,
-            "/// `editions/<slug>/{file}` of this build's edition.\npub const {name}: &[u8] = include_bytes!({:?});",
+            "/// `products/<slug>/{file}` of this build's edition.\npub const {name}: &[u8] = include_bytes!({:?});",
             path.display().to_string()
         );
     }

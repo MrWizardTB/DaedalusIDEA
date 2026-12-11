@@ -2,16 +2,16 @@
 
 Daedalus is a family of native IDEs written in Rust (egui): no JVM, no
 Electron, offline from the first launch. This repo, DaedalusIDEA, is the
-shared platform; each IDE is an *edition* (`packaging/editions.tsv`) built
+shared platform; each IDE is an *edition* (`products/products.tsv`) built
 with one Cargo feature, `edition-<slug>`. Releases live in the thin edition
 repos, built by `.github/workflows/build.yml`.
 
 ## What v6 adds (none of it released yet)
 | Area | What | Status |
 |---|---|---|
-| Code insight | PSI engine (`crates/psi`): one structure model for navigation, selection, resolve, injected languages, inspections, refactorings | in progress |
+| Code insight | PSI engine (`lang/psi`): one structure model for navigation, selection, resolve, injected languages, inspections, refactorings | in progress |
 | Reliability | supervised language servers and debug adapters, read-only project open, ordered Run console, one toolchain probe for the IDE and HUB Doctor | in progress |
-| AI | optional, local models only, off by default (`crates/ai/daedalus-ai`) | in progress |
+| AI | optional, local models only, off by default (`platform/ai/daedalus-ai`) | in progress |
 | Brand | the Labyrinth Tile mark in the app, icons and release repos | in progress |
 
 Product rule: **No cloud AI · local models only, opt-in · no tracking.**

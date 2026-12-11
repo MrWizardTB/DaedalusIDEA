@@ -44,7 +44,7 @@ impl RunKind {
     /// Whether this kind belongs to the edition: Cargo only where Rust is,
     /// Gradle and Maven only with the JVM languages, and so on. A shell
     /// command is any program, so every edition has it. Live Edit is an
-    /// edition capability (`live-edit` in `packaging/editions.tsv`).
+    /// edition capability (`live-edit` in `products/products.tsv`).
     pub fn in_edition(self) -> bool {
         use crate::Language::*;
         crate::edition::allows_any(match self {

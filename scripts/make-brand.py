@@ -5,7 +5,7 @@ A developer tool (not used by packaging). Needs Pillow, cairosvg and
 fontTools (with brotli, for the woff2 font), plus the brand kit in
 DaedalusIDEs/media/brand/kit (made by media/brand/build.py).
 
-  make-brand.py OUT --slug rust            an edition from packaging/editions.tsv
+  make-brand.py OUT --slug rust            an edition from products/products.tsv
   make-brand.py OUT --slug default         the all-languages build (Night tile)
   make-brand.py OUT --accent '#E58BB0' --name 'Daedalus HUB' [--summary TEXT]
 
@@ -142,7 +142,7 @@ DaedalusIDEA; don't edit them by hand.
 
 | Role | Hex |
 |---|---|
-| Tile (this app's colour, `packaging/editions.tsv`) | `{tile}` |
+| Tile (this app's colour, `products/products.tsv`) | `{tile}` |
 | Path and centre on this tile | `{path}` |
 | Night / Stone / Gold (the master mark) | `#0b1120` / `#ece6d8` / `#e8b04b` |
 
@@ -167,15 +167,15 @@ def main() -> None:
     hero = None
     if a.slug == "default":
         accent, name, summary = "default", "Daedalus IDEA", "The shared platform of the Daedalus IDEs"
-        hero = ROOT / "editions/default/hero.png"
+        hero = ROOT / "products/default/hero.png"
     elif a.slug:
         row = next(r for r in icons.tsv_rows() if r[0] == a.slug)
         accent, name = row[2], row[1]
         summary = next(
-            ln.split("\t")[7] for ln in (ROOT / "packaging/editions.tsv").read_text().splitlines()
+            ln.split("\t")[7] for ln in (ROOT / "products/products.tsv").read_text().splitlines()
             if ln.split("\t")[1:2] == [a.slug]
         )
-        hero = ROOT / f"editions/{a.slug}/hero.png"
+        hero = ROOT / f"products/{a.slug}/hero.png"
     else:
         accent, name, summary = a.accent, a.name or "Daedalus", a.summary
     out = a.out

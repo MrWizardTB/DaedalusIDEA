@@ -15,7 +15,7 @@ import shutil
 import sys
 from pathlib import Path
 
-CRATE = Path(__file__).resolve().parent.parent / "crates/daedalus-ui"
+CRATE = Path(__file__).resolve().parent.parent / "platform/daedalus-ui"
 DEST = CRATE / "assets/icons/glyphs"
 OUT = CRATE / "src/plugin_glyphs.rs"
 

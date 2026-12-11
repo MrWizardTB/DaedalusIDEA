@@ -13,7 +13,7 @@ Builds use the `dist` profile (release + `codegen-units = 1` + stripped symbols)
 
 `--no-build` / `-NoBuild` repackages the last build.
 
-**Editions:** `EDITION=<slug>` (Windows: `-Edition <slug>`) packages one of the 15 editions from `packaging/editions.tsv`, with its own name, command (`daedalus-<slug>`), app ID, accent icon and installer ID, so editions install side by side. `scripts/build-editions [--package] [slugs…]` builds them one after another. See [[Editions]].
+**Editions:** `EDITION=<slug>` (Windows: `-Edition <slug>`) packages one of the 15 editions from `products/products.tsv`, with its own name, command (`daedalus-<slug>`), app ID, accent icon and installer ID, so editions install side by side. `scripts/build-editions [--package] [slugs…]` builds them one after another. See [[Editions]].
 
 ## All three at once: GitHub Actions
 `.github/workflows/release.yml` builds, tests and packages on real Linux (Ubuntu 22.04), macOS 15 and Windows machines.

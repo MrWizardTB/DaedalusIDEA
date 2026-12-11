@@ -21,7 +21,7 @@ recolour the centre (Gold, or the path colour on app tiles), or add shadows,
 outlines or gradients. Name in Bricolage Grotesque Bold.
 
 ### In the app
-- `Icon::Logo` (`crates/daedalus-ui/src/icons.rs`) paints the maze path in the
+- `Icon::Logo` (`platform/daedalus-ui/src/icons.rs`) paints the maze path in the
   caller's colour and the centre in Gold; `Icon::LogoMono` paints both in one
   colour (faded empty-editor mark, Plugins category). The tile is left out:
   the mark sits on the UI surface. The small cut is chosen when the mark is
@@ -33,7 +33,7 @@ outlines or gradients. Name in Bricolage Grotesque Bold.
 ### App icons
 - `scripts/make-icons.py` (Pillow only) draws the tile. Default build: Night
   tile, Stone path, Gold centre. Editions: tile in the edition accent from
-  `packaging/editions.tsv`; path and centre Ink, or `#F5F1E8` on dark accents
+  `products/products.tsv`; path and centre Ink, or `#F5F1E8` on dark accents
   (the kit's `editions/` rule). The v5 corner badges are gone; colour tells
   the apps apart.
 - `scripts/make-brand.py` builds a release repo's `brand/` folder (icons,

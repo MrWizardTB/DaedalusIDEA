@@ -8,11 +8,11 @@ It is **off by default**, it is turned on by the user in
 
 | Path | What |
 |---|---|
-| `crates/ai/daedalus-ai` | The runtime crate (no UI). |
-| `crates/daedalus-services/src/ai_config.rs` | The `[ai]` section of `config.toml`. |
-| `crates/daedalus-core/src/ai_state.rs` | `Command::Ai(AiAction)`, `AppState.ai`, effect `Command::AiRun`. |
-| `crates/daedalus-app/src/ai_jobs.rs` | Runs requests on a thread. Cancel kills the curl process. |
-| `crates/daedalus-ui/src/windows/tools/ai.rs` | The AI Assistant window and the Test connection button. |
+| `platform/ai/daedalus-ai` | The runtime crate (no UI). |
+| `platform/daedalus-services/src/ai_config.rs` | The `[ai]` section of `config.toml`. |
+| `platform/daedalus-core/src/ai_state.rs` | `Command::Ai(AiAction)`, `AppState.ai`, effect `Command::AiRun`. |
+| `platform/daedalus-app/src/ai_jobs.rs` | Runs requests on a thread. Cancel kills the curl process. |
+| `platform/daedalus-ui/src/windows/tools/ai.rs` | The AI Assistant window and the Test connection button. |
 | `ai/datasets-evals/` | Sample eval prompts and the `daedalus-ai-eval` how-to. |
 | `ai/model-studio/` | Templates for building your own model and serving it locally. |
 
@@ -91,7 +91,7 @@ The AI assistant is not part of Daedalus Academy (the education edition).
 ## Not done yet
 
 - `STUB(v6)`: `psi_context::LangSource` reads symbols from the tree-sitter
-  outline (`daedalus-lang::outline`). Once the PSI crates (`crates/psi/*`)
+  outline (`daedalus-lang::outline`). Once the PSI crates (`lang/psi/*`)
   are merged, implement `ContextSource` on them instead.
 - There are no inline completions or multi-file edits. Answers come back as
   text, and the user decides what goes into the code.

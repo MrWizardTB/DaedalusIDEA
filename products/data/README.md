@@ -32,4 +32,4 @@ Packaging: `scripts/package-linux`, `scripts/package-macos`,
 `scripts/package-windows.ps1`. A tag `v<version>` builds every system on CI.
 
 This edition was made with `DaedalusIDEs/scripts/make-edition` from
-DaedalusDevOps. Edition data lives in `packaging/editions.tsv`.
+DaedalusDevOps. Edition data lives in `products/products.tsv`.

@@ -16,7 +16,7 @@ import shutil
 import sys
 from pathlib import Path
 
-CRATE = Path(__file__).resolve().parent.parent / "crates/daedalus-ui"
+CRATE = Path(__file__).resolve().parent.parent / "platform/daedalus-ui"
 UI = CRATE / "assets/icons"
 OUT = CRATE / "src/icons_pack.rs"
 

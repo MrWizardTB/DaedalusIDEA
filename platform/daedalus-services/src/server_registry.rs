@@ -55,7 +55,7 @@ const fn unlisted(
     }
 }
 
-/// The bundled fallback server (`crates/daedalus-app/src/bin/daedalus_ls.rs`).
+/// The bundled fallback server (`platform/daedalus-app/src/bin/daedalus_ls.rs`).
 pub const BUILTIN_EXE: &str = "daedalus-ls";
 
 pub const BUILTIN: ServerCandidate = ServerCandidate {

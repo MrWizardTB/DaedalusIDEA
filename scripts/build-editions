@@ -13,7 +13,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # Cargo writes to CARGO_TARGET_DIR when it is set (shared caches), else target/.
 TARGET="${CARGO_TARGET_DIR:-$ROOT/target}"
-TSV="$ROOT/packaging/editions.tsv"
+TSV="$ROOT/products/products.tsv"
 slugs() { awk -F'\t' '!/^#/ && NF { print $2 }' "$TSV"; }
 
 package=0; want=()
