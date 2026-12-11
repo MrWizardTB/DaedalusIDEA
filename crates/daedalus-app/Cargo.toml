@@ -19,6 +19,8 @@ path = "src/bin/daedalus_ls.rs"
 [dependencies]
 daedalus-core.workspace = true
 daedalus-ui.workspace = true
+# AI Assistant requests (local model servers only, off by default).
+daedalus-ai.workspace = true
 eframe.workspace = true
 egui.workspace = true
 serde.workspace = true

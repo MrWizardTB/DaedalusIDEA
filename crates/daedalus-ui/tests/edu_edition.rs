@@ -27,4 +27,11 @@ fn menus_and_keys_offer_only_this_editions_tools() {
             .any(|a| a.command == Command::ShowWindow(WindowId::Terminal)),
         !edu
     );
+    // The AI assistant is a professional tool: not in Daedalus Academy.
+    assert_eq!(
+        actions
+            .iter()
+            .any(|a| a.command == Command::ShowWindow(WindowId::Ai)),
+        !edu
+    );
 }

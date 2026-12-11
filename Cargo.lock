@@ -766,6 +766,7 @@ dependencies = [
 name = "daedalus-app"
 version = "5.0.0-beta.2"
 dependencies = [
+ "daedalus-ai",
  "daedalus-core",
  "daedalus-ui",
  "eframe",
@@ -781,6 +782,7 @@ name = "daedalus-core"
 version = "5.0.0-beta.2"
 dependencies = [
  "daedalus-academy",
+ "daedalus-ai",
  "daedalus-history",
  "daedalus-intentions",
  "daedalus-lang",
