@@ -146,8 +146,10 @@ fn left_column(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
     // into the projects panel.
     ui.set_max_width(area.width());
     let (r, _) = ui.allocate_exact_size(vec2(44.0, 44.0), Sense::hover());
+    // The Labyrinth Tile's proportions (inset 16, radius 52 in its 256 box).
+    let k = r.width() / 256.0;
     ui.painter()
-        .rect_filled(r.shrink(3.7), 7.0, theme::bg_editor());
+        .rect_filled(r.shrink(16.0 * k), 52.0 * k, theme::bg_editor());
     icons::paint(ui.painter(), r, Icon::Logo, theme::accent());
     ui.add_space(12.0);
     ui.spacing_mut().item_spacing.y = 4.0;
