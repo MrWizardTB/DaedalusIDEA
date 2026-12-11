@@ -1,19 +1,34 @@
 //! The debug-adapter process (gdb -i=dap, lldb-dap, debugpy). Protocol
 //! logic is in [`daedalus_core::dap::DapClient`]; this moves bytes.
+//!
+//! Supervised with [`daedalus_core::supervisor`] (`Policy::DAP`): the
+//! adapter runs in its own process group (ending the session or closing the
+//! IDE kills it and the debuggee it started), must answer within the start
+//! timeout, and a request without any reply for the request timeout ends the
+//! session with a message. A crashed adapter is not restarted: the program
+//! being debugged is gone with it.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
-use std::process::{Child, ChildStdin, Stdio};
+use std::process::{ChildStdin, Stdio};
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use daedalus_core::dap::{DapClient, DapEvent, DebugLaunch, SourceBreakpoint};
 use daedalus_core::lsp::{Decoder, encode};
+use daedalus_core::supervisor::{Policy, Supervisor, TreeChild, Verdict};
 use serde_json::Value;
 
 pub struct DebugAdapter {
-    child: Child,
+    child: TreeChild,
+    sup: Supervisor,
+    /// A request was sent at this instant and nothing has arrived since.
+    awaiting: Option<Instant>,
+    /// The program ended (`exited` / `terminated` arrived): an adapter
+    /// exit after that is the normal end, not a crash.
+    finished: bool,
+    name: String,
     stdin: ChildStdin,
     rx: Receiver<Value>,
     pub client: DapClient,
@@ -26,17 +41,32 @@ impl DebugAdapter {
         breakpoints: Vec<(PathBuf, Vec<SourceBreakpoint>)>,
         repaint: impl Fn() + Send + Sync + 'static,
     ) -> Result<Self, String> {
-        let mut child = daedalus_core::lsp::tool_command(&launch.adapter)
-            .args(&launch.adapter_args)
+        Self::start_with(launch, breakpoints, repaint, Policy::DAP)
+    }
+
+    pub fn start_with(
+        launch: &DebugLaunch,
+        breakpoints: Vec<(PathBuf, Vec<SourceBreakpoint>)>,
+        repaint: impl Fn() + Send + Sync + 'static,
+        policy: Policy,
+    ) -> Result<Self, String> {
+        let mut cmd = daedalus_core::lsp::tool_command(&launch.adapter);
+        cmd.args(&launch.adapter_args)
             .current_dir(&launch.cwd)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
+            .stderr(Stdio::piped());
+        let mut child = TreeChild::spawn(&mut cmd)
             .map_err(|e| format!("Cannot start {}: {e}", launch.adapter.display()))?;
-        let stdin = child.stdin.take().ok_or("no stdin")?;
-        let mut stdout = child.stdout.take().ok_or("no stdout")?;
-        let stderr = child.stderr.take().ok_or("no stderr")?;
+        let c = child.child_mut();
+        let stdin = c.stdin.take().ok_or("no stdin")?;
+        let mut stdout = c.stdout.take().ok_or("no stdout")?;
+        let stderr = c.stderr.take().ok_or("no stderr")?;
+        let name = launch
+            .adapter
+            .file_stem()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "debug adapter".into());
         let (tx, rx) = std::sync::mpsc::channel();
         let repaint = Arc::new(repaint);
         let wake = repaint.clone();
@@ -80,6 +110,10 @@ impl DebugAdapter {
             });
         let mut a = Self {
             child,
+            sup: Supervisor::new(policy, Instant::now()),
+            awaiting: None,
+            finished: false,
+            name,
             stdin,
             rx,
             client: DapClient::new(launch, breakpoints),
@@ -91,6 +125,25 @@ impl DebugAdapter {
     }
 
     pub fn send(&mut self, msg: &Value) {
+        // Execution control may legitimately get no message for a while
+        // (the program runs); every other request is answered promptly.
+        const RUNS_PROGRAM: [&str; 6] = [
+            "continue",
+            "next",
+            "stepIn",
+            "stepOut",
+            "stepBack",
+            "reverseContinue",
+        ];
+        if self.awaiting.is_none()
+            && msg.get("type").and_then(Value::as_str) == Some("request")
+            && !msg
+                .get("command")
+                .and_then(Value::as_str)
+                .is_some_and(|c| RUNS_PROGRAM.contains(&c))
+        {
+            self.awaiting = Some(Instant::now());
+        }
         let _ = self
             .stdin
             .write_all(&encode(msg))
@@ -102,14 +155,45 @@ impl DebugAdapter {
         loop {
             match self.rx.try_recv() {
                 Ok(msg) => {
+                    self.sup.ready();
+                    self.awaiting = None;
                     for ev in self.client.handle(msg) {
                         match ev {
                             DapEvent::Send(m) => self.send(&m),
-                            other => out.push(other),
+                            other => {
+                                if matches!(other, DapEvent::Exited(_) | DapEvent::Terminated) {
+                                    self.finished = true;
+                                }
+                                out.push(other)
+                            }
                         }
                     }
                 }
-                Err(TryRecvError::Empty) => return true,
+                Err(TryRecvError::Empty) => {
+                    let now = Instant::now();
+                    let policy = self.sup.policy;
+                    let hung = if self.sup.start_timed_out(now) {
+                        Some(format!(
+                            "did not answer within {} s",
+                            policy.start_timeout.as_secs()
+                        ))
+                    } else {
+                        self.awaiting
+                            .filter(|t| now.duration_since(*t) >= policy.request_timeout)
+                            .map(|_| {
+                                format!(
+                                    "stopped answering for {} s",
+                                    policy.request_timeout.as_secs()
+                                )
+                            })
+                    };
+                    let Some(why) = hung else {
+                        return true;
+                    };
+                    self.child.kill();
+                    self.end(&why, out);
+                    return false;
+                }
                 Err(TryRecvError::Disconnected) => {
                     let last = self
                         .stderr_tail
@@ -123,31 +207,111 @@ impl DebugAdapter {
                             text: format!("{last}\n"),
                         });
                     }
-                    out.push(DapEvent::Terminated);
+                    // A clean end (the program finished) is not a crash.
+                    if self.finished {
+                        out.push(DapEvent::Terminated);
+                    } else {
+                        self.end("exited", out);
+                    }
+                    // Whatever the adapter left in its group goes too.
+                    self.child.kill();
                     return false;
                 }
             }
         }
     }
 
+    /// The session ends because the adapter crashed or hung: say so once.
+    fn end(&mut self, why: &str, out: &mut Vec<DapEvent>) {
+        let msg = match self.sup.crashed(Instant::now(), why) {
+            Verdict::GiveUp(m) => m,
+            // STUB(v6): DAP sessions are never restarted (Policy::DAP has
+            // max_restarts 0); a restart would need the launch replayed.
+            Verdict::Restart { .. } => format!("stopped ({why})"),
+        };
+        out.push(DapEvent::Error(format!("{}: {msg}", self.name)));
+        out.push(DapEvent::Terminated);
+    }
+
     pub fn shutdown(mut self) {
         let m = self.client.disconnect();
         self.send(&m);
-        let deadline = Instant::now() + Duration::from_millis(500);
-        while Instant::now() < deadline {
-            if let Ok(Some(_)) = self.child.try_wait() {
-                return;
-            }
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        // Wait for a clean exit, then end the adapter's whole group (the
+        // debuggee included).
+        self.child.stop(Duration::from_millis(500));
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn fake(script: &str) -> DebugLaunch {
+        DebugLaunch {
+            kind: daedalus_core::dap::AdapterKind::Gdb,
+            adapter: "sh".into(),
+            adapter_args: vec!["-c".into(), script.into()],
+            program: "/bin/true".into(),
+            args: Vec::new(),
+            cwd: std::env::temp_dir(),
+            env: Vec::new(),
+            name: "fake".into(),
+        }
+    }
+
+    fn poll_to_end(a: &mut DebugAdapter) -> Vec<DapEvent> {
+        let mut all = Vec::new();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while Instant::now() < deadline {
+            let mut out = Vec::new();
+            let alive = a.poll(&mut out);
+            all.extend(out);
+            if !alive {
+                return all;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        panic!("adapter session never ended: {all:?}");
+    }
+
+    /// An adapter that never answers ends the session after the start
+    /// timeout with a clear message (and is killed with its group).
+    #[cfg(unix)]
+    #[test]
+    fn silent_adapter_times_out() {
+        let policy = Policy {
+            start_timeout: Duration::from_millis(300),
+            ..Policy::DAP
+        };
+        let mut a =
+            DebugAdapter::start_with(&fake("cat >/dev/null"), Vec::new(), || {}, policy).unwrap();
+        let ev = poll_to_end(&mut a);
+        assert!(
+            ev.iter().any(|e| matches!(e, DapEvent::Error(m) if m == "sh: stopped (did not answer within 0 s)")),
+            "{ev:?}"
+        );
+        assert!(matches!(ev.last(), Some(DapEvent::Terminated)));
+    }
+
+    /// An adapter that crashes mid-session is reported, not restarted.
+    #[cfg(unix)]
+    #[test]
+    fn crashed_adapter_is_reported() {
+        let mut a = DebugAdapter::start_with(
+            &fake("echo 'adapter: boom' >&2; exit 1"),
+            Vec::new(),
+            || {},
+            Policy::DAP,
+        )
+        .unwrap();
+        let ev = poll_to_end(&mut a);
+        assert!(
+            ev.iter()
+                .any(|e| matches!(e, DapEvent::Error(m) if m == "sh: stopped (exited)")),
+            "{ev:?}"
+        );
+        assert!(matches!(ev.last(), Some(DapEvent::Terminated)));
+    }
     use daedalus_core::dap::{AdapterKind, find_adapter};
 
     /// A real session with gdb's DAP adapter on a small C program:

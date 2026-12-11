@@ -11,6 +11,7 @@ mod git_jobs;
 mod gpu;
 mod language_server;
 mod live_edit_sync;
+mod lsp_supervisor;
 mod processes;
 mod profiler;
 mod shift_shift;

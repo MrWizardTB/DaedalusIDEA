@@ -12,7 +12,7 @@ use daedalus_core::state::ServerPhase;
 use daedalus_core::{AppState, Command, CommandBus, Language};
 use egui::{KeyboardShortcut, ViewportCommand};
 
-use crate::language_server::LanguageServer;
+use crate::lsp_supervisor::SupervisedServer;
 use crate::processes::Processes;
 use crate::shift_shift::ShiftShift;
 use crate::sysinfo;
@@ -57,7 +57,7 @@ pub struct DaedalusApp {
     /// Which editor text the Live Edit run's server has been sent.
     live_sync: crate::live_edit_sync::LiveEditSync,
     /// Running language servers, one per server family.
-    lsp: std::collections::BTreeMap<Language, LanguageServer>,
+    lsp: std::collections::BTreeMap<Language, SupervisedServer>,
     /// Commands sent back by one-off background jobs (project creation,
     /// SDK probing).
     jobs_tx: Sender<Command>,
@@ -218,6 +218,11 @@ impl DaedalusApp {
         // `DAEDALUS_NO_UPDATE_CHECK=1` turns it off (tests, layout checks).
         if std::env::var_os("DAEDALUS_NO_UPDATE_CHECK").is_none() {
             self.bus.push(Command::CheckForUpdates { manual: false });
+        }
+        // Which needed tools are missing (status-bar hint; Help › Doctor).
+        // Off for layout checks and tests, like the update check.
+        if std::env::var_os("DAEDALUS_NO_UPDATE_CHECK").is_none() {
+            self.bus.push(Command::ProbeToolchains);
         }
         // `DAEDALUS_SHOW=<window title>`: open a window at start-up (layout checks).
         if let Ok(title) = std::env::var("DAEDALUS_SHOW")
@@ -895,6 +900,19 @@ impl DaedalusApp {
                     self.bus.push(Command::PluginsScanned(Vec::new()));
                 }
             }
+            Command::ProbeToolchains => {
+                // `toolchains::probe`: each tool's `--version`, in parallel,
+                // with a time limit; never on the frame.
+                let started = self.spawn_job(ctx, "doctor", |send| {
+                    let slug = daedalus_core::edition::current().map(|e| e.slug);
+                    send(Command::ToolchainsProbed(daedalus_core::toolchains::probe(
+                        slug,
+                    )))
+                });
+                if started.is_err() {
+                    self.bus.push(Command::ToolchainsProbed(Vec::new()));
+                }
+            }
             Command::ProbeSdks => {
                 let started = self.spawn_job(ctx, "sdks", |send| {
                     send(Command::SdksProbed(sysinfo::probe_sdks()))
@@ -941,7 +959,7 @@ impl DaedalusApp {
                     return;
                 };
                 let repaint_ctx = ctx.clone();
-                match LanguageServer::start(language, &spec, root, move || {
+                match SupervisedServer::start(language, &spec, root, move || {
                     repaint_ctx.request_repaint()
                 }) {
                     Ok(server) => {

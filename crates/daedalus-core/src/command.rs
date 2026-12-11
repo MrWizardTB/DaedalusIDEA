@@ -57,6 +57,9 @@ pub enum WindowId {
     /// AI Assistant: questions to a local model (right; off by default,
     /// not in the education edition).
     Ai,
+    /// Which tools this edition needs, which are installed, how to get the
+    /// rest (dialog; every edition).
+    Doctor,
 }
 
 /// Where a window is shown.
@@ -120,7 +123,7 @@ impl WindowId {
         crate::edition::tool_window_mounted(key)
     }
 
-    pub const ALL: [Self; 26] = [
+    pub const ALL: [Self; 27] = [
         Self::Welcome,
         Self::NewProject,
         Self::Settings,
@@ -147,6 +150,7 @@ impl WindowId {
         Self::Academy,
         Self::LocalHistory,
         Self::Ai,
+        Self::Doctor,
     ];
 
     pub fn title(self) -> &'static str {
@@ -177,6 +181,7 @@ impl WindowId {
             Self::Academy => "Academy",
             Self::LocalHistory => "Local History",
             Self::Ai => "AI Assistant",
+            Self::Doctor => "Doctor",
         }
     }
 
@@ -188,7 +193,8 @@ impl WindowId {
             | Self::RunConfigurations
             | Self::ProjectStructure
             | Self::Diff
-            | Self::Plugins => Placement::Dialog,
+            | Self::Plugins
+            | Self::Doctor => Placement::Dialog,
             Self::SearchEverywhere => Placement::Overlay,
             Self::Project | Self::Structure | Self::Bookmarks | Self::VersionControl => {
                 Placement::Left
@@ -232,7 +238,8 @@ impl WindowId {
             | Self::Website
             | Self::Academy
             | Self::LocalHistory
-            | Self::Ai => 8,
+            | Self::Ai
+            | Self::Doctor => 8,
         }
     }
 }
@@ -1114,6 +1121,10 @@ pub enum Command {
     /// The PSI stub index of a project is ready (sent by the app layer
     /// after `IndexReady`); Search Everywhere then lists its symbols.
     PsiIndexReady(Box<crate::psi_search::PsiIndexState>),
+    /// Doctor: probe this edition's tools (effect for the app layer, on a
+    /// thread).
+    ProbeToolchains,
+    ToolchainsProbed(Vec<crate::doctor::ToolStatus>),
 }
 
 /// FIFO queue of pending commands.

@@ -399,6 +399,11 @@ impl RunState {
     /// `complete` it ended with a newline. An open line on the same stream
     /// is updated in place, so a prompt shows before its newline arrives.
     pub fn output(&mut self, stream: run::OutputStream, raw: &str, complete: bool) {
+        if stream == run::OutputStream::Stdin {
+            // Echoed input, in its place in the run's sequence.
+            self.push_line(ConsoleLine::new(ConsoleKind::Input, raw));
+            return;
+        }
         let full = run::strip_ansi(run::visible_line(raw));
         let i = stream_index(stream);
         let text = full.get(self.shown[i]..).unwrap_or(&full).to_owned();
@@ -429,7 +434,9 @@ impl RunState {
         }
     }
 
-    /// Typed input: echoed here for pipes, by the terminal itself otherwise.
+    /// Typed input. The echo comes back with the output, in sequence: from
+    /// the process layer for pipes (`OutputStream::Stdin`), from the
+    /// terminal itself otherwise.
     pub fn typed(&mut self, text: &str) {
         self.input_history.push(text.to_owned());
         if self.terminal {
@@ -437,8 +444,6 @@ impl RunState {
                 self.pending_echo.pop_front();
             }
             self.pending_echo.push_back(text.to_owned());
-        } else {
-            self.push_line(ConsoleLine::new(ConsoleKind::Input, text));
         }
     }
 
@@ -454,7 +459,7 @@ impl RunState {
 fn stream_index(s: run::OutputStream) -> usize {
     match s {
         run::OutputStream::Stdout => 0,
-        run::OutputStream::Stderr => 1,
+        run::OutputStream::Stderr | run::OutputStream::Stdin => 1,
     }
 }
 
@@ -683,7 +688,9 @@ impl ServerInfo {
 
 /// Languages whose server the project itself calls for, from build files.
 pub fn project_languages(root: &Path) -> Vec<Language> {
-    let has = |f: &str| root.join(f).exists();
+    // Read-only: opening a project never runs project code.
+    let vfs = crate::passive_vfs::PassiveVfs::new(root);
+    let has = |f: &str| vfs.exists(f);
     let mut out = Vec::new();
     if has("Cargo.toml") {
         out.push(Language::Rust);
@@ -817,6 +824,8 @@ pub struct AppState {
     pub(crate) loading_files: Vec<PathBuf>,
     /// PSI stub index of the open project (Search Everywhere symbols).
     pub psi_index: Option<crate::psi_search::PsiIndexState>,
+    /// Doctor: the edition's tools and what is missing.
+    pub doctor: crate::doctor_state::DoctorState,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -1337,6 +1346,9 @@ impl AppState {
             return None;
         }
         match cmd {
+            Command::ProbeToolchains | Command::ToolchainsProbed(_) => {
+                return self.doctor_command(cmd);
+            }
             Command::OpenProjectDialog => self.open_dialog = Some(BrowsePurpose::OpenProject),
             Command::BrowseFolder(p) => self.open_dialog = Some(p),
             Command::CloseOpenDialog => self.open_dialog = None,
@@ -3012,6 +3024,7 @@ impl AppState {
             return;
         }
         match w {
+            WindowId::Doctor => self.doctor_opened(),
             WindowId::Settings => self.settings.draft = Some(self.config.clone()),
             // Lists the active file's versions (the window says why if not).
             WindowId::LocalHistory => {
