@@ -409,6 +409,18 @@ fn is_binder(kind: &str) -> bool {
     .any(|b| kind.contains(b))
 }
 
+/// Binder kinds that bind only their left side (`left`, `pattern` or
+/// `alias` field): assignments, loops (`for_statement`, `for_in_clause`,
+/// `enhanced_for_statement`, …) and `with` items. Matched by whole
+/// `_`-separated words, so `formal_parameters` (which contains "for") is
+/// not a loop.
+pub fn binds_left_side_only(kind: &str) -> bool {
+    kind.contains("assignment")
+        || kind
+            .split('_')
+            .any(|w| matches!(w, "for" | "foreach" | "with"))
+}
+
 /// Whether `leaf` (an identifier) is the name a binder introduces, not
 /// a type, a default value or something used on the right-hand side.
 fn binds(leaf: tree_sitter::Node<'_>, scope: tree_sitter::Node<'_>) -> bool {
@@ -431,7 +443,7 @@ fn binds(leaf: tree_sitter::Node<'_>, scope: tree_sitter::Node<'_>) -> bool {
         let k = x.kind();
         if is_binder(k) {
             // Assignments and loops bind only their left side.
-            if k.contains("assignment") || k.contains("for") || k.contains("with") {
+            if binds_left_side_only(k) {
                 return contains(x.child_by_field_name("left"))
                     || contains(x.child_by_field_name("pattern"))
                     || contains(x.child_by_field_name("alias"));
@@ -981,6 +993,46 @@ mod tests {
         );
         assert!(param_ranges("carve()").is_empty());
         assert_eq!(param_ranges("cut(a, b…").len(), 2);
+    }
+
+    #[test]
+    fn loop_binders_are_whole_words() {
+        for k in [
+            "for_statement",
+            "for_in_clause",
+            "for_in_statement",
+            "for_expression",
+            "enhanced_for_statement",
+            "foreach_statement",
+            "with_item",
+            "assignment_expression",
+        ] {
+            assert!(binds_left_side_only(k), "{k}");
+        }
+        for k in [
+            "formal_parameters",
+            "format_string",
+            "parameter",
+            "variable_declarator",
+        ] {
+            assert!(!binds_left_side_only(k), "{k}");
+        }
+    }
+
+    #[test]
+    fn js_and_ts_parameters_are_locals() {
+        // `formal_parameters` contains "for": it used to be taken for a loop,
+        // so parameters were not bindings and rename refused them.
+        for lang in [Language::JavaScript, Language::TypeScript] {
+            if !crate::syntax::has_grammar(lang) {
+                continue;
+            }
+            let t = "function f(a, b) {\n  return a + b;\n}\nfunction g(a) {\n  return a;\n}\n";
+            let (range, decl) = local_scope(lang, t, 1, 9).expect("parameter of f");
+            assert_eq!(decl, (0, 11), "{lang:?}");
+            let in_f = code_occurrences(lang, t, "a", 100, Some(range));
+            assert_eq!(in_f, vec![(0, 11, 12), (1, 9, 10)], "{lang:?}: not g's a");
+        }
     }
 
     #[test]
