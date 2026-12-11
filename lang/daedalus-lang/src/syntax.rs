@@ -71,6 +71,7 @@ struct LangConfig {
     kinds: Vec<Highlight>,
 }
 
+#[cfg_attr(not(any_grammar), allow(dead_code))]
 fn build(language: tree_sitter::Language, sources: &[&str]) -> LangConfig {
     let source = sources.join("\n");
     let query = Query::new(&language, &source).expect("bundled highlight query is valid");
@@ -135,6 +136,7 @@ pub fn ts_language(lang: Language) -> Option<tree_sitter::Language> {
     config(lang).map(|c| c.language.clone())
 }
 
+#[cfg_attr(not(any_grammar), allow(unreachable_code))]
 fn make_config(lang: Language) -> Option<LangConfig> {
     Some(match lang {
         #[cfg(feature = "grammar-rust")]

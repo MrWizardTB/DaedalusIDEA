@@ -38,6 +38,13 @@ fn main() {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let table = manifest.join("../../products/products.tsv");
     println!("cargo:rerun-if-changed={}", table.display());
+    // `any_grammar`: at least one tree-sitter grammar is compiled in. Tools
+    // built on the platform without grammars (HUB, Agora) leave it unset, and
+    // syntax.rs then skips the grammar plumbing it cannot use.
+    println!("cargo::rustc-check-cfg=cfg(any_grammar)");
+    if std::env::vars().any(|(k, _)| k.starts_with("CARGO_FEATURE_GRAMMAR_")) {
+        println!("cargo::rustc-cfg=any_grammar");
+    }
     let text =
         std::fs::read_to_string(&table).unwrap_or_else(|e| panic!("{}: {e}", table.display()));
 
