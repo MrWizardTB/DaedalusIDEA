@@ -54,6 +54,9 @@ pub enum WindowId {
     Academy,
     /// Earlier versions of the active file: compare and restore (bottom).
     LocalHistory,
+    /// Which tools this edition needs, which are installed, how to get the
+    /// rest (dialog; every edition).
+    Doctor,
 }
 
 /// Where a window is shown.
@@ -116,7 +119,7 @@ impl WindowId {
         crate::edition::tool_window_mounted(key)
     }
 
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 26] = [
         Self::Welcome,
         Self::NewProject,
         Self::Settings,
@@ -142,6 +145,7 @@ impl WindowId {
         Self::Website,
         Self::Academy,
         Self::LocalHistory,
+        Self::Doctor,
     ];
 
     pub fn title(self) -> &'static str {
@@ -171,6 +175,7 @@ impl WindowId {
             Self::Website => "Website",
             Self::Academy => "Academy",
             Self::LocalHistory => "Local History",
+            Self::Doctor => "Doctor",
         }
     }
 
@@ -182,7 +187,8 @@ impl WindowId {
             | Self::RunConfigurations
             | Self::ProjectStructure
             | Self::Diff
-            | Self::Plugins => Placement::Dialog,
+            | Self::Plugins
+            | Self::Doctor => Placement::Dialog,
             Self::SearchEverywhere => Placement::Overlay,
             Self::Project | Self::Structure | Self::Bookmarks | Self::VersionControl => {
                 Placement::Left
@@ -224,7 +230,8 @@ impl WindowId {
             | Self::Plugins
             | Self::Website
             | Self::Academy
-            | Self::LocalHistory => 8,
+            | Self::LocalHistory
+            | Self::Doctor => 8,
         }
     }
 }
@@ -1099,6 +1106,10 @@ pub enum Command {
     ToolchainInstalled(Result<String, String>),
     // Misc
     ToggleMinimap,
+    /// Doctor: probe this edition's tools (effect for the app layer, on a
+    /// thread).
+    ProbeToolchains,
+    ToolchainsProbed(Vec<crate::doctor::ToolStatus>),
 }
 
 /// FIFO queue of pending commands.

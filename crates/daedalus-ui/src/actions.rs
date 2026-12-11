@@ -141,6 +141,7 @@ pub fn window_shortcut(w: WindowId) -> Option<KeyboardShortcut> {
         Plugins => ks(or(or(CTRL, ALT), SHIFT), Key::P),
         Diff => ks(CTRL, Key::D),
         NewProject => ks(or(CTRL, ALT), Key::N),
+        Doctor => ks(or(or(CTRL, ALT), SHIFT), Key::D),
         Welcome | Usages => None,
         SearchEverywhere => ks(or(CTRL, SHIFT), Key::A),
     }
@@ -587,6 +588,7 @@ fn all_menus() -> Vec<(&'static str, Vec<MenuEntry>)> {
                 .into_iter()
                 .chain([
                     window("Find Action…", SearchEverywhere, None),
+                    window("Doctor…", Doctor, sc(Doctor)),
                     MenuEntry::Separator,
                     act(
                         "Check for Updates…",

@@ -820,6 +820,8 @@ pub struct AppState {
     pub(crate) effects: Vec<Command>,
     /// Files being opened in the background.
     pub(crate) loading_files: Vec<PathBuf>,
+    /// Doctor: the edition's tools and what is missing.
+    pub doctor: crate::doctor_state::DoctorState,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -1332,6 +1334,9 @@ impl AppState {
             return None;
         }
         match cmd {
+            Command::ProbeToolchains | Command::ToolchainsProbed(_) => {
+                return self.doctor_command(cmd);
+            }
             Command::OpenProjectDialog => self.open_dialog = Some(BrowsePurpose::OpenProject),
             Command::BrowseFolder(p) => self.open_dialog = Some(p),
             Command::CloseOpenDialog => self.open_dialog = None,
@@ -3000,6 +3005,7 @@ impl AppState {
             return;
         }
         match w {
+            WindowId::Doctor => self.doctor_opened(),
             WindowId::Settings => self.settings.draft = Some(self.config.clone()),
             // Lists the active file's versions (the window says why if not).
             WindowId::LocalHistory => {

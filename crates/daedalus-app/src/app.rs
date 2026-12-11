@@ -215,6 +215,8 @@ impl DaedalusApp {
         if std::env::var_os("DAEDALUS_NO_UPDATE_CHECK").is_none() {
             self.bus.push(Command::CheckForUpdates { manual: false });
         }
+        // Which needed tools are missing (status-bar hint; Help › Doctor).
+        self.bus.push(Command::ProbeToolchains);
         // `DAEDALUS_SHOW=<window title>`: open a window at start-up (layout checks).
         if let Ok(title) = std::env::var("DAEDALUS_SHOW")
             && let Some(w) = daedalus_core::WindowId::ALL
@@ -877,6 +879,19 @@ impl DaedalusApp {
                 });
                 if started.is_err() {
                     self.bus.push(Command::PluginsScanned(Vec::new()));
+                }
+            }
+            Command::ProbeToolchains => {
+                // `toolchains::probe`: each tool's `--version`, in parallel,
+                // with a time limit; never on the frame.
+                let started = self.spawn_job(ctx, "doctor", |send| {
+                    let slug = daedalus_core::edition::current().map(|e| e.slug);
+                    send(Command::ToolchainsProbed(daedalus_core::toolchains::probe(
+                        slug,
+                    )))
+                });
+                if started.is_err() {
+                    self.bus.push(Command::ToolchainsProbed(Vec::new()));
                 }
             }
             Command::ProbeSdks => {

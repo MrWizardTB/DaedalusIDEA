@@ -27,6 +27,7 @@ pub fn show(ui: &mut egui::Ui, state: &AppState, bus: &mut CommandBus) {
         Some(WindowId::ProjectStructure) => windows::project_structure::show(&ctx, state, bus),
         Some(WindowId::Diff) => windows::diff::show(&ctx, state, bus),
         Some(WindowId::Plugins) => windows::plugins::show(&ctx, state, bus),
+        Some(WindowId::Doctor) => windows::doctor::show(&ctx, state, bus),
         // Every other window is docked or a screen, never a dialog.
         Some(_) => {}
         None => {}

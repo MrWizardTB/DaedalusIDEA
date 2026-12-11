@@ -9,6 +9,7 @@ pub mod config;
 pub mod dap;
 pub mod database;
 pub mod dev_tools;
+pub mod doctor;
 pub mod live_edit;
 pub mod ls_server;
 pub mod lsp;

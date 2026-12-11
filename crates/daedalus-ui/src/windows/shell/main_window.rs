@@ -1427,6 +1427,16 @@ fn status_bar(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
                 );
             }
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                // A tool this edition needs is missing: open the Doctor.
+                let hint = state.doctor.hint();
+                if !hint.is_empty()
+                    && status_text(ui, format!("⚠ {hint}"), small.clone(), theme::warning())
+                        .interact(Sense::click())
+                        .on_hover_text("Open the Doctor to see how to install it")
+                        .clicked()
+                {
+                    bus.push(Command::ShowWindow(WindowId::Doctor));
+                }
                 if !state.status.branch.is_empty() && WindowId::VersionControl.in_edition() {
                     status_text(
                         ui,
