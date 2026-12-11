@@ -17,6 +17,10 @@ ropey.workspace = true
 git2.workspace = true
 daedalus-history.workspace = true
 daedalus-intentions.workspace = true
+daedalus-psi-core.workspace = true
+daedalus-psi-parser.workspace = true
+daedalus-psi-index.workspace = true
+daedalus-psi-resolve.workspace = true
 # Daedalus Academy: only in the Academy edition.
 daedalus-academy = { workspace = true, optional = true }
 

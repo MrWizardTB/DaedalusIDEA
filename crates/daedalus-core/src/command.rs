@@ -1099,6 +1099,9 @@ pub enum Command {
     ToolchainInstalled(Result<String, String>),
     // Misc
     ToggleMinimap,
+    /// The PSI stub index of a project is ready (sent by the app layer
+    /// after `IndexReady`); Search Everywhere then lists its symbols.
+    PsiIndexReady(Box<crate::psi_search::PsiIndexState>),
 }
 
 /// FIFO queue of pending commands.

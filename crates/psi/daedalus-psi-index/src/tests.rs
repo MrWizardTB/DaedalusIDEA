@@ -7,8 +7,15 @@ use daedalus_psi_core::PsiKind;
 
 use super::*;
 
+/// Distinct per run (tests of one run use distinct names).
+fn unique() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos())
+}
+
 fn tmp(name: &str) -> PathBuf {
-    let p = std::env::temp_dir().join(format!("dd-psi-index-{}-{name}", std::process::id()));
+    let p = std::env::temp_dir().join(format!("dd-psi-index-{}-{name}", unique()));
     let _ = std::fs::remove_dir_all(&p);
     std::fs::create_dir_all(&p).unwrap();
     p

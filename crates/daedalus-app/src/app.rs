@@ -7,7 +7,7 @@ use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 use std::time::{Duration, Instant};
 
 use daedalus_core::config::{self, Config};
-use daedalus_core::index::{self, ProjectIndex};
+use daedalus_core::index;
 use daedalus_core::state::ServerPhase;
 use daedalus_core::{AppState, Command, CommandBus, Language};
 use egui::{KeyboardShortcut, ViewportCommand};
@@ -95,7 +95,8 @@ const TREE_WATCH_EVERY: Duration = Duration::from_millis(1500);
 /// A background project-index build.
 struct IndexJob {
     cancel: Arc<AtomicBool>,
-    rx: Receiver<ProjectIndex>,
+    /// `IndexReady`, then `PsiIndexReady`.
+    rx: Receiver<Command>,
 }
 
 impl Drop for IndexJob {
@@ -619,10 +620,7 @@ impl DaedalusApp {
             return;
         };
         match job.rx.try_recv() {
-            Ok(index) => {
-                self.bus.push(Command::IndexReady(Box::new(index)));
-                self.index_job = None;
-            }
+            Ok(cmd) => self.bus.push(cmd),
             Err(TryRecvError::Disconnected) => self.index_job = None,
             Err(TryRecvError::Empty) => {}
         }
@@ -638,8 +636,21 @@ impl DaedalusApp {
             .name("daedalus-index".into())
             .spawn(move || {
                 let index = index::build(&root, &flag);
+                if flag.load(Ordering::Relaxed) {
+                    return;
+                }
+                let files = index.files.clone();
+                let _ = tx.send(Command::IndexReady(Box::new(index)));
+                ctx.request_repaint();
+                // Then the PSI stub index (persisted, so mostly reused).
+                let psi = daedalus_core::psi_search::build_stub_index(&root, &files, &flag);
                 if !flag.load(Ordering::Relaxed) {
-                    let _ = tx.send(index);
+                    let _ = tx.send(Command::PsiIndexReady(Box::new(
+                        daedalus_core::psi_search::PsiIndexState {
+                            root,
+                            index: Arc::new(psi),
+                        },
+                    )));
                     ctx.request_repaint();
                 }
             });
