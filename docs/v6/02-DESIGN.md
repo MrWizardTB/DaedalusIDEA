@@ -38,8 +38,8 @@ outlines or gradients. Name in Bricolage Grotesque Bold.
   the apps apart.
 - `scripts/make-brand.py` builds a release repo's `brand/` folder (icons,
   mono mark, lockups, 1280×640 banner, README).
-- Open *decision*: Academy's accent is `#E8B04A` in `editions.tsv` but
-  `#5FC9B9` in the kit's `palette.json`; icons follow `editions.tsv` today.
+- Academy's accent is teal `#5FC9B9` (kit `palette.json`; decided 2026-12-11),
+  so it no longer looks like Pad's gold.
 
 ## UI for v6 features
 | Feature | Surface | Status |
