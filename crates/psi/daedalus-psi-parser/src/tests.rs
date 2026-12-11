@@ -296,3 +296,68 @@ fn one_char_edit_reparse_is_fast() {
         "median {median:?}"
     );
 }
+
+/// Every class / function the outline index (Search Everywhere before
+/// PSI) finds is a type or callable symbol of the PSI too.
+#[test]
+fn symbols_cover_the_outline_index() {
+    use daedalus_lang::index::{SymbolKind, outline};
+    use daedalus_lang::syntax::Syntax;
+    let _g = all_languages();
+    let samples: [(Language, &str); 9] = [
+        (Language::Rust, RUST),
+        (Language::Python, PYTHON),
+        (Language::JavaScript, JS),
+        (
+            Language::Kotlin,
+            "class ThreadSolver(val n: Int) {\n    fun solve(): Int = n\n}\nobject Registry\ntypealias Grid = List<Int>\nfun main() {}\n",
+        ),
+        (
+            Language::TypeScript,
+            "interface Cell { x: number }\nclass Maze { solve() {} }\ntype Id = string;\nenum Dir { N, S }\nfunction go(): void {}\n",
+        ),
+        (
+            Language::Java,
+            "class Maze { Maze() {} int solve() { return 0; } }\ninterface Solver { void run(); }\nrecord Pt(int x) {}\n",
+        ),
+        (
+            Language::Go,
+            "package m\ntype Cell struct{}\ntype Walker interface{ Walk() }\nfunc (c Cell) Open() {}\nfunc main() {}\n",
+        ),
+        (
+            Language::C,
+            "struct cell { int x; };\nstruct cell c;\nstatic char *name(int n) { return 0; }\n",
+        ),
+        (
+            Language::Cpp,
+            "namespace a { class Maze { public: void solve() {} }; }\nint Maze::size() { return 1; }\n",
+        ),
+    ];
+    for (lang, src) in samples {
+        let mut buf = TextBuffer::from_text(src);
+        let syn = Syntax::new(lang, &mut buf).expect("grammar");
+        let old = outline(lang, &syn, buf.rope());
+        let psi = parse(lang, src);
+        let new = psi.symbols();
+        assert!(!old.is_empty());
+        for o in &old {
+            let ok = new.iter().any(|s| {
+                s.name == o.name
+                    && match o.kind {
+                        SymbolKind::Class => s.kind.is_type() || s.kind == PsiKind::Module,
+                        SymbolKind::Function => s.kind.is_callable(),
+                    }
+            });
+            assert!(
+                ok,
+                "{lang:?}: {o:?} missing from {:?}\n{}",
+                syms(&psi),
+                psi.dump()
+            );
+        }
+        // No phantom types: a bodyless `struct x` mentions, not declares.
+        let types = new.iter().filter(|s| s.kind.is_type()).count();
+        let old_types = old.iter().filter(|o| o.kind == SymbolKind::Class).count();
+        assert!(types <= old_types, "{lang:?}: {:?}", syms(&psi));
+    }
+}

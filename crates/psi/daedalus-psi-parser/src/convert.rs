@@ -139,6 +139,14 @@ pub fn classify(node: Node<'_>) -> PsiKind {
         return PsiKind::Error;
     }
     use PsiKind::*;
+    // C/C++ `struct x;` / `struct x v;` mention a type; only bodies declare.
+    if matches!(
+        node.kind(),
+        "struct_specifier" | "enum_specifier" | "union_specifier" | "class_specifier"
+    ) && node.child_by_field_name("body").is_none()
+    {
+        return Other;
+    }
     match node.kind() {
         "mod_item" | "namespace_definition" | "internal_module" | "module_declaration" => Module,
         "class_declaration"

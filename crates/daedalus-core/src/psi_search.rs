@@ -37,7 +37,12 @@ pub fn build_stub_index(root: &Path, files: &[PathBuf], cancel: &AtomicBool) -> 
         .and_then(|p| StubIndex::load(p).ok())
         .unwrap_or_default();
     let stats = index.refresh(root, files.iter().map(PathBuf::as_path), cancel);
-    if !stats.truncated
+    // A partial index is saved too (each file has its own stamp), so a
+    // huge project continues where it stopped; an unchanged one is not
+    // rewritten.
+    let cancelled = cancel.load(std::sync::atomic::Ordering::Relaxed);
+    if !cancelled
+        && (stats.parsed > 0 || stats.removed > 0)
         && let Some(p) = db
     {
         let _ = index.save(&p);

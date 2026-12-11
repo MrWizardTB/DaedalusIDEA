@@ -14,7 +14,7 @@ ropey.workspace = true
 tree-sitter.workspace = true
 
 [dev-dependencies]
-daedalus-lang = { workspace = true, features = ["grammar-rust", "grammar-python", "grammar-javascript"] }
+daedalus-lang = { workspace = true, features = ["grammar-rust", "grammar-python", "grammar-javascript", "grammar-typescript", "grammar-kotlin", "grammar-java", "grammar-go", "grammar-c", "grammar-cpp"] }
 
 [lints]
 workspace = true
