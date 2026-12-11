@@ -92,6 +92,9 @@ def draw(size: int) -> Image.Image:
 
 
 def svg(small: bool = False, title: str = "Daedalus") -> str:
+    from html import escape
+
+    title = escape(title)
     tile, path, centre = COLOURS
     (cx, cy), r = DOT_SMALL if small else DOT
     dot = f"M{cx - r} {cy} A{r} {r} 0 1 0 {cx + r} {cy} A{r} {r} 0 1 0 {cx - r} {cy} Z"
