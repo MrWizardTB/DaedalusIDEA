@@ -21,13 +21,38 @@ title = "Hello, World Explained"
 section = "Getting Started"
 
 [[chapter]]
+id = "data-types"
+title = "Data Types"
+section = "The Basics"
+
+[[chapter]]
 id = "variables"
 title = "Variables and Mutability"
 section = "The Basics"
 
 [[chapter]]
-id = "data-types"
-title = "Data Types"
+id = "constants"
+title = "Constants"
+section = "The Basics"
+
+[[chapter]]
+id = "strings"
+title = "Strings"
+section = "The Basics"
+
+[[chapter]]
+id = "operators"
+title = "Operators"
+section = "The Basics"
+
+[[chapter]]
+id = "control-flow"
+title = "Decision Making"
+section = "The Basics"
+
+[[chapter]]
+id = "loops"
+title = "Loops"
 section = "The Basics"
 
 [[chapter]]
@@ -36,9 +61,14 @@ title = "Functions"
 section = "The Basics"
 
 [[chapter]]
-id = "control-flow"
-title = "Control Flow"
-section = "The Basics"
+id = "tuples"
+title = "Tuples"
+section = "Compound Types"
+
+[[chapter]]
+id = "arrays"
+title = "Arrays"
+section = "Compound Types"
 
 [[chapter]]
 id = "ownership"
@@ -71,6 +101,11 @@ title = "Pattern Matching"
 section = "Structuring Data"
 
 [[chapter]]
+id = "modules"
+title = "Modules and Crates"
+section = "Structuring Data"
+
+[[chapter]]
 id = "collections"
 title = "Vectors, Strings and HashMaps"
 section = "Structuring Data"
@@ -83,26 +118,36 @@ section = "Structuring Data"
 [[chapter]]
 id = "generics"
 title = "Generics"
-section = "Abstraction"
+section = "Structuring Data"
 
 [[chapter]]
 id = "traits"
 title = "Traits"
-section = "Abstraction"
+section = "Structuring Data"
 
 [[chapter]]
 id = "lifetimes"
 title = "Lifetimes"
-section = "Abstraction"
+section = "Structuring Data"
+
+[[chapter]]
+id = "input-output"
+title = "Input and Output"
+section = "Input and Output"
+
+[[chapter]]
+id = "file-io"
+title = "File Input and Output"
+section = "Input and Output"
+
+[[chapter]]
+id = "cargo"
+title = "Cargo, the Package Manager"
+section = "Input and Output"
 
 [[chapter]]
 id = "closures-iterators"
 title = "Closures and Iterators"
-section = "Abstraction"
-
-[[chapter]]
-id = "modules"
-title = "Modules and Crates"
 section = "Going Further"
 
 [[chapter]]
@@ -121,6 +166,11 @@ title = "Writing Tests"
 section = "Going Further"
 
 [[chapter]]
+id = "quick-guide"
+title = "Quick Guide"
+section = "Reference"
+
+[[chapter]]
 id = "next-steps"
 title = "Where to Go Next"
-section = "Going Further"
+section = "Reference"

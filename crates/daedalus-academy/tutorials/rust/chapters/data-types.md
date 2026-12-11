@@ -130,6 +130,8 @@ Mon Tue Wed
 
 Reading past the end of an array, like `days[10]`, panics instead of reading random memory.
 
+The **Tuples** and **Arrays** chapters go into both in depth.
+
 ```quiz
 ? What is the default integer type?
 - i64

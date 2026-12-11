@@ -88,6 +88,8 @@ fn main() {
 10800 seconds
 ```
 
+The **Constants** chapter covers `const`, `static` and values computed at compile time.
+
 ## Scope
 
 A variable lives until the end of the block `{ }` it was declared in:

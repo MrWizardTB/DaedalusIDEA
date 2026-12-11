@@ -1,6 +1,6 @@
-# Control Flow
+# Decision Making
 
-Rust has `if` for decisions and three loops: `loop`, `while` and `for`.
+A program decides what to do next with `if` and `match`.
 
 ## if and else
 
@@ -37,107 +37,31 @@ fn main() {
 7 is odd
 ```
 
-## loop
+## match
 
-`loop` repeats forever until `break`. `break` can return a value from the loop:
+`match` compares a value with several patterns and runs the first one that fits. It must cover every possible value; `_` catches the rest:
 
 ```rust run
 fn main() {
-    let mut n = 1;
-    let first_big_square = loop {
-        if n * n > 50 {
-            break n * n;
-        }
-        n += 1;
+    let day = 6;
+    let name = match day {
+        1..=5 => "weekday",
+        6 | 7 => "weekend",
+        _ => "not a day",
     };
-    println!("{first_big_square}");
+    println!("{name}");
 }
 ```
 
 ```output
-64
+weekend
 ```
 
-## while
+The **Pattern Matching** chapter shows everything `match` can do.
 
-```rust run
-fn main() {
-    let mut countdown = 3;
-    while countdown > 0 {
-        println!("{countdown}...");
-        countdown -= 1;
-    }
-    println!("liftoff!");
-}
-```
+## A first look at loops
 
-```output
-3...
-2...
-1...
-liftoff!
-```
-
-## for and ranges
-
-`for` loops over anything iterable. Ranges are written `a..b` (excluding `b`) or `a..=b` (including it):
-
-```rust run
-fn main() {
-    for i in 1..4 {
-        print!("{i} ");
-    }
-    println!();
-    for i in (1..=10).step_by(3) {
-        print!("{i} ");
-    }
-    println!();
-    for i in (1..=3).rev() {
-        print!("{i} ");
-    }
-    println!();
-    for (i, c) in "abc".chars().enumerate() {
-        print!("{i}:{c} ");
-    }
-    println!();
-}
-```
-
-```output
-1 2 3 
-1 4 7 10 
-3 2 1 
-0:a 1:b 2:c 
-```
-
-`for` is the loop you will use most: it cannot read past the end of a collection.
-
-## break, continue and labels
-
-`continue` skips to the next round. With nested loops, a *label* says which loop to break:
-
-```rust run
-fn main() {
-    'outer: for x in 1..=3 {
-        for y in 1..=3 {
-            if y == 2 {
-                continue;
-            }
-            if x == 3 {
-                break 'outer;
-            }
-            println!("({x}, {y})");
-        }
-    }
-}
-```
-
-```output
-(1, 1)
-(1, 3)
-(2, 1)
-(2, 3)
-```
+To repeat a decision, put it in a loop. `for n in 1..=15` runs its body once for each number from 1 to 15; the **Loops** chapter covers every kind of loop.
 
 ## FizzBuzz
 
@@ -170,13 +94,12 @@ fn main() {
 - Yes, 1 counts as true
 * No, the condition must be a bool
 
-? How many times does `for i in 0..5` loop?
-* 5
-- 6
-- 4
+? What does `_` mean in a match?
+* Any value not matched above
+- An error
+- Zero
 
-? Which loop can return a value with `break value`?
-* loop
-- while
-- for
+? Can `if` produce a value, as in `let x = if c { 1 } else { 2 };`?
+* Yes, if is an expression
+- No, only match can
 ```
