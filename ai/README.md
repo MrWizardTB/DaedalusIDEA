@@ -43,6 +43,14 @@ every other section.
   `2130706433`), percent escapes, backslashes, query strings and every other
   host. Requests are rebuilt from the checked parts, and the curl transport
   checks the final URL again.
+- **No cloud models.** Some local servers can hand a request on to a cloud
+  service. Ollama's `…-cloud` models, for example, run on ollama.com. A
+  model named `*-cloud` or `*:cloud` is refused. Models that `/api/tags`
+  marks as remote (`remote_host` / `remote_model`) are never offered or
+  auto-picked (`runtime::tests::cloud_models_are_never_used`). An
+  OpenAI-compatible server could still forward requests upstream on its
+  own. That is the server's configuration and outside the IDE's control,
+  so use one you run and trust.
 - **curl is locked down.**
   - `-q` comes first, so `~/.curlrc` is ignored.
   - `--noproxy '*'` is set and the proxy variables are removed.
@@ -63,7 +71,9 @@ every other section.
   never sends the whole project or another file. A file outside the project
   root, or one that looks like a secret (`.env`, `*.pem`, `id_rsa`, …),
   contributes only an explicit selection. Paths are sent project-relative.
-  The window shows what was sent, and a checkbox turns editor context off.
+  The window shows what was sent. A checkbox turns editor context off; with
+  it off, Ask sends only the question and Explain Selection sends only the
+  selection.
 
 ## Using it
 

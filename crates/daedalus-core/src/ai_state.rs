@@ -217,7 +217,7 @@ impl AppState {
             return None;
         }
         let ctx = match self.active_tab() {
-            Some(tab) if self.ai.include_context || task == Task::ExplainSelection => {
+            Some(tab) => {
                 let src = LangSource {
                     root: self.project.root.as_deref(),
                     path: tab.path.as_deref(),
@@ -225,9 +225,17 @@ impl AppState {
                     buffer: &tab.buffer,
                     syntax: tab.syntax.as_ref(),
                 };
-                psi_context::build(&src, cfg.max_context_chars as usize)
+                let max = cfg.max_context_chars as usize;
+                if self.ai.include_context {
+                    psi_context::build(&src, max)
+                } else if task == Task::ExplainSelection {
+                    // Context off: the selection the user asks about only.
+                    psi_context::selection_only(&src, max)
+                } else {
+                    psi_context::EditorContext::default()
+                }
             }
-            _ => psi_context::EditorContext::default(),
+            None => psi_context::EditorContext::default(),
         };
         let messages = prompt::messages(&task, &ctx);
         self.ai.last_id += 1;
@@ -408,6 +416,75 @@ mod tests {
         assert!(!s.editors.is_empty());
         assert!(!effects.iter().any(is_ai_effect), "{effects:?}");
         assert!(s.ai.running.is_none());
+    }
+
+    #[test]
+    fn context_off_sends_only_the_selection() {
+        let root =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sample-project");
+        let mut s = AppState::default();
+        s.config.ai.enabled = true;
+        s.apply(Command::OpenProject(root.clone()));
+        s.apply(Command::OpenFile(root.join("src/main.rs")));
+        let text = s.active_tab().unwrap().buffer.rope().to_string();
+        let tab = s.active_tab_mut().unwrap();
+        tab.buffer.set_cursor(0, false);
+        tab.buffer.set_cursor(4, true);
+        let selected = text.chars().take(4).collect::<String>();
+        let ask = |s: &mut AppState, a: AiAction| -> String {
+            let effects = s.apply(Command::Ai(a));
+            match effects.into_iter().find(is_ai_effect) {
+                Some(Command::AiRun(AiEffect::Start { messages, .. })) => {
+                    messages[1].content.clone()
+                }
+                other => panic!("{other:?}"),
+            }
+        };
+        let full = ask(&mut s, AiAction::ExplainSelection);
+        assert!(full.contains("File: src/main.rs"), "{full}");
+        s.apply(Command::Ai(AiAction::ToggleContext));
+        let only = ask(&mut s, AiAction::ExplainSelection);
+        assert!(only.contains(&selected));
+        assert!(!only.contains("File:") && !only.contains("outline") && !only.contains("Imports"));
+        s.apply(Command::Ai(AiAction::SetPrompt("what now?".into())));
+        assert_eq!(ask(&mut s, AiAction::Ask), "what now?");
+    }
+
+    #[test]
+    fn explain_error_sends_the_caret_lines_diagnostic() {
+        let mut s = with_tab("fn main() {\n    let x: u8 = \"a\";\n}\n");
+        s.config.ai.enabled = true;
+        let path = std::path::PathBuf::from("/project/src/main.rs");
+        s.editors[0].path = Some(path.clone());
+        let effects = s.apply(Command::Ai(AiAction::ExplainError));
+        assert!(!effects.iter().any(is_ai_effect));
+        assert!(s.ai.error.as_deref().unwrap().starts_with("No error"));
+        s.apply(Command::Diagnostics {
+            path: path.clone(),
+            items: vec![crate::lsp::Diagnostic {
+                path,
+                line: 1,
+                col: 16,
+                end_line: 1,
+                end_col: 19,
+                unit: crate::lsp::ColumnUnit::Utf16,
+                severity: Severity::Error,
+                message: "mismatched types".into(),
+                source: None,
+                code: None,
+            }],
+        });
+        let tab = s.active_tab_mut().unwrap();
+        tab.buffer.set_cursor(15, false);
+        let effects = s.apply(Command::Ai(AiAction::ExplainError));
+        let Some(Command::AiRun(AiEffect::Start { messages, .. })) =
+            effects.into_iter().find(is_ai_effect)
+        else {
+            panic!("no request");
+        };
+        assert!(messages[1].content.contains("mismatched types"));
+        assert!(messages[1].content.contains("line 2"));
+        assert!(s.ai.question.starts_with("Explain the error on line 2"));
     }
 
     #[test]

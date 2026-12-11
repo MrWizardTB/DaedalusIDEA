@@ -59,6 +59,8 @@ pub enum AiError {
     /// Nothing listens at the address.
     NoServer(String),
     ModelNotFound(String),
+    /// The model runs in a cloud service (Ollama `…-cloud`): refused.
+    CloudModel(String),
     /// The server lists no models.
     NoModels,
     Timeout(u32),
@@ -90,6 +92,11 @@ impl fmt::Display for AiError {
                 f,
                 "Model not found: {m}. Install it (for example `ollama pull {m}`) \
                  or choose another in Settings › AI Assistant (local)."
+            ),
+            Self::CloudModel(m) => write!(
+                f,
+                "Refused model {m}: it runs in a cloud service, not on this computer. \
+                 Choose a local model in Settings › AI Assistant (local)."
             ),
             Self::NoModels => write!(
                 f,

@@ -328,6 +328,11 @@ impl<'t> Client<'t> {
     pub fn resolve_model(&self, cancel: &Cancel) -> Result<String, AiError> {
         let m = self.cfg.model.trim();
         if !m.is_empty() {
+            // A local server can still forward a model to a cloud service
+            // (Ollama's `…-cloud` models run on ollama.com).
+            if is_cloud_model(m) {
+                return Err(AiError::CloudModel(m.to_owned()));
+            }
             return Ok(m.to_owned());
         }
         self.list_models(cancel)?
@@ -506,6 +511,13 @@ fn error_text(body: &str) -> Option<String> {
     })
 }
 
+/// Whether a model name says it runs in a cloud service rather than on
+/// this computer (Ollama's `gpt-oss:120b-cloud`, `…:cloud`).
+pub fn is_cloud_model(name: &str) -> bool {
+    let n = name.trim().to_ascii_lowercase();
+    n.ends_with("-cloud") || n.ends_with(":cloud")
+}
+
 /// Model names from `/api/tags` (`models[].name`) or `/v1/models`
 /// (`data[].id`).
 pub fn parse_models(body: &str) -> Result<Vec<String>, AiError> {
@@ -515,7 +527,10 @@ pub fn parse_models(body: &str) -> Result<Vec<String>, AiError> {
         Some(
             arr?.as_array()?
                 .iter()
+                // Models the server would run elsewhere are not offered.
+                .filter(|m| m.get("remote_host").is_none() && m.get("remote_model").is_none())
                 .filter_map(|m| m.get(key).and_then(Value::as_str).map(str::to_owned))
+                .filter(|n| !is_cloud_model(n))
                 .collect(),
         )
     };
@@ -716,6 +731,24 @@ mod tests {
         let none = Recorder::new(200, &[r#"{"models":[]}"#]);
         let c = Client::new(&on(""), &none).unwrap();
         assert_eq!(c.resolve_model(&Cancel::new()), Err(AiError::NoModels));
+    }
+
+    #[test]
+    fn cloud_models_are_never_used() {
+        let t = Recorder::new(200, &[]);
+        for m in ["gpt-oss:120b-cloud", "qwen3-coder:480b-cloud", "x:cloud"] {
+            let c = Client::new(&on(m), &t).unwrap();
+            let e = c.chat(&user("x"), &Cancel::new(), &mut |_| {}).unwrap_err();
+            assert_eq!(e, AiError::CloudModel(m.into()));
+        }
+        assert!(t.sent.lock().unwrap().is_empty());
+        // Not offered or auto-picked from the server's list either.
+        let list = r#"{"models":[{"name":"big:120b-cloud"},{"name":"remote:1b","remote_host":"https://ollama.com:443","remote_model":"remote"},{"name":"local:1b"}]}"#;
+        assert_eq!(parse_models(list).unwrap(), ["local:1b"]);
+        let t = Recorder::new(200, &[list]);
+        let c = Client::new(&on(""), &t).unwrap();
+        assert_eq!(c.resolve_model(&Cancel::new()).unwrap(), "local:1b");
+        assert!(!is_cloud_model("cloudy:7b"));
     }
 
     #[test]

@@ -253,16 +253,27 @@ fn take_chars(s: &str, n: usize) -> (String, bool) {
 
 /// Build the context for the active editor within `max_chars`.
 pub fn build(src: &dyn ContextSource, max_chars: usize) -> EditorContext {
+    build_with(src, max_chars, true)
+}
+
+/// Only the selection, nothing else of the file (the user turned editor
+/// context off).
+pub fn selection_only(src: &dyn ContextSource, max_chars: usize) -> EditorContext {
+    build_with(src, max_chars, false)
+}
+
+fn build_with(src: &dyn ContextSource, max_chars: usize, file_parts: bool) -> EditorContext {
     let mut ctx = EditorContext::default();
     let lang = src.language_name().to_owned();
     let selection = src.selection();
     let in_project = inside_project(src.project_root(), src.file_path());
     let secret = src.file_path().is_some_and(looks_secret);
-    let may_read_file = in_project.is_some() && !secret;
-    if src.file_path().is_some() && in_project.is_none() {
+    let may_read_file = file_parts && in_project.is_some() && !secret;
+    // (No notes when the user turned file context off.)
+    if file_parts && src.file_path().is_some() && in_project.is_none() {
         ctx.notes
             .push("The file is outside the project: only the selection is sent".into());
-    } else if secret {
+    } else if file_parts && secret {
         ctx.notes
             .push("The file looks like it holds secrets: only the selection is sent".into());
     }
@@ -556,6 +567,18 @@ mod tests {
         // No project at all: the same.
         let src = sample(None, Some(PathBuf::from("/etc/hosts")));
         assert!(build(&src, 10_000).text.is_empty());
+    }
+
+    #[test]
+    fn selection_only_sends_nothing_else() {
+        let (root, file) = project();
+        let mut src = sample(Some(root), Some(file));
+        assert!(selection_only(&src, 10_000).text.is_empty());
+        src.selection = Some(("vec![]".into(), 10..11));
+        let ctx = selection_only(&src, 10_000);
+        assert!(ctx.text.contains("vec![]"));
+        assert!(!ctx.text.contains("HashMap") && !ctx.text.contains("outline"));
+        assert!(ctx.file.is_none());
     }
 
     #[test]
