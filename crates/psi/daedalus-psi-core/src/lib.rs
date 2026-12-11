@@ -26,7 +26,8 @@ mod scope;
 pub mod select;
 
 pub use file::{
-    Ancestors, Children, PsiBuilder, PsiElement, PsiFile, PsiSymbol, PsiVisitor, WalkControl,
+    Ancestors, Children, PsiBuilder, PsiElement, PsiFile, PsiSymbol, PsiVisitor, RawKind,
+    WalkControl,
 };
 pub use kind::PsiKind;
 pub use range::TextRange;

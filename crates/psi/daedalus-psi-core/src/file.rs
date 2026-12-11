@@ -2,6 +2,7 @@
 //! over it. Built with [`PsiBuilder`] (by `daedalus-psi-parser` from a
 //! tree-sitter tree, or by [`crate::lexical`] without a grammar).
 
+use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
 
@@ -29,11 +30,15 @@ impl PsiElement {
 /// Bit flags on an element.
 const BINDING: u8 = 1;
 
+/// An interned raw (grammar) kind of a [`PsiBuilder`] / [`PsiFile`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct RawKind(pub u16);
+
 #[derive(Clone, Debug)]
 struct Node {
     kind: PsiKind,
     flags: u8,
-    raw: &'static str,
+    raw: RawKind,
     range: TextRange,
     name: Option<TextRange>,
     parent: u32,
@@ -54,6 +59,8 @@ pub struct PsiFile {
     version: u64,
     text: Arc<str>,
     nodes: Vec<Node>,
+    /// Raw kind names, indexed by [`RawKind`].
+    raw_kinds: Vec<Box<str>>,
     line_starts: Vec<u32>,
 }
 
@@ -152,8 +159,8 @@ impl PsiFile {
     }
 
     /// The grammar's node kind (`"function_item"`, `"ERROR"`, `"line"`).
-    pub fn raw_kind(&self, e: PsiElement) -> &'static str {
-        self.node(e).raw
+    pub fn raw_kind(&self, e: PsiElement) -> &str {
+        &self.raw_kinds[self.node(e).raw.0 as usize]
     }
 
     pub fn range(&self, e: PsiElement) -> TextRange {
@@ -461,6 +468,7 @@ pub struct PsiBuilder {
     file: PsiFile,
     /// Open elements: (id, last child so far).
     stack: Vec<(u32, u32)>,
+    raw_ids: HashMap<Box<str>, RawKind>,
 }
 
 impl PsiBuilder {
@@ -470,7 +478,7 @@ impl PsiBuilder {
         language: impl Into<String>,
         text: impl Into<Arc<str>>,
         version: u64,
-        root_raw: &'static str,
+        root_raw: &str,
     ) -> Self {
         let text: Arc<str> = text.into();
         let len = u32::try_from(text.len()).unwrap_or(u32::MAX);
@@ -480,9 +488,11 @@ impl PsiBuilder {
                 version,
                 text,
                 nodes: Vec::new(),
+                raw_kinds: Vec::new(),
                 line_starts: Vec::new(),
             },
             stack: Vec::new(),
+            raw_ids: HashMap::new(),
         };
         b.open(PsiKind::File, root_raw, TextRange::new(0, len));
         b
@@ -503,7 +513,25 @@ impl PsiBuilder {
         self.stack.len()
     }
 
-    pub fn open(&mut self, kind: PsiKind, raw: &'static str, range: TextRange) -> PsiElement {
+    /// The id of raw kind name `raw` (interned once per file; cache it to
+    /// skip the lookup, see [`Self::open_raw`]).
+    pub fn intern(&mut self, raw: &str) -> RawKind {
+        if let Some(k) = self.raw_ids.get(raw) {
+            return *k;
+        }
+        let k = RawKind(u16::try_from(self.file.raw_kinds.len()).unwrap_or(u16::MAX));
+        self.file.raw_kinds.push(raw.into());
+        self.raw_ids.insert(raw.into(), k);
+        k
+    }
+
+    pub fn open(&mut self, kind: PsiKind, raw: &str, range: TextRange) -> PsiElement {
+        let raw = self.intern(raw);
+        self.open_raw(kind, raw, range)
+    }
+
+    /// [`Self::open`] with an interned raw kind.
+    pub fn open_raw(&mut self, kind: PsiKind, raw: RawKind, range: TextRange) -> PsiElement {
         let id = self.file.nodes.len() as u32;
         let parent = match self.stack.last_mut() {
             Some((p, last)) => {
@@ -542,7 +570,7 @@ impl PsiBuilder {
     }
 
     /// Open and close an element without children.
-    pub fn leaf(&mut self, kind: PsiKind, raw: &'static str, range: TextRange) -> PsiElement {
+    pub fn leaf(&mut self, kind: PsiKind, raw: &str, range: TextRange) -> PsiElement {
         let e = self.open(kind, raw, range);
         self.close();
         e

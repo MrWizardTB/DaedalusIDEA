@@ -93,17 +93,26 @@ impl<'f> PsiScope<'f> {
     }
 
     /// The element declaring `name` in this scope, as seen from byte
-    /// `offset`: the last binding of the name before `offset`, else a
+    /// `offset`: the last binding of the name before `offset` (not the one
+    /// whose own initializer holds `offset`), else a
     /// declaration of it, else its first binding (a parameter or a name
     /// bound later in a loop). `None` when this scope does not declare it.
     pub fn lookup(&self, name: &str, offset: u32) -> Option<PsiElement> {
         let file = self.file;
         let spelled = |e: &PsiElement| file.name(*e) == Some(name);
         let bindings: Vec<PsiElement> = self.bindings().filter(spelled).collect();
+        // `let x = x + 1`: the right side still sees the earlier `x`.
+        let initialising = |b: PsiElement| {
+            file.parent(b).is_some_and(|p| {
+                file.kind(p) == PsiKind::Variable
+                    && file.range(p).contains(offset)
+                    && !file.range(b).contains_inclusive(offset)
+            })
+        };
         if let Some(b) = bindings
             .iter()
             .rev()
-            .find(|b| file.range(**b).start <= offset)
+            .find(|b| file.range(**b).start <= offset && !initialising(**b))
         {
             return Some(*b);
         }

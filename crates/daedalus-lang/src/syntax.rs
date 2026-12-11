@@ -129,6 +129,12 @@ pub fn has_grammar(lang: Language) -> bool {
     }
 }
 
+/// The tree-sitter grammar of `lang` in this build and edition, behind the
+/// same gate as highlighting (`None` without one). For `daedalus-psi-parser`.
+pub fn ts_language(lang: Language) -> Option<tree_sitter::Language> {
+    config(lang).map(|c| c.language.clone())
+}
+
 fn make_config(lang: Language) -> Option<LangConfig> {
     Some(match lang {
         #[cfg(feature = "grammar-rust")]
