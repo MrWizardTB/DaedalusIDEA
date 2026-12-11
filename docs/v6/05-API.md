@@ -20,7 +20,7 @@ crates. The v5 contracts stay; v6 adds PSI and AI contracts.
 |---|---|
 | `PsiFile` | text + element arena for one file |
 | `PsiElement` | `u32` id into the arena |
-| `PsiKind` | normalized kind (declaration, reference, block, string, comment, …) next to the grammar's raw kind |
+| `PsiKind` | normalized kind (`File`, `Module`, `Function`, `Method`, `Class`, `Struct`, `Enum`, `Interface`, `Impl`, `Field`, `Variable`, `Parameter`, `Import`, `Block`, `Call`, `Identifier`, `StringLiteral`, …; see `kind.rs` on `v6/1-psi-core`) next to the grammar's raw kind |
 | `TextRange` | byte range |
 | `PsiFile::{element_at, identifier_at, ancestors, children, named_descendants, symbols, errors, accept}` | queries; `accept` walks with a `PsiVisitor` |
 | `PsiScope` | bindings and `lookup` |

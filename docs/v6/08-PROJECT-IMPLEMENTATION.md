@@ -1,7 +1,7 @@
 # 08. PROJECT IMPLEMENTATION
 
 Plan for v6, by workstream. Each runs on its own branch in its own worktree;
-the integrator merges them into the v6 line in the order below.
+the integrator merges them into the v6 line. The order and milestones below are a **proposal**; the integrator decides.
 
 | Order | Branch | Delivers | Status |
 |---|---|---|---|
