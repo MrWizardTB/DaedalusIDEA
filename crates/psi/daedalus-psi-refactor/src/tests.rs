@@ -45,7 +45,13 @@ fn rename_locals_exactly() {
 #[test]
 fn rename_across_project_is_heuristic() {
     let _g = all_languages();
-    let root = std::env::temp_dir().join(format!("dd-refactor-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!(
+        "dd-refactor-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
     let lib = "def carve(seed):\n    return seed\n";

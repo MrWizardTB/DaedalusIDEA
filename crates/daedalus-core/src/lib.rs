@@ -35,6 +35,8 @@ pub mod maven;
 pub mod plugins;
 pub mod profiler;
 pub mod psi_search;
+pub mod psi_state;
+pub mod refactor_state;
 pub mod scratch;
 pub mod search;
 pub mod state;
@@ -60,4 +62,8 @@ pub use state::AppState;
 pub use {
     daedalus_psi_core as psi, daedalus_psi_index as psi_index, daedalus_psi_parser as psi_parser,
     daedalus_psi_resolve as psi_resolve,
+};
+pub use {
+    daedalus_psi_inject as psi_inject, daedalus_psi_inspections as psi_inspections,
+    daedalus_psi_refactor as psi_refactor,
 };

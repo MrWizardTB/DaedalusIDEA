@@ -1114,6 +1114,12 @@ pub enum Command {
     /// The PSI stub index of a project is ready (sent by the app layer
     /// after `IndexReady`); Search Everywhere then lists its symbols.
     PsiIndexReady(Box<crate::psi_search::PsiIndexState>),
+    /// Refactor menu: Rename, Extract Variable, Extract Function.
+    Refactor(crate::refactor_state::RefactorAction),
+    /// Inspections of an editor tab finished (on the app's worker).
+    InspectionsDone(Box<crate::psi_state::InspectionsDone>),
+    /// View › Show Breadcrumbs.
+    ToggleBreadcrumbs,
 }
 
 /// FIFO queue of pending commands.
@@ -1144,6 +1150,8 @@ impl Command {
             | Self::Debug(_)
             | Self::LintProject
             | Self::TestProject
+            | Self::Refactor(_)
+            | Self::InspectionsDone(_)
             | Self::Insight(InsightAction::FindUsages) => false,
             _ => true,
         }
