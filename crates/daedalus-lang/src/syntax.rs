@@ -265,7 +265,7 @@ fn hosts_injections(lang: Language) -> bool {
 /// Language of a `<script>` / `<style>` block, from its `lang` / `type`
 /// attribute (`<script lang="ts">`, `<style lang="scss">`); `None` for
 /// blocks that are not code (`<script type="text/template">`).
-fn block_language(
+pub fn block_language(
     element: &str,
     lang_attr: Option<&str>,
     type_attr: Option<&str>,

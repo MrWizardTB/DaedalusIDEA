@@ -48,7 +48,7 @@ impl AppState {
             return;
         };
         tab.sync_syntax();
-        let items = match tab.syntax.as_ref().and_then(|s| s.tree()) {
+        let intentions = match tab.syntax.as_ref().and_then(|s| s.tree()) {
             Some(tree) => daedalus_intentions::available(&daedalus_intentions::Context {
                 language: tab.language,
                 tree,
@@ -57,10 +57,16 @@ impl AppState {
             }),
             None => Vec::new(),
         };
+        // Quick fixes of the inspections at the caret come first.
+        let mut items = self.quick_fixes();
+        items.extend(intentions);
         if items.is_empty() {
             self.report("No intentions at the caret", false);
             return;
         }
+        let Some(tab) = self.active_tab() else {
+            return;
+        };
         let (path, version) = (tab.path.clone(), tab.buffer.version());
         self.intentions = Some(IntentionsPopup {
             items,
@@ -136,6 +142,26 @@ mod tests {
         assert!(s.intentions.is_none());
         s.apply(Command::Intentions(IntentionAction::Apply(Some(0))));
         assert_eq!(text(&s), "fn f() { if a  < b {} }\n");
+    }
+
+    #[test]
+    #[cfg_attr(
+        not(feature = "grammar-rust"),
+        ignore = "needs grammars not in this edition: rust"
+    )]
+    fn quick_fixes_come_first_and_apply_in_one_step() {
+        let _langs = crate::edition::all_languages();
+        let mut s = AppState::default();
+        let src = "use a::b;\nuse a::b;\nfn f() {}\n";
+        rust_tab(&mut s, src, src.rfind("use").unwrap() + 1);
+        s.apply(Command::Intentions(IntentionAction::Open));
+        let p = s.intentions.clone().expect("popup");
+        assert_eq!(p.items[0].id, "duplicate-import");
+        s.apply(Command::Intentions(IntentionAction::Apply(Some(0))));
+        let text = |s: &AppState| s.active_tab().unwrap().buffer.rope().to_string();
+        assert_eq!(text(&s), "use a::b;\nfn f() {}\n");
+        s.apply(Command::Edit(crate::EditorAction::Undo));
+        assert_eq!(text(&s), src);
     }
 
     #[test]

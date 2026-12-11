@@ -10,7 +10,8 @@
 //!   declaration; [`find_usages_across`]: same-named identifiers in other
 //!   indexed files (heuristic).
 //! - [`containers`], [`members`], [`structure`]: the container hierarchy.
-//! - [`resolve_cross_language`]: STUB(v6), always empty.
+//! - [`resolve_cross_language`]: SQL table names in injected SQL → the
+//!   `CREATE TABLE` of the project's `.sql` files (heuristic).
 
 use std::path::{Path, PathBuf};
 
@@ -294,16 +295,73 @@ pub fn structure(file: &PsiFile) -> Vec<HierarchyNode> {
     build(file, &symbols, None)
 }
 
-/// Resolve a name used in one language but declared in another (a
-/// template calling a script, JNI, FFI, …).
-// STUB(v6): needs language injections and per-language export rules
-// (agent A2's injection layer); returns nothing for now.
+/// Resolve a name used in one language but declared in another. For now
+/// one case: a table named in SQL injected into a string literal
+/// (`"SELECT * FROM users"` in Python, Rust, JS/TS, PHP, …) resolves to
+/// the `CREATE TABLE users` statements of the project's `.sql` files
+/// (those in `index`, read from `root`). Heuristic: by name, schema
+/// prefixes ignored, no database connection. `host` is the language
+/// `file` was parsed as.
+// STUB(v6): other cross-language links (templates calling scripts, JNI,
+// FFI, CSS classes used from HTML) are not resolved yet.
 pub fn resolve_cross_language(
-    _file: &PsiFile,
-    _offset: u32,
-    _index: Option<&StubIndex>,
+    file: &PsiFile,
+    host: Language,
+    offset: u32,
+    index: Option<&StubIndex>,
+    root: Option<&Path>,
 ) -> Vec<Definition> {
-    Vec::new()
+    let (Some(index), Some(root)) = (index, root) else {
+        return Vec::new();
+    };
+    let sql = daedalus_psi_inject::sql_language();
+    let Some(inj) = daedalus_psi_inject::injection_at(file, host, offset)
+        .filter(|i| i.language == sql && i.in_string())
+    else {
+        return Vec::new();
+    };
+    let Some(at) = inj.map.to_injected(offset) else {
+        return Vec::new();
+    };
+    let Some(table) = daedalus_psi_inject::sql::table_refs(&inj.text)
+        .into_iter()
+        .find(|t| t.range.contains_inclusive(at))
+    else {
+        return Vec::new();
+    };
+    let name = daedalus_psi_inject::sql::unqualified(&table.text).to_owned();
+    let mut out = Vec::new();
+    for (rel, _) in index.files() {
+        if Language::detect(rel) != sql {
+            continue;
+        }
+        let Ok(text) = std::fs::read_to_string(root.join(rel)) else {
+            continue;
+        };
+        for (n, r) in daedalus_psi_inject::sql::created_tables(&text) {
+            if !n.eq_ignore_ascii_case(&name) {
+                continue;
+            }
+            let line = text[..r.start as usize].matches('\n').count() as u32;
+            out.push(Definition::Indexed {
+                path: rel.to_path_buf(),
+                stub: Stub {
+                    name: n,
+                    kind: PsiKind::Struct,
+                    range: r,
+                    name_range: r,
+                    line,
+                    container: None,
+                },
+                heuristic: true,
+            });
+        }
+    }
+    out.sort_by(|a, b| match (a, b) {
+        (Definition::Indexed { path: x, .. }, Definition::Indexed { path: y, .. }) => x.cmp(y),
+        _ => std::cmp::Ordering::Equal,
+    });
+    out
 }
 
 #[cfg(test)]

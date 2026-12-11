@@ -12,7 +12,8 @@
 //! - `daedalus-ui` talks to `daedalus-core` only and never touches the
 //!   file system, processes or the network itself: it renders state and
 //!   pushes commands.
-//! - The PSI crates (`crates/psi/*`) sit beside the language layer:
+//! - The PSI crates (`crates/psi/*`: core, parser, index, resolve,
+//!   inject, inspections, refactor) sit beside the language layer:
 //!   `daedalus-psi-core` depends on no Daedalus crate (and on no parser or
 //!   database), the others on `daedalus-lang` and each other at most; none
 //!   sees core, services, the UI or egui.
@@ -163,11 +164,14 @@ fn ui_talks_to_core_only_and_has_no_side_effects() {
     );
 }
 
-const PSI_CRATES: [&str; 4] = [
+const PSI_CRATES: [&str; 7] = [
     "psi/daedalus-psi-core",
     "psi/daedalus-psi-parser",
     "psi/daedalus-psi-index",
     "psi/daedalus-psi-resolve",
+    "psi/daedalus-psi-inject",
+    "psi/daedalus-psi-inspections",
+    "psi/daedalus-psi-refactor",
 ];
 
 #[test]

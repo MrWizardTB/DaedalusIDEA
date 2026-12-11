@@ -49,6 +49,8 @@ pub struct EditorTab {
     /// last step made (any other selection starts over).
     expand_stack: Vec<std::ops::Range<usize>>,
     expanded: Option<std::ops::Range<usize>>,
+    /// PSI of this tab, per buffer version (`psi_state`).
+    pub psi: crate::psi_state::TabPsi,
 }
 
 impl EditorTab {
@@ -76,6 +78,7 @@ impl EditorTab {
             lexer,
             expand_stack: Vec::new(),
             expanded: None,
+            psi: Default::default(),
         }
     }
 
@@ -826,6 +829,10 @@ pub struct AppState {
     pub psi_index: Option<crate::psi_search::PsiIndexState>,
     /// Doctor: the edition's tools and what is missing.
     pub doctor: crate::doctor_state::DoctorState,
+    /// The Refactor dialog (name, diff preview).
+    pub refactor: Option<crate::refactor_state::RefactorUi>,
+    /// A refactoring whose closed files are being written.
+    pub(crate) refactor_pending: Option<crate::refactor_state::PendingRefactor>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -1618,6 +1625,12 @@ impl AppState {
             Command::History(a) => self.history_action(a),
             Command::Ai(a) => return self.ai_action(a),
             Command::Intentions(a) => self.intention_action(a),
+            Command::Refactor(a) => self.refactor_action(a),
+            Command::InspectionsDone(done) => self.inspections_done(*done),
+            Command::ToggleBreadcrumbs => {
+                self.config.editor.show_breadcrumbs = !self.config.editor.show_breadcrumbs;
+                self.effects.push(Command::SaveConfig);
+            }
             Command::Find(a) => self.find_action(a),
             Command::Lines(op) => self.line_op(op),
             Command::Maven(a) => self.maven_action(a),
@@ -1653,7 +1666,13 @@ impl AppState {
             },
             Command::InsightResult { seq, result } => self.insight_result(seq, result),
             Command::RenameSymbolInput(v) => self.rename_input(v),
-            Command::FileEditsWritten(result) => self.rename_written(result),
+            Command::FileEditsWritten(result) => {
+                if self.refactor_pending.is_some() {
+                    self.refactor_written(result)
+                } else {
+                    self.rename_written(result)
+                }
+            }
             Command::Diff(a) => self.diff_action(a),
             Command::CompareWithHead => {
                 self.diff_active_tab();
@@ -1875,13 +1894,8 @@ impl AppState {
                     t.exited = Some(message);
                 }
             }
-            Command::Diagnostics { path, items } => {
-                if items.is_empty() {
-                    self.problems.by_file.remove(&path);
-                } else {
-                    self.problems.by_file.insert(path, items);
-                }
-            }
+            // Daedalus' own inspections stay when a server publishes.
+            Command::Diagnostics { path, items } => self.server_diagnostics(path, items),
             Command::LspStatus(s) => self.lsp_status = s,
             Command::ServerState {
                 language,

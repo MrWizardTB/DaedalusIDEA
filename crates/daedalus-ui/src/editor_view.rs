@@ -7,6 +7,7 @@
 use daedalus_core::intellisense::ItemKind;
 use daedalus_core::intentions_state::IntentionAction;
 use daedalus_core::lsp::{self, Diagnostic, Severity};
+use daedalus_core::refactor_state::{RefactorAction, RefactorKind};
 use daedalus_core::state::EditorTab;
 use daedalus_core::syntax::Highlight;
 use daedalus_core::{
@@ -40,13 +41,16 @@ pub fn show(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
         return;
     };
     let tab = &state.editors[active];
-    breadcrumbs(ui, state, tab, bus);
+    if state.config.editor.show_breadcrumbs {
+        breadcrumbs(ui, state, tab, bus);
+    }
     crate::windows::editor::find_bar::show(ui, state, bus);
     let modal_open = state.dialog.is_some()
         || state.search_open
         || state.open_dialog.is_some()
         || state.pending_close.is_some()
-        || state.pending_quit;
+        || state.pending_quit
+        || state.refactor.is_some();
     let opts = ViewOptions {
         minimap: state.config.editor.show_minimap,
         current_line: state.config.editor.highlight_current_line,
@@ -92,7 +96,10 @@ fn breadcrumbs(ui: &mut Ui, state: &AppState, tab: &EditorTab, bus: &mut Command
         }
         None => parts.push((tab.title.clone(), None)),
     }
-    if let Some((_, members)) = crate::windows::structure::members_of(ui, state) {
+    // Named PSI elements around the caret (current PSI), else the outline.
+    if let Some(crumbs) = state.psi_crumbs() {
+        parts.extend(crumbs.into_iter().map(|c| (c.label, Some(c.line))));
+    } else if let Some((_, members)) = crate::windows::structure::members_of(ui, state) {
         let line = tab.buffer.cursor_line_col().line;
         for m in daedalus_core::outline::enclosing(&members, line) {
             parts.push((m.name.clone(), Some(m.line)));
@@ -701,11 +708,15 @@ fn code_area(
 
         // Text.
         let baseline_off = (lh() - font_size() * 1.25) / 2.0;
-        let highlights = match (&tab.syntax, &tab.lexer) {
+        let mut highlights = match (&tab.syntax, &tab.lexer) {
             (Some(s), _) => Some(s.highlight_lines(buf, first..last)),
             (None, Some(l)) => Some(l.highlight_lines(buf, first..last)),
             (None, None) => None,
         };
+        // Injected code (SQL in strings) in its own language's colours.
+        if let Some(h) = highlights.as_mut() {
+            daedalus_core::psi_state::overlay_injections(tab, first..last, h);
+        }
         for l in first..last {
             let hl = highlights.as_ref().map(|h| h[l - first].as_slice());
             let job = line_job(buf.line_content(l), hl, &font);
@@ -1091,9 +1102,19 @@ fn keyboard(ui: &Ui, bus: &mut CommandBus, popups: Popups) {
                 Key::Space if m.command => Some(InsightAction::Complete),
                 Key::B if m.command && !m.shift => Some(InsightAction::GotoDefinition(None)),
                 Key::P if m.command && !m.shift => Some(InsightAction::ParameterInfo),
-                Key::F6 if m.shift && !m.command && !m.alt => Some(InsightAction::RenameSymbol),
                 _ => None,
             };
+            // Shift+F6: Refactor › Rename (the plain server rename where the
+            // Refactor menu is not part of the edition).
+            if *key == Key::F6 && m.shift && !m.command && !m.alt {
+                let refactor = Command::Refactor(RefactorAction::Start(RefactorKind::Rename));
+                bus.push(if refactor.in_edition() {
+                    refactor
+                } else {
+                    Command::Insight(InsightAction::RenameSymbol)
+                });
+                continue;
+            }
             if let Some(a) = insight {
                 bus.push(Command::Insight(a));
                 continue;

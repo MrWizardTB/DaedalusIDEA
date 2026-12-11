@@ -23,6 +23,9 @@ daedalus-psi-core.workspace = true
 daedalus-psi-parser.workspace = true
 daedalus-psi-index.workspace = true
 daedalus-psi-resolve.workspace = true
+daedalus-psi-inject.workspace = true
+daedalus-psi-inspections.workspace = true
+daedalus-psi-refactor.workspace = true
 # Daedalus Academy: only in the Academy edition.
 daedalus-academy = { workspace = true, optional = true }
 

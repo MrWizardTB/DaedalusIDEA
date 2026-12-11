@@ -445,7 +445,7 @@ fn binds(leaf: Node<'_>, stack: &[(Node<'_>, PsiElement)], root: Node<'_>) -> bo
         }
         let k = x.kind();
         if is_binder(k) {
-            if k.contains("assignment") || k.contains("for_") || k.contains("with") {
+            if daedalus_lang::ls_nav::binds_left_side_only(k) {
                 return contains(x.child_by_field_name("left"))
                     || contains(x.child_by_field_name("pattern"))
                     || contains(x.child_by_field_name("alias"));

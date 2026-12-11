@@ -11,6 +11,7 @@ license.workspace = true
 daedalus-psi-core.workspace = true
 daedalus-psi-parser.workspace = true
 daedalus-psi-index.workspace = true
+daedalus-psi-inject.workspace = true
 daedalus-lang.workspace = true
 
 [dev-dependencies]
