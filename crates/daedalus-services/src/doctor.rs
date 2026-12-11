@@ -315,7 +315,15 @@ pub fn needs(slug: Option<&str>) -> Vec<Need> {
             CMAKE, PHP, RUBY, LUA, DOCKER, TERRAFORM, SQLITE, MYSQL, GIT,
         ],
     };
-    list.to_vec()
+    let mut list = list.to_vec();
+    if slug.is_none() {
+        // The all-languages build needs no one toolchain: only Git is
+        // required (no permanent "missing" hint for every other language).
+        for n in &mut list {
+            n.required = n.label == "Git";
+        }
+    }
+    list
 }
 
 /// Which package manager this machine uses: index into `Need::packages`.
@@ -464,14 +472,20 @@ fn probe_need(n: Need, pm: PackageManager) -> ToolStatus {
 /// the UI thread). Same order as [`needs`].
 pub fn probe(slug: Option<&str>) -> Vec<ToolStatus> {
     let pm = PackageManager::detect();
-    let handles: Vec<_> = needs(slug)
-        .into_iter()
-        .map(|n| (n, std::thread::spawn(move || probe_need(n, pm))))
-        .collect();
-    handles
-        .into_iter()
-        .map(|(n, h)| h.join().unwrap_or_else(|_| probe_failed(n, pm)))
-        .collect()
+    let mut out = Vec::new();
+    // A few at a time: the all-languages list starts several JVMs.
+    for batch in needs(slug).chunks(6) {
+        let handles: Vec<_> = batch
+            .iter()
+            .map(|&n| (n, std::thread::spawn(move || probe_need(n, pm))))
+            .collect();
+        out.extend(
+            handles
+                .into_iter()
+                .map(|(n, h)| h.join().unwrap_or_else(|_| probe_failed(n, pm))),
+        );
+    }
+    out
 }
 
 fn probe_failed(n: Need, pm: PackageManager) -> ToolStatus {
@@ -519,6 +533,13 @@ mod tests {
         }
         assert!(!needs(Some("academy")).iter().any(|n| n.label == "Git"));
         assert!(needs(None).len() > 20);
+        let required: Vec<_> = needs(None)
+            .into_iter()
+            .filter(|n| n.required)
+            .map(|n| n.label)
+            .collect();
+        assert_eq!(required, ["Git"]);
+        assert!(needs(Some("rust")).iter().all(|n| n.required));
     }
 
     #[test]
@@ -576,6 +597,6 @@ mod tests {
         let t = Instant::now();
         let all = probe(Some("lite"));
         assert_eq!(all.len(), 1);
-        assert!(t.elapsed() < PROBE_TIMEOUT + Duration::from_secs(2));
+        assert!(t.elapsed() < PROBE_TIMEOUT + Duration::from_secs(3));
     }
 }

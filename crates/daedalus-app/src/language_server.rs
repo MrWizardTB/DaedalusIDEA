@@ -201,7 +201,12 @@ impl LanguageServer {
                             LspEvent::Diagnostics { path, items } => {
                                 out.push(Command::Diagnostics { path, items })
                             }
-                            LspEvent::Status(s) => out.push(self.phase(ServerPhase::Running(s))),
+                            LspEvent::Status(s) => {
+                                // A server reporting progress (an import,
+                                // indexing) is busy, not hung.
+                                self.watchdog.alive();
+                                out.push(self.phase(ServerPhase::Running(s)))
+                            }
                             LspEvent::Insight { seq, result } => {
                                 if self.watchdog.answered(&seq) {
                                     self.watched.remove(&seq);

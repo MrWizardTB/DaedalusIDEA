@@ -3,9 +3,19 @@
 //! A fixture project full of things that execute when a tool touches them
 //! (build.rs, an npm postinstall hook, setup.py, gradlew, a Makefile,
 //! .envrc, a VS Code folder-open task, a planted language server) is
-//! opened; then every effect the open asks for is carried out the way the
-//! app does it. None of them may run anything: the marker file each script
-//! would create must not appear, and the project folder must be unchanged.
+//! opened; then the effects of the open are carried out the way the app
+//! does them (index, Git snapshot). None of them may run anything: the
+//! marker file each script would create must not appear, and the project
+//! folder must be unchanged.
+//!
+//! Language servers are only *resolved* here (they must come from PATH /
+//! the vault / daedalus-ls, never the project), not started. Open gap
+//! (v6): a started server is third-party code with its own defaults;
+//! rust-analyzer runs `build.rs` and proc macros when it loads a Cargo
+//! workspace (`cargo.buildScripts.enable`, `procMacro.enable` default to
+//! true) and jdtls imports Gradle builds. Closing it means passing those
+//! options as false in `LspClient::initialization_options` until the user
+//! trusts the project.
 
 #![cfg(unix)]
 

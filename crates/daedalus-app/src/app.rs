@@ -216,7 +216,10 @@ impl DaedalusApp {
             self.bus.push(Command::CheckForUpdates { manual: false });
         }
         // Which needed tools are missing (status-bar hint; Help › Doctor).
-        self.bus.push(Command::ProbeToolchains);
+        // Off for layout checks and tests, like the update check.
+        if std::env::var_os("DAEDALUS_NO_UPDATE_CHECK").is_none() {
+            self.bus.push(Command::ProbeToolchains);
+        }
         // `DAEDALUS_SHOW=<window title>`: open a window at start-up (layout checks).
         if let Ok(title) = std::env::var("DAEDALUS_SHOW")
             && let Some(w) = daedalus_core::WindowId::ALL

@@ -125,7 +125,23 @@ impl DebugAdapter {
     }
 
     pub fn send(&mut self, msg: &Value) {
-        if self.awaiting.is_none() && msg.get("type").and_then(Value::as_str) == Some("request") {
+        // Execution control may legitimately get no message for a while
+        // (the program runs); every other request is answered promptly.
+        const RUNS_PROGRAM: [&str; 6] = [
+            "continue",
+            "next",
+            "stepIn",
+            "stepOut",
+            "stepBack",
+            "reverseContinue",
+        ];
+        if self.awaiting.is_none()
+            && msg.get("type").and_then(Value::as_str) == Some("request")
+            && !msg
+                .get("command")
+                .and_then(Value::as_str)
+                .is_some_and(|c| RUNS_PROGRAM.contains(&c))
+        {
             self.awaiting = Some(Instant::now());
         }
         let _ = self

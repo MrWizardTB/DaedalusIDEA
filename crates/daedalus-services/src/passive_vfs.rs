@@ -14,6 +14,13 @@
 //! PATH, the toolchain vault or the bundled `daedalus-ls`, never from the
 //! project (`lsp::tests::never_runs_servers_from_the_project`). The
 //! end-to-end check is `daedalus-core/tests/passive_open.rs`.
+//!
+//! Scope: language detection and the branch read go through here. The
+//! tree scan and the index live in `daedalus-lang` (below this crate) and
+//! only read too; run-configuration detection, bookmarks and breakpoints
+//! still use `std::fs` reads directly. STUB(v6): route them through
+//! [`PassiveVfs`]. Gap: a started language server may itself run project
+//! code (rust-analyzer build scripts / proc macros); see the test.
 
 use std::io;
 use std::path::{Component, Path, PathBuf};
