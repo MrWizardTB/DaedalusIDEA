@@ -466,23 +466,9 @@ fn kill_tree(child: &mut Child) {
 }
 
 /// Signal the process group / tree led by `pid` (the caller then kills
-/// `pid` itself).
+/// `pid` itself). Shared with the language-server / debugger supervisor.
 fn kill_tree_pid(pid: u32) {
-    #[cfg(unix)]
-    signal_group(pid);
-    #[cfg(windows)]
-    {
-        // Before `kill`: taskkill finds the tree through the live parent.
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        let _ = daedalus_core::lsp::tool_command("taskkill")
-            .args(["/T", "/F", "/PID", &pid.to_string()])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .creation_flags(CREATE_NO_WINDOW)
-            .status();
-    }
+    daedalus_core::supervisor::kill_tree_pid(pid);
 }
 
 /// Run `launch` to completion and return its combined output; Err when it
@@ -541,64 +527,6 @@ pub fn capture(launch: &Launch, timeout: Duration) -> Result<String, String> {
             timeout.as_secs()
         )),
     }
-}
-
-/// Process group of `pid` ("self" for this process): field 5 of
-/// `/proc/<pid>/stat` on Linux, `ps -o pgid=` where there is no /proc
-/// (macOS, the BSDs).
-#[cfg(unix)]
-fn process_group_of(pid: &str) -> Option<u32> {
-    if let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) {
-        // The command name may contain spaces; fields resume after the last ')'.
-        let rest = stat.get(stat.rfind(')')? + 1..)?;
-        return rest.split_whitespace().nth(2)?.parse().ok();
-    }
-    let pid = if pid == "self" {
-        std::process::id().to_string()
-    } else {
-        pid.to_owned()
-    };
-    let out = daedalus_core::lsp::tool_command("ps")
-        .args(["-o", "pgid=", "-p", &pid])
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
-    String::from_utf8_lossy(&out.stdout).trim().parse().ok()
-}
-
-/// Arguments for `kill` that signal process group `pgid`, or `None` when that
-/// would be unsafe. procps-ng 4.0.4 parses `kill -TERM -<pgid>` as
-/// `kill(-1, SIGTERM)` (every process the user owns, which logs the desktop
-/// out), so the signal goes through `-s` and the group after `--`.
-#[cfg(unix)]
-fn group_kill_args(pgid: u32, own_group: Option<u32>) -> Option<Vec<String>> {
-    if pgid <= 1 || Some(pgid) == own_group {
-        return None;
-    }
-    Some(vec![
-        "-s".into(),
-        "TERM".into(),
-        "--".into(),
-        format!("-{pgid}"),
-    ])
-}
-
-/// SIGTERM the group led by `pid` (cargo and the program it started). Only
-/// signals when `pid` really leads its own group, never our group or -1.
-#[cfg(unix)]
-fn signal_group(pid: u32) {
-    if process_group_of(&pid.to_string()) != Some(pid) {
-        return;
-    }
-    let Some(args) = group_kill_args(pid, process_group_of("self")) else {
-        return;
-    };
-    let _ = daedalus_core::lsp::tool_command("kill")
-        .args(args)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
 }
 
 /// Start `cfg` with piped stdout/stderr and a writable (or file-fed) stdin.
@@ -1018,13 +946,17 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn group_kill_never_targets_everything() {
+        use daedalus_core::supervisor::{group_kill_args, process_group_of};
         assert_eq!(
-            group_kill_args(4242, Some(7)).unwrap(),
+            group_kill_args(4242, Some(7), "TERM").unwrap(),
             ["-s", "TERM", "--", "-4242"]
         );
-        assert!(group_kill_args(0, None).is_none());
-        assert!(group_kill_args(1, None).is_none());
-        assert!(group_kill_args(7, Some(7)).is_none(), "never our own group");
+        assert!(group_kill_args(0, None, "TERM").is_none());
+        assert!(group_kill_args(1, None, "TERM").is_none());
+        assert!(
+            group_kill_args(7, Some(7), "TERM").is_none(),
+            "never our own group"
+        );
         assert!(process_group_of("self").is_some());
     }
 

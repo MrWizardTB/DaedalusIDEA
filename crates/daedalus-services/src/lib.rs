@@ -18,6 +18,7 @@ pub mod run;
 pub mod server_registry;
 pub mod settings;
 pub mod structure;
+pub mod supervisor;
 pub mod terminal;
 pub mod themes;
 pub mod toolchains;

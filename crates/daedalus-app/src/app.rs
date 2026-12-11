@@ -12,7 +12,7 @@ use daedalus_core::state::ServerPhase;
 use daedalus_core::{AppState, Command, CommandBus, Language};
 use egui::{KeyboardShortcut, ViewportCommand};
 
-use crate::language_server::LanguageServer;
+use crate::lsp_supervisor::SupervisedServer;
 use crate::processes::Processes;
 use crate::shift_shift::ShiftShift;
 use crate::sysinfo;
@@ -57,7 +57,7 @@ pub struct DaedalusApp {
     /// Which editor text the Live Edit run's server has been sent.
     live_sync: crate::live_edit_sync::LiveEditSync,
     /// Running language servers, one per server family.
-    lsp: std::collections::BTreeMap<Language, LanguageServer>,
+    lsp: std::collections::BTreeMap<Language, SupervisedServer>,
     /// Commands sent back by one-off background jobs (project creation,
     /// SDK probing).
     jobs_tx: Sender<Command>,
@@ -925,7 +925,7 @@ impl DaedalusApp {
                     return;
                 };
                 let repaint_ctx = ctx.clone();
-                match LanguageServer::start(language, &spec, root, move || {
+                match SupervisedServer::start(language, &spec, root, move || {
                     repaint_ctx.request_repaint()
                 }) {
                     Ok(server) => {
