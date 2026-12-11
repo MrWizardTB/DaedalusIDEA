@@ -451,6 +451,10 @@ mod tests {
             assert!(daedalus_core::plugins::find("dap-gdb").is_none());
             return;
         }
+        if daedalus_core::edition::is_edu() {
+            // The education edition has no debugger (its commands are disabled).
+            return;
+        }
         if find_adapter(AdapterKind::Gdb).is_none() {
             eprintln!("gdb with DAP not installed; skipping");
             return;
