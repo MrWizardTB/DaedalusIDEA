@@ -432,7 +432,7 @@ impl AppState {
             let Some(i) = found else { continue };
             let tab = &mut self.editors[i];
             // Edits were computed for this text.
-            if tab.buffer.rope().to_string() != c.text {
+            if *tab.buffer.rope() != c.text.as_str() {
                 unsaved.push(tab.title.clone());
                 continue;
             }

@@ -1,6 +1,7 @@
 # PSI: Program Structure Interface
 
-A JetBrains-style structural model of source files, in four crates. They sit
+A JetBrains-style structural model of source files, in four core crates
+plus three feature crates (inject, inspections, refactor). They sit
 beside `daedalus-lang`: none of them depends on core, services, the UI or egui
 (`daedalus-core/tests/architecture.rs` checks this). Core re-exports them as
 `daedalus_core::{psi, psi_parser, psi_index, psi_resolve}`.
@@ -98,7 +99,9 @@ count chars (ropey), so convert at the edge: `PsiDocument::char_to_byte` /
   spelling, skipping same-named locals; heuristic).
 - Hierarchy: `containers(file, e)`, `members(file, container)`,
   `structure(file) -> Vec<HierarchyNode>` (methods of `impl T` under `T`).
-- `resolve_cross_language`: STUB(v6), returns nothing.
+- `resolve_cross_language(file, host, offset, index, root)`: a table named in
+  SQL injected into a string resolves to the `CREATE TABLE` of the project's
+  `.sql` files (heuristic); other cross-language links are STUB(v6).
 
 ## Limits (v6.0)
 
@@ -106,4 +109,30 @@ count chars (ropey), so convert at the edge: `PsiDocument::char_to_byte` /
   `x.method()` finds every same-named method or field.
 - Bindings inside complex patterns follow `daedalus_lang::ls_nav` rules (the
   same as the built-in server's rename).
-- Injected languages (`<script>` in HTML, …) are not in the PSI yet.
+- Injections are separate PSI files (`daedalus-psi-inject`), not subtrees of
+  the host's arena.
+
+## daedalus-psi-inject: injected languages
+
+- `find_injections(file, host)`: SQL in string literals (heuristic keyword
+  pair, or a `language=sql` comment on the line before), `<script>` /
+  `<style>` of HTML, Vue and Svelte (`syntax::block_language`), HTML text of
+  PHP. `Injection { language, host_range, text, map: OffsetMap, reason }`:
+  escapes decoded, interpolations (`${x}`, `{x}`, `$x`) become `?`;
+  `OffsetMap::{to_host, to_injected, host_range}`.
+- `parse_injection` (nested `PsiFile`), `highlights` (host byte ranges, behind
+  the edition gate), `sql::{looks_like_sql, table_refs, created_tables}`.
+
+## daedalus-psi-inspections
+
+- `trait Inspection { id, title, severity, check(&PsiFile, &str) }`, `run`,
+  `fixes_at`; 7 built-ins (unused variable / parameter, unreachable code, empty
+  block / catch, duplicate import, shadowed variable, SQL concatenation), quick
+  fixes as byte edits. Core runs them on a worker per tab version
+  (`psi_state`) and merges them into Problems with source `Daedalus`.
+
+## daedalus-psi-refactor
+
+- `rename`, `extract_variable`, `extract_function` → `RefactorPlan { changes:
+  Vec<FileChange { path, edits, text }>, notes, heuristic, select }`;
+  `move_symbol` is STUB(v6). Core `refactor_state` previews and applies them.
