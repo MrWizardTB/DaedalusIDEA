@@ -1,0 +1,20 @@
+[package]
+publish = false
+name = "daedalus-psi-index"
+description = "Stub index for PSI: per-file declarations (name, kind, range, container), fuzzy search across the project, SQLite persistence"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+daedalus-psi-core.workspace = true
+daedalus-psi-parser.workspace = true
+daedalus-lang.workspace = true
+rusqlite.workspace = true
+
+[dev-dependencies]
+daedalus-lang = { workspace = true, features = ["grammar-rust", "grammar-python", "grammar-javascript"] }
+
+[lints]
+workspace = true

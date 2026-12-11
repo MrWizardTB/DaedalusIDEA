@@ -1,0 +1,20 @@
+[package]
+publish = false
+name = "daedalus-psi-parser"
+description = "Builds PSI files from tree-sitter parses (incremental, error-tolerant) with a lexical fallback for languages without a grammar"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+daedalus-psi-core.workspace = true
+daedalus-lang.workspace = true
+ropey.workspace = true
+tree-sitter.workspace = true
+
+[dev-dependencies]
+daedalus-lang = { workspace = true, features = ["grammar-rust", "grammar-python", "grammar-javascript", "grammar-typescript", "grammar-kotlin", "grammar-java", "grammar-go", "grammar-c", "grammar-cpp"] }
+
+[lints]
+workspace = true

@@ -786,6 +786,10 @@ dependencies = [
  "daedalus-history",
  "daedalus-intentions",
  "daedalus-lang",
+ "daedalus-psi-core",
+ "daedalus-psi-index",
+ "daedalus-psi-parser",
+ "daedalus-psi-resolve",
  "daedalus-services",
  "git2",
  "ropey",
@@ -845,6 +849,40 @@ version = "4.1.0"
 dependencies = [
  "serde",
  "toml",
+]
+
+[[package]]
+name = "daedalus-psi-core"
+version = "5.0.0-beta.2"
+
+[[package]]
+name = "daedalus-psi-index"
+version = "5.0.0-beta.2"
+dependencies = [
+ "daedalus-lang",
+ "daedalus-psi-core",
+ "daedalus-psi-parser",
+ "rusqlite",
+]
+
+[[package]]
+name = "daedalus-psi-parser"
+version = "5.0.0-beta.2"
+dependencies = [
+ "daedalus-lang",
+ "daedalus-psi-core",
+ "ropey",
+ "tree-sitter",
+]
+
+[[package]]
+name = "daedalus-psi-resolve"
+version = "5.0.0-beta.2"
+dependencies = [
+ "daedalus-lang",
+ "daedalus-psi-core",
+ "daedalus-psi-index",
+ "daedalus-psi-parser",
 ]
 
 [[package]]

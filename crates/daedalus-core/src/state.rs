@@ -815,6 +815,8 @@ pub struct AppState {
     pub(crate) effects: Vec<Command>,
     /// Files being opened in the background.
     pub(crate) loading_files: Vec<PathBuf>,
+    /// PSI stub index of the open project (Search Everywhere symbols).
+    pub psi_index: Option<crate::psi_search::PsiIndexState>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -974,6 +976,7 @@ impl AppState {
             }
             self.config.touch_recent(&root, &name, unix_now());
             self.index = ProjectIndex::default();
+            self.psi_index = None;
             self.indexing = true;
             self.effects.push(Command::SaveConfig);
             self.effects.push(Command::IndexProject(root));
@@ -1018,6 +1021,7 @@ impl AppState {
         self.cargo = Default::default();
         self.debug = Default::default();
         self.index = ProjectIndex::default();
+        self.psi_index = None;
         self.indexing = false;
         self.loading_files.clear();
         self.status.branch.clear();
@@ -1250,8 +1254,10 @@ impl AppState {
     /// (the UI adds its menu actions).
     pub fn search_candidates(&self) -> Vec<Candidate> {
         let root = &self.index.root;
-        let mut out = Vec::new();
-        for file in &self.index.symbols {
+        let psi = self.psi_symbol_candidates();
+        let mut out = psi.clone().unwrap_or_default();
+        // The outline index until the stub index is built.
+        for file in self.index.symbols.iter().filter(|_| psi.is_none()) {
             let shown = file.path.display().to_string();
             for sym in &file.symbols {
                 let (category, badge, label) = match sym.kind {
@@ -1460,6 +1466,11 @@ impl AppState {
                 }
                 if cmd == Command::SettingsOk {
                     self.close_window(WindowId::Settings);
+                }
+            }
+            Command::PsiIndexReady(psi) => {
+                if Some(&psi.root) == self.project.root.as_ref() {
+                    self.psi_index = Some(*psi);
                 }
             }
             Command::IndexReady(index) => {

@@ -34,6 +34,7 @@ pub mod intentions_state;
 pub mod maven;
 pub mod plugins;
 pub mod profiler;
+pub mod psi_search;
 pub mod scratch;
 pub mod search;
 pub mod state;
@@ -54,3 +55,9 @@ pub use command::{
 pub use language::Language;
 pub use project::{NodeId, NodeKind, ProjectTree};
 pub use state::AppState;
+/// The PSI layer (data model, parser, stub index, resolve), for the UI and
+/// other crates above core.
+pub use {
+    daedalus_psi_core as psi, daedalus_psi_index as psi_index, daedalus_psi_parser as psi_parser,
+    daedalus_psi_resolve as psi_resolve,
+};

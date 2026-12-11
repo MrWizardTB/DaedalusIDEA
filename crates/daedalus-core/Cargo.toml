@@ -19,6 +19,10 @@ daedalus-history.workspace = true
 daedalus-intentions.workspace = true
 # Local AI assistant (off by default; local model servers only).
 daedalus-ai.workspace = true
+daedalus-psi-core.workspace = true
+daedalus-psi-parser.workspace = true
+daedalus-psi-index.workspace = true
+daedalus-psi-resolve.workspace = true
 # Daedalus Academy: only in the Academy edition.
 daedalus-academy = { workspace = true, optional = true }
 

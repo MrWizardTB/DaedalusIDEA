@@ -10,6 +10,10 @@ members = [
     "crates/daedalus-history",
     "crates/daedalus-intentions",
     "crates/ai/daedalus-ai",
+    "crates/psi/daedalus-psi-core",
+    "crates/psi/daedalus-psi-parser",
+    "crates/psi/daedalus-psi-index",
+    "crates/psi/daedalus-psi-resolve",
 ]
 
 [workspace.package]
@@ -27,6 +31,10 @@ daedalus-academy = { path = "crates/daedalus-academy" }
 daedalus-history = { path = "crates/daedalus-history" }
 daedalus-intentions = { path = "crates/daedalus-intentions" }
 daedalus-ai = { path = "crates/ai/daedalus-ai" }
+daedalus-psi-core = { path = "crates/psi/daedalus-psi-core" }
+daedalus-psi-parser = { path = "crates/psi/daedalus-psi-parser" }
+daedalus-psi-index = { path = "crates/psi/daedalus-psi-index" }
+daedalus-psi-resolve = { path = "crates/psi/daedalus-psi-resolve" }
 # Shared plugins (one repo for every IDE, the HUB and Agora): data only.
 daedalus-plugins = { path = "../../AdditionalTools/DaedalusPlugins" }
 eframe = "0.37"
