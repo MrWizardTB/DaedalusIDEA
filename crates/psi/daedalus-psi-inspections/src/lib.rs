@@ -184,10 +184,21 @@ fn is_read(file: &PsiFile, reads: &HashMap<&str, Vec<PsiElement>>, b: PsiElement
     };
     let scope = file.binding_scope(b).unwrap_or(PsiElement::ROOT);
     let python = file.language() == Language::Python.display_name();
-    let Some(cands) = reads.get(name) else {
-        return false;
+    // Rust inline format arguments (`println!("{name}")`, `{name:?}`) and
+    // the like: a string in the scope naming it in braces.
+    let in_format = || {
+        let (a, b) = (format!("{{{name}}}"), format!("{{{name}:"));
+        file.descendants(scope).any(|s| {
+            file.kind(s) == PsiKind::StringLiteral && {
+                let t = file.text_of(s);
+                t.contains(&a) || t.contains(&b)
+            }
+        })
     };
-    cands.iter().any(|c| {
+    let Some(cands) = reads.get(name) else {
+        return in_format();
+    };
+    let read = cands.iter().any(|c| {
         if !file.is_within(*c, scope) {
             return false;
         }
@@ -199,6 +210,18 @@ fn is_read(file: &PsiFile, reads: &HashMap<&str, Vec<PsiElement>>, b: PsiElement
                 file.raw_kind(p).contains("macro") || file.raw_kind(p) == "token_tree"
             }),
         }
+    });
+    read || in_format()
+}
+
+/// Python `global x` / `nonlocal x` in the function: assigning `x` there
+/// changes state outside it.
+fn declared_global(file: &PsiFile, func: PsiElement, name: &str) -> bool {
+    file.descendants(func).any(|d| {
+        matches!(file.raw_kind(d), "global_statement" | "nonlocal_statement")
+            && file
+                .descendants(d)
+                .any(|i| file.kind(i) == PsiKind::Identifier && file.name(i) == Some(name))
     })
 }
 
@@ -288,6 +311,11 @@ impl Inspection for UnusedVariable {
                 .filter(|d| file.kind(*d) == PsiKind::Variable)
                 .count()
                 == 1;
+            let global =
+                enclosing_callable(file, b).is_some_and(|f| declared_global(file, f, name));
+            if global {
+                continue;
+            }
             if bindings == 1 && single && side_effect_free(file, stmt) {
                 fixes.push(QuickFix {
                     title: format!("Remove unused variable '{name}'"),
@@ -521,7 +549,9 @@ impl Inspection for DuplicateImport {
         Severity::Warning
     }
     fn check(&self, file: &PsiFile, text: &str) -> Vec<Problem> {
-        let mut seen: HashMap<String, PsiElement> = HashMap::new();
+        // Per parent: the same `use super::*;` in two modules, or one
+        // `import os` in two functions, are not duplicates.
+        let mut seen: HashMap<(Option<PsiElement>, String), PsiElement> = HashMap::new();
         let mut out = Vec::new();
         for e in file.elements() {
             if file.kind(e) != PsiKind::Import
@@ -536,6 +566,7 @@ impl Inspection for DuplicateImport {
                 .join(" ")
                 .trim_end_matches(';')
                 .to_owned();
+            let key = (file.parent(e), key);
             if let Some(first) = seen.get(&key) {
                 let line = file.line_of(file.range(*first).start) + 1;
                 out.push(Problem {

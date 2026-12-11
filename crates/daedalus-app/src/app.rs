@@ -632,10 +632,8 @@ impl DaedalusApp {
                     .report(format!("Cannot run inspections: {e}"), true);
             }
         }
-        // A large file waits for a pause in typing: look again then.
-        if let Some(tab) = self.state.active_tab()
-            && tab.psi.fresh(tab.buffer.version()).is_none()
-        {
+        // PSI and inspections wait for a pause in typing: look again then.
+        if self.state.psi_pending() {
             ctx.request_repaint_after(daedalus_core::psi_state::IDLE);
         }
     }

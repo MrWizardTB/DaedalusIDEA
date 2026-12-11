@@ -48,6 +48,8 @@ pub struct TabPsi {
     pub inspecting: Option<u64>,
     /// The first time the current (unbuilt) version was seen.
     seen: Option<(u64, Instant)>,
+    /// When `refresh_psi` last rebuilt it (inspections wait for a pause).
+    built_at: Option<Instant>,
 }
 
 impl TabPsi {
@@ -203,12 +205,20 @@ impl AppState {
                 return None;
             }
             build_tab_psi(tab);
+            tab.psi.built_at = Some(now);
         }
         if crate::edition::is_edu() {
             return None;
         }
         let path = tab.path.clone()?;
-        if tab.psi.problems_version == Some(version) || tab.psi.inspecting == Some(version) {
+        // One job per tab at a time, and only once typing pauses.
+        if tab.psi.problems_version == Some(version)
+            || tab.psi.inspecting.is_some()
+            || tab
+                .psi
+                .built_at
+                .is_some_and(|t| now.duration_since(t) < IDLE)
+        {
             return None;
         }
         tab.psi.inspecting = Some(version);
@@ -217,6 +227,19 @@ impl AppState {
             version,
             file: tab.psi.file.clone()?,
         })
+    }
+
+    /// Whether the active tab still waits for its PSI or inspections (the
+    /// app looks again after [`IDLE`]).
+    pub fn psi_pending(&self) -> bool {
+        let Some(tab) = self.active_tab() else {
+            return false;
+        };
+        let v = tab.buffer.version();
+        tab.psi.fresh(v).is_none()
+            || (tab.path.is_some()
+                && !crate::edition::is_edu()
+                && tab.psi.problems_version != Some(v))
     }
 
     /// Inspections finished: keep them if the tab has not changed since,
@@ -229,9 +252,7 @@ impl AppState {
         else {
             return;
         };
-        if tab.psi.inspecting == Some(done.version) {
-            tab.psi.inspecting = None;
-        }
+        tab.psi.inspecting = None;
         if tab.buffer.version() != done.version {
             return;
         }
@@ -384,11 +405,10 @@ mod tests {
         let src =
             "struct Maze;\nimpl Maze {\n    fn solve(&self) {\n        let unused = 1;\n    }\n}\n";
         tab(&mut s, "maze.rs", src, src.find("unused").unwrap());
-        let job = s.refresh_psi(Instant::now()).expect("an inspection job");
-        assert!(
-            s.refresh_psi(Instant::now()).is_none(),
-            "one job per version"
-        );
+        let t0 = Instant::now();
+        assert!(s.refresh_psi(t0).is_none(), "inspections wait for a pause");
+        let job = s.refresh_psi(t0 + IDLE).expect("an inspection job");
+        assert!(s.refresh_psi(t0 + IDLE * 2).is_none(), "one job at a time");
         let crumbs: Vec<String> = s
             .psi_crumbs()
             .unwrap()

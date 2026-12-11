@@ -49,7 +49,8 @@ pub fn show(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
         || state.search_open
         || state.open_dialog.is_some()
         || state.pending_close.is_some()
-        || state.pending_quit;
+        || state.pending_quit
+        || state.refactor.is_some();
     let opts = ViewOptions {
         minimap: state.config.editor.show_minimap,
         current_line: state.config.editor.highlight_current_line,

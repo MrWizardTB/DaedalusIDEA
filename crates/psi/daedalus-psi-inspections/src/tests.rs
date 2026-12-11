@@ -129,6 +129,28 @@ fn js_ts_java_go() {
 }
 
 #[test]
+fn no_false_positives_that_would_break_builds() {
+    let _g = all_languages();
+    // The same import in two modules / functions.
+    let src = "mod a {\n    use super::*;\n}\nmod tests {\n    use super::*;\n}\n";
+    assert!(of(&problems(Language::Rust, src), "duplicate-import").is_empty());
+    let src = "def f():\n    import os\n    return os\n\ndef g():\n    import os\n    return os\n";
+    assert!(of(&problems(Language::Python, src), "duplicate-import").is_empty());
+    // Rust inline format arguments read the variable.
+    let src = "fn f(n: u32) {\n    let name = \"x\";\n    println!(\"{name} {n:?}\");\n}\n";
+    let ps = problems(Language::Rust, src);
+    assert!(of(&ps, "unused-variable").is_empty(), "{:?}", ids(&ps, src));
+    assert!(
+        of(&ps, "unused-parameter").is_empty(),
+        "{:?}",
+        ids(&ps, src)
+    );
+    // `global x`: assigning it is not a dead local.
+    let src = "count = 0\ndef bump():\n    global count\n    count = 1\n";
+    assert!(of(&problems(Language::Python, src), "unused-variable").is_empty());
+}
+
+#[test]
 fn every_inspection_has_an_id_and_title() {
     let mut seen = std::collections::HashSet::new();
     for i in all() {
