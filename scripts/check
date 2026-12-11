@@ -5,7 +5,10 @@
 #   tests     the whole test suite of this edition
 #   licences  cargo-deny: licences, bans, sources, advisories (deny.toml)
 #   audit     cargo-audit: known vulnerabilities in Cargo.lock
-# Usage: scripts/check [--quick]   (--quick skips the tests)
+# Usage: scripts/check [--quick]          (--quick skips the tests)
+#        scripts/check --edition <slug>   one edition as CI checks it: clippy
+#                                          -D warnings + core/lang tests
+#                                          (slugs: products/products.tsv)
 set -uo pipefail
 cd "$(dirname "$0")/.."
 S=scripts/cargo-safe
@@ -26,6 +29,14 @@ tool() {  # tool <cargo-subcommand>: installed?
 }
 # Every .rs under platform/, lang/, academy/, as CI checks it (course sources included).
 fmt_all() { find platform lang academy -name '*.rs' -not -path '*/fixtures/*' -print0 | xargs -0 rustfmt --edition 2024 --check; }
+if [[ "${1:-}" == --edition ]]; then
+    slug=${2:?usage: scripts/check --edition <slug>}
+    awk -F'\t' '!/^#/ && NF { print $2 }' products/products.tsv | grep -qx "$slug" \
+        || { echo "unknown edition '$slug' (products/products.tsv)" >&2; exit 2; }
+    step lints $S clippy -q -p daedalus-app --no-default-features --features "edition-$slug" -- -D warnings
+    step tests $S test -q -p daedalus-core -p daedalus-lang --no-default-features --features "daedalus-core/edition-$slug"
+    exit $fail
+fi
 step format fmt_all
 step lints $S clippy -q --all-targets -- -D warnings
 [[ "${1:-}" == --quick ]] || step tests $S test -q --no-fail-fast
