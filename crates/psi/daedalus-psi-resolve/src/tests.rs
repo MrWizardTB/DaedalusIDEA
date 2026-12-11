@@ -181,7 +181,60 @@ fn cross_file_through_the_index() {
         .collect();
     assert_eq!(at, [("main.py".into(), 0), ("main.py".into(), 3)]);
     assert!(uses.iter().all(|u| u.heuristic));
-    assert!(resolve_cross_language(&f, 0, Some(&idx)).is_empty());
+    assert!(resolve_cross_language(&f, Language::Python, 0, Some(&idx), Some(&root)).is_empty());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn sql_tables_in_strings_resolve_to_create_table() {
+    let _g = all_languages();
+    let root = tmp("sqlx");
+    std::fs::create_dir_all(root.join("db")).unwrap();
+    std::fs::write(
+        root.join("db/schema.sql"),
+        "-- schema\nCREATE TABLE users (id INTEGER PRIMARY KEY);\nCREATE TABLE IF NOT EXISTS orders (id int);\n",
+    )
+    .unwrap();
+    let app = "def load(db):\n    return db.execute(\"SELECT * FROM users JOIN orders ON 1\")\n";
+    std::fs::write(root.join("app.py"), app).unwrap();
+    let files = ["db/schema.sql", "app.py"].map(PathBuf::from);
+    let mut idx = StubIndex::new();
+    idx.refresh(
+        &root,
+        files.iter().map(PathBuf::as_path),
+        &AtomicBool::new(false),
+    );
+    assert!(
+        idx.get(Path::new("db/schema.sql")).is_some(),
+        "SQL is indexed"
+    );
+    let f = parse(Language::Python, app);
+    let at = |needle: &str| app.find(needle).unwrap() as u32 + 1;
+    let d = resolve_cross_language(&f, Language::Python, at("users"), Some(&idx), Some(&root));
+    assert_eq!(d.len(), 1, "{d:?}");
+    let Definition::Indexed {
+        path,
+        stub,
+        heuristic,
+    } = &d[0]
+    else {
+        panic!("{d:?}")
+    };
+    assert_eq!(
+        (path.as_path(), stub.name.as_str(), stub.line, *heuristic),
+        (Path::new("db/schema.sql"), "users", 1, true)
+    );
+    let d = resolve_cross_language(&f, Language::Python, at("orders"), Some(&idx), Some(&root));
+    assert!(matches!(&d[..], [Definition::Indexed { stub, .. }] if stub.line == 2));
+    // Not on a table name, or not in SQL: nothing.
+    assert!(
+        resolve_cross_language(&f, Language::Python, at("JOIN"), Some(&idx), Some(&root))
+            .is_empty()
+    );
+    assert!(
+        resolve_cross_language(&f, Language::Python, at("load"), Some(&idx), Some(&root))
+            .is_empty()
+    );
     let _ = std::fs::remove_dir_all(&root);
 }
 

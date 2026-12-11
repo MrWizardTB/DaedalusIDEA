@@ -14,6 +14,9 @@ members = [
     "crates/psi/daedalus-psi-parser",
     "crates/psi/daedalus-psi-index",
     "crates/psi/daedalus-psi-resolve",
+    "crates/psi/daedalus-psi-inject",
+    "crates/psi/daedalus-psi-inspections",
+    "crates/psi/daedalus-psi-refactor",
 ]
 
 [workspace.package]
@@ -35,6 +38,9 @@ daedalus-psi-core = { path = "crates/psi/daedalus-psi-core" }
 daedalus-psi-parser = { path = "crates/psi/daedalus-psi-parser" }
 daedalus-psi-index = { path = "crates/psi/daedalus-psi-index" }
 daedalus-psi-resolve = { path = "crates/psi/daedalus-psi-resolve" }
+daedalus-psi-inject = { path = "crates/psi/daedalus-psi-inject" }
+daedalus-psi-inspections = { path = "crates/psi/daedalus-psi-inspections" }
+daedalus-psi-refactor = { path = "crates/psi/daedalus-psi-refactor" }
 # Shared plugins (one repo for every IDE, the HUB and Agora): data only.
 daedalus-plugins = { path = "../../AdditionalTools/DaedalusPlugins" }
 eframe = "0.37"

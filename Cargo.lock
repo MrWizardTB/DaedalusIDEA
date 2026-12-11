@@ -866,6 +866,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "daedalus-psi-inject"
+version = "5.0.0-beta.2"
+dependencies = [
+ "daedalus-lang",
+ "daedalus-psi-core",
+ "daedalus-psi-parser",
+]
+
+[[package]]
+name = "daedalus-psi-inspections"
+version = "5.0.0-beta.2"
+dependencies = [
+ "daedalus-lang",
+ "daedalus-psi-core",
+ "daedalus-psi-inject",
+ "daedalus-psi-parser",
+ "daedalus-psi-resolve",
+]
+
+[[package]]
 name = "daedalus-psi-parser"
 version = "5.0.0-beta.2"
 dependencies = [
@@ -876,12 +896,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "daedalus-psi-refactor"
+version = "5.0.0-beta.2"
+dependencies = [
+ "daedalus-lang",
+ "daedalus-psi-core",
+ "daedalus-psi-index",
+ "daedalus-psi-parser",
+ "daedalus-psi-resolve",
+]
+
+[[package]]
 name = "daedalus-psi-resolve"
 version = "5.0.0-beta.2"
 dependencies = [
  "daedalus-lang",
  "daedalus-psi-core",
  "daedalus-psi-index",
+ "daedalus-psi-inject",
  "daedalus-psi-parser",
 ]
 
