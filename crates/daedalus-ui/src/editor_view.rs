@@ -281,7 +281,12 @@ fn empty_editor(ui: &mut Ui, bus: &mut CommandBus) {
     if !compact {
         let mark = Rect::from_center_size(pos2(cx, y + 32.0), vec2(64.0, 64.0));
         p.circle_filled(mark.center(), 40.0, theme::accent_tint(14));
-        icons::paint(&p, mark.shrink(8.0), Icon::Logo, theme::accent_tint(210));
+        icons::paint(
+            &p,
+            mark.shrink(8.0),
+            Icon::LogoMono,
+            theme::accent_tint(210),
+        );
         y += 64.0 + 16.0;
         p.text(
             pos2(cx, y + 11.0),

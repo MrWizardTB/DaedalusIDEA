@@ -1,169 +1,170 @@
 #!/usr/bin/env python3
-"""Draw the app icon (the in-app logo from ui/icons.rs on a dark tile).
+"""Draw the app icon: the Daedalus Labyrinth Tile.
 
-Writes editions/default/icons/daedalus.svg, daedalus-{16..1024}.png and
-daedalus.ico. Run again only when the logo changes; the outputs are
-committed so packaging needs no image tools. Needs Pillow.
+The shapes come from the brand kit (DaedalusIDEs/media/brand/build.py, also
+web/site/src/lib/labyrinth.ts): a rounded tile, the one path through the
+maze, and its centre. Sizes of 32 px and below use the kit's small cut (one
+ring, bigger centre). Colours follow media/brand/kit/BRAND.md:
+  default (all languages)  Night tile, Stone path, Gold centre
+  an edition               tile in the edition accent; path and centre in Ink,
+                           or #F5F1E8 when the accent is dark (the kit's
+                           editions/ set; no badges, colour tells them apart)
 
-Editions (packaging/editions.tsv) get the same logo in their accent:
-  make-icons.py --editions        writes crates/daedalus-ui/assets/icons/editions/<slug>.svg
-  make-icons.py '#4C9AFF' DIR web writes the PNG/ICO/SVG set for one accent into DIR
-                                  (used by the packaging scripts)
+Outputs are committed so packaging needs no image tools; only Pillow is
+needed to run it (the packaging scripts call it with `python3 -I`).
+
+  make-icons.py                       editions/default/icons (Night/Stone/Gold)
+  make-icons.py --editions            editions/<slug>/icons for every row of
+                                      packaging/editions.tsv, plus
+                                      crates/daedalus-ui/assets/icons/editions/<slug>.svg
+  make-icons.py ACCENT DIR [SLUG]     daedalus.svg, daedalus-<n>.png, daedalus.ico
+                                      for one accent into DIR (packaging)
+  make-icons.py --brand ACCENT DIR    the brand/ layout: icon.svg, icon-<n>.png,
+                                      icon.png (1024), icon.ico
+ACCENT may be `default` for the Night/Stone/Gold tile.
 """
+import re
 import sys
 from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-OUT = Path(__file__).resolve().parent.parent / "editions" / "default" / "icons"
-BG = (30, 31, 34, 255)        # theme BG_EDITOR-like dark tile
-ACCENT = (224, 164, 88, 255)  # theme::ACCENT #E0A458
-FAINT = (224, 164, 88, 128)
-ACCENT_HEX = "#E0A458"
 ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "editions" / "default" / "icons"
+
+# ---- the mark (viewBox 0 0 256 256), copied from the brand kit -------------
+TILE = (16, 16, 240, 240, 52)  # x0, y0, x1, y1, corner radius
+TILE_D = "M68 16 H188 A52 52 0 0 1 240 68 V188 A52 52 0 0 1 188 240 H68 A52 52 0 0 1 16 188 V68 A52 52 0 0 1 68 16 Z"
+MAZE = "M187 69 L187 187 L105 187 L105 105 L151 105 L151 151 L128 151 L119 151 L119 169 L169 169 L169 87 L87 87 L87 205 L205 205 L205 51 L51 51 L51 196 L51 205 L69 205 L69 69 Z"
+MAZE_SMALL = "M170 86 L170 170 L124 170 L110 170 L110 198 L198 198 L198 58 L58 58 L58 184 L58 198 L86 198 L86 86 Z"
+DOT, DOT_SMALL = ((128, 128), 11), ((128, 128), 19)
+SMALL_MAX = 32  # the small cut is for 32 px and smaller
+
+NIGHT, STONE, GOLD = "#0B1120", "#ECE6D8", "#E8B04B"
+INK, LIGHT = "#0E1622", "#F5F1E8"
+
+# Current colours: tile, path, centre.
+COLOURS = (NIGHT, STONE, GOLD)
+SIZES = [16, 32, 48, 64, 128, 256, 512, 1024]
 
 
-# Corner badge per edition slug, so icons differ in more than colour.
-BADGES = {"web": "WEB", "java": "JAVA", "cs": "C#", "c": "C", "cpp": "C++", "asm": "ASM",
-          "rust": "RS", "python": "PY", "ruby": "RB", "lua": "LUA", "go": "GO",
-          "embedded": "EMB", "functional": "FN", "mobile": "APP", "devops": "OPS", "lite": "LT"}
-BADGE = ""
-
-
-def set_badge(slug: str) -> None:
-    global BADGE
-    BADGE = BADGES.get(slug, "")
+def ink_on(hex_: str) -> str:
+    """The kit's rule for the path on an app tile (same as the site's inkOn())."""
+    n = int(hex_[1:], 16)
+    r, g, b = n >> 16 & 255, n >> 8 & 255, n & 255
+    return INK if 0.2126 * r + 0.7152 * g + 0.0722 * b > 140 else LIGHT
 
 
 def set_accent(hex_: str) -> None:
-    global ACCENT, FAINT, ACCENT_HEX
-    r, g, b = (int(hex_[i:i + 2], 16) for i in (1, 3, 5))
-    ACCENT, FAINT, ACCENT_HEX = (r, g, b, 255), (r, g, b, 128), hex_.upper()
+    """`default` (or empty) selects the master tile; otherwise an app tile."""
+    global COLOURS
+    if not hex_ or hex_.lower() == "default":
+        COLOURS = (NIGHT, STONE, GOLD)
+    else:
+        hex_ = hex_.upper()
+        COLOURS = (hex_, ink_on(hex_), ink_on(hex_))
 
 
-def quad(p0, p1, p2, n=24):
-    """Points of a quadratic Bezier."""
-    return [
-        (
-            (1 - t) ** 2 * p0[0] + 2 * (1 - t) * t * p1[0] + t * t * p2[0],
-            (1 - t) ** 2 * p0[1] + 2 * (1 - t) * t * p1[1] + t * t * p2[1],
-        )
-        for t in (i / n for i in range(n + 1))
-    ]
+def polygon(d: str) -> list[tuple[float, float]]:
+    """Vertices of an M/L/Z path."""
+    nums = [float(v) for v in re.findall(r"-?\d+(?:\.\d+)?", d)]
+    return list(zip(nums[0::2], nums[1::2]))
 
 
-# The logo in its 24-unit box (same coordinates as icons.rs).
-D_PATH = (
-    [(6, 17), (6, 7), (14, 7)]
-    + quad((14, 7), (18, 7), (18, 11))[1:]
-    + quad((18, 11), (18, 15), (14, 15))[1:]
-    + [(10, 15), (10, 11)]
-)
+def rgba(hex_: str) -> tuple[int, int, int, int]:
+    return (int(hex_[1:3], 16), int(hex_[3:5], 16), int(hex_[5:7], 16), 255)
 
 
 def draw(size: int) -> Image.Image:
-    ss = 4  # supersample for smooth edges
+    small = size <= SMALL_MAX
+    ss = 8 if size <= 64 else 4  # supersample for smooth edges
     s = size * ss
+    k = s / 256
+    tile, path, centre = (rgba(c) for c in COLOURS)
     img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    pad = s * 0.06
-    d.rounded_rectangle([pad, pad, s - pad, s - pad], radius=s * 0.2, fill=BG)
-    # Map the 24-unit logo box into the tile with a margin.
-    box0, box = s * 0.16, s * 0.68 / 20  # logo spans units 2..22
-    pt = lambda x, y: (box0 + (x - 2) * box, box0 + (y - 2) * box)
-    w = lambda units: max(1, round(units * box))
-    d.rounded_rectangle([pt(2, 2), pt(22, 22)], radius=4 * box, outline=ACCENT, width=w(1.4))
-    pts = [pt(*p) for p in D_PATH]
-    r = w(1.8) / 2
-    d.line(pts, fill=ACCENT, width=w(1.8))
-    for x, y in pts:  # round joints and caps
-        d.ellipse([x - r, y - r, x + r, y + r], fill=ACCENT)
-    for a, b in (((4, 4), (9, 9)), ((20, 4), (15, 9))):
-        d.line([pt(*a), pt(*b)], fill=FAINT, width=w(1.0))
-    if BADGE and size >= 32:
-        badge(img, s)
+    x0, y0, x1, y1, r = TILE
+    d.rounded_rectangle([x0 * k, y0 * k, x1 * k, y1 * k], radius=r * k, fill=tile)
+    d.polygon([(x * k, y * k) for x, y in polygon(MAZE_SMALL if small else MAZE)], fill=path)
+    (cx, cy), cr = DOT_SMALL if small else DOT
+    d.ellipse([(cx - cr) * k, (cy - cr) * k, (cx + cr) * k, (cy + cr) * k], fill=centre)
     return img.resize((size, size), Image.LANCZOS)
 
 
-def badge(im: Image.Image, size: int) -> None:
-    from PIL import ImageFont
-    s = size
-    try:
-        font = ImageFont.load_default(size=max(8, int(s * 0.2)))
-    except TypeError:  # Pillow < 10.1: no scalable default font
-        return
-    d = ImageDraw.Draw(im)
-    x0, y0, x1, y1 = d.textbbox((0, 0), BADGE, font=font)
-    w, h = x1 - x0, y1 - y0
-    px, py = s * 0.05, s * 0.035
-    bx1, by1 = s * 0.97, s * 0.97
-    bx0, by0 = bx1 - w - 2 * px, by1 - h - 2 * py
-    d.rounded_rectangle([bx0, by0, bx1, by1], radius=s * 0.06, fill=ACCENT)
-    d.text((bx0 + px - x0, by0 + py - y0), BADGE, font=font, fill=BG)
-
-
-def svg_badge() -> str:
-    if not BADGE:
-        return ""
-    w = 2.2 + 3.0 * len(BADGE)
-    return (f'\n  <rect x="{24.8 - w:.1f}" y="18.6" width="{w:.1f}" height="6" rx="1.5" fill="{ACCENT_HEX}"/>'
-            f'\n  <text x="{24.8 - w / 2:.1f}" y="23.1" font-family="sans-serif" font-size="4.6"'
-            f' font-weight="700" text-anchor="middle" fill="#1E1F22">{BADGE.replace("&", "&amp;")}</text>')
-
-
-def svg() -> str:
-    path = " ".join(
-        ("M" if i == 0 else "L") + f"{x:.2f} {y:.2f}" for i, (x, y) in enumerate(D_PATH)
+def svg(small: bool = False, title: str = "Daedalus") -> str:
+    tile, path, centre = COLOURS
+    (cx, cy), r = DOT_SMALL if small else DOT
+    dot = f"M{cx - r} {cy} A{r} {r} 0 1 0 {cx + r} {cy} A{r} {r} 0 1 0 {cx - r} {cy} Z"
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="512" height="512"'
+        f' role="img" aria-label="{title}"><title>{title}</title>'
+        f'<path fill="{tile}" d="{TILE_D}"/>'
+        f'<path fill="{path}" d="{MAZE_SMALL if small else MAZE}"/>'
+        f'<path fill="{centre}" d="{dot}"/></svg>\n'
     )
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="512" height="512">
-  <rect x="-1.5" y="-1.5" width="27" height="27" rx="5.5" fill="#1E1F22"/>
-  <g fill="none" stroke="{ACCENT_HEX}" stroke-linecap="round" stroke-linejoin="round">
-    <rect x="2" y="2" width="20" height="20" rx="4" stroke-width="1.4"/>
-    <path d="{path}" stroke-width="1.8"/>
-    <path d="M4 4 L9 9 M20 4 L15 9" stroke-width="1" stroke-opacity="0.5"/>
-  </g>{svg_badge()}
-</svg>
-"""
 
 
-def write_set(out: Path) -> None:
+def write_ico(images: dict[int, Image.Image], path: Path) -> None:
+    """ICO with each size drawn on its own (16/32 get the small cut)."""
+    sizes = [n for n in (16, 32, 48, 64, 128, 256) if n in images]
+    big = images[256]
+    big.save(path, format="ICO", sizes=[(n, n) for n in sizes],
+             append_images=[images[n] for n in sizes if n != 256])
+
+
+def write_set(out: Path, name: str = "daedalus", title: str = "Daedalus") -> None:
     out.mkdir(parents=True, exist_ok=True)
-    (out / "daedalus.svg").write_text(svg())
-    sizes = [16, 32, 48, 64, 128, 256, 512, 1024]
-    images = {n: draw(n) for n in sizes}
+    (out / f"{name}.svg").write_text(svg(title=title))
+    images = {n: draw(n) for n in SIZES}
     for n, im in images.items():
-        im.save(out / f"daedalus-{n}.png")
-    images[256].save(out / "daedalus.ico", sizes=[(n, n) for n in (16, 32, 48, 64, 128, 256)])
+        im.save(out / f"{name}-{n}.png")
+    write_ico(images, out / f"{name}.ico")
 
 
-def editions() -> None:
-    out = ROOT / "crates/daedalus-ui/assets/icons/editions"
+def write_brand(out: Path, title: str = "Daedalus") -> None:
+    """The release repos' brand/ layout."""
     out.mkdir(parents=True, exist_ok=True)
+    (out / "icon.svg").write_text(svg(title=title))
+    (out / "icon-small.svg").write_text(svg(small=True, title=title))
+    images = {n: draw(n) for n in sorted(set(SIZES + [24]))}
+    for n, im in images.items():
+        im.save(out / f"icon-{n}.png")
+    images[1024].save(out / "icon.png")
+    write_ico(images, out / "icon.ico")
+
+
+def tsv_rows():
     for line in (ROOT / "packaging/editions.tsv").read_text().splitlines():
         if not line.strip() or line.startswith("#"):
             continue
         f = line.split("\t")
-        set_accent(f[4])
-        set_badge(f[1])
-        (out / f"{f[1]}.svg").write_text(svg())
-    print(f"edition icons written to {out}")
+        yield f[1], f[2], f[4]  # slug, product, accent
+
+
+def editions() -> None:
+    assets = ROOT / "crates/daedalus-ui/assets/icons/editions"
+    assets.mkdir(parents=True, exist_ok=True)
+    for slug, product, accent in tsv_rows():
+        set_accent(accent)
+        (assets / f"{slug}.svg").write_text(svg(title=product))
+        write_set(ROOT / "editions" / slug / "icons", title=product)
+    print(f"edition icons written to {assets} and editions/<slug>/icons")
 
 
 def main() -> None:
-    if sys.argv[1:] == ["--editions"]:
+    args = sys.argv[1:]
+    if args == ["--editions"]:
         return editions()
-    if len(sys.argv) in (3, 4):  # ACCENT DIR [SLUG]
-        set_accent(sys.argv[1])
-        set_badge(sys.argv[3] if len(sys.argv) == 4 else "")
-        write_set(Path(sys.argv[2]))
-        return print(f"icons ({ACCENT_HEX}) written to {sys.argv[2]}")
-    OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / "daedalus.svg").write_text(svg())
-    sizes = [16, 32, 48, 64, 128, 256, 512, 1024]
-    images = {n: draw(n) for n in sizes}
-    for n, im in images.items():
-        im.save(OUT / f"daedalus-{n}.png")
-    images[256].save(OUT / "daedalus.ico", sizes=[(n, n) for n in (16, 32, 48, 64, 128, 256)])
+    if args[:1] == ["--brand"] and len(args) in (3, 4):
+        set_accent(args[1])
+        write_brand(Path(args[2]), args[3] if len(args) == 4 else "Daedalus")
+        return print(f"brand icons ({COLOURS[0]}) written to {args[2]}")
+    if len(args) in (2, 3):  # ACCENT DIR [SLUG]
+        set_accent(args[0])
+        write_set(Path(args[1]))
+        return print(f"icons ({COLOURS[0]}) written to {args[1]}")
+    set_accent("default")
+    write_set(OUT)
     print(f"icons written to {OUT}")
 
 
