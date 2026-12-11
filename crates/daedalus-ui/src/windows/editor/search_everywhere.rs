@@ -42,7 +42,10 @@ fn category(st: &SearchState) -> Category {
 
 /// A cheap fingerprint of the searchable data.
 fn generation(state: &AppState) -> usize {
-    state.index.files.len() * 31 + state.index.symbols.len() * 7 + state.editors.len()
+    state.index.files.len() * 31
+        + state.index.symbols.len() * 7
+        + state.editors.len()
+        + state.psi_index_generation()
 }
 
 /// Common actions offered before anything is typed: (menu path, label).

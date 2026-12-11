@@ -6,11 +6,12 @@ use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::process::{Child, ChildStdin, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc::{Receiver, Sender, TryRecvError};
+use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use daedalus_core::Command;
+use daedalus_core::ordered_console::{self, OrderCheck, Seq, SeqSender};
 use daedalus_core::run::{Launch, OutputStream, RunInput};
 use portable_pty::{CommandBuilder, MasterPty, PtySize, native_pty_system};
 
@@ -89,7 +90,12 @@ enum RunStdin {
 struct RunProcess {
     child: Arc<Mutex<RunChild>>,
     stdin: RunStdin,
-    rx: Receiver<RunEvent>,
+    /// stdout, stderr, echoed input and the exit, numbered when read (or
+    /// written) from one clock, so they arrive in chronological order.
+    rx: Receiver<Seq<RunEvent>>,
+    order: OrderCheck,
+    /// Queues the echo of typed input (pipes) in the same sequence.
+    echo: SeqSender<RunEvent>,
     started: Instant,
     stopped: bool,
 }
@@ -128,7 +134,7 @@ impl Processes {
         cfg: &Launch,
         repaint: impl Fn() + Send + Sync + 'static,
     ) -> Result<(), String> {
-        let (tx, rx) = std::sync::mpsc::channel();
+        let (tx, rx) = ordered_console::channel();
         let repaint: Arc<dyn Fn() + Send + Sync> = Arc::new(repaint);
         // Readers still running; the exit is reported once they are done.
         let readers = Arc::new(AtomicUsize::new(0));
@@ -138,6 +144,7 @@ impl Processes {
         };
         let child = Arc::new(Mutex::new(child));
         let waiter = child.clone();
+        let echo = tx.clone();
         std::thread::Builder::new()
             .name("daedalus-run-wait".into())
             .spawn(move || {
@@ -164,6 +171,8 @@ impl Processes {
             child,
             stdin,
             rx,
+            order: OrderCheck::default(),
+            echo,
             started: Instant::now(),
             stopped: false,
         });
@@ -228,7 +237,24 @@ impl Processes {
         };
         let ok = match &mut run.stdin {
             RunStdin::None => true,
-            RunStdin::Pipe(w) => w.write_all(bytes).and_then(|_| w.flush()).is_ok(),
+            RunStdin::Pipe(w) => {
+                let ok = w.write_all(bytes).and_then(|_| w.flush()).is_ok();
+                if ok {
+                    // Echo what was sent, numbered now: after the output
+                    // read before it, before the output it causes.
+                    let text = String::from_utf8_lossy(bytes);
+                    let text = text.strip_suffix('\n').unwrap_or(&text);
+                    if !bytes.is_empty() {
+                        for line in text.split('\n') {
+                            let _ = run.echo.send(RunEvent::Line(
+                                OutputStream::Stdin,
+                                line.trim_end_matches('\r').to_owned(),
+                            ));
+                        }
+                    }
+                }
+                ok
+            }
             RunStdin::Pty { writer, .. } => {
                 writer.write_all(bytes).and_then(|_| writer.flush()).is_ok()
             }
@@ -264,14 +290,19 @@ impl Processes {
                 stopped: true,
             });
         }
-        let Some(run) = &self.run else {
+        let Some(run) = &mut self.run else {
             return;
         };
         let mut lines = Vec::new();
         let mut exit = None;
         let mut seen = 0;
         loop {
-            match run.rx.try_recv() {
+            let event = run.rx.try_recv().map(|s| {
+                let (ev, in_order) = run.order.accept(s);
+                debug_assert!(in_order, "run output out of sequence");
+                ev
+            });
+            match event {
                 Ok(RunEvent::Line(s, l)) => lines.push((s, l)),
                 Ok(RunEvent::Partial(s, l)) => {
                     if !lines.is_empty() {
@@ -466,23 +497,9 @@ fn kill_tree(child: &mut Child) {
 }
 
 /// Signal the process group / tree led by `pid` (the caller then kills
-/// `pid` itself).
+/// `pid` itself). Shared with the language-server / debugger supervisor.
 fn kill_tree_pid(pid: u32) {
-    #[cfg(unix)]
-    signal_group(pid);
-    #[cfg(windows)]
-    {
-        // Before `kill`: taskkill finds the tree through the live parent.
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        let _ = daedalus_core::lsp::tool_command("taskkill")
-            .args(["/T", "/F", "/PID", &pid.to_string()])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .creation_flags(CREATE_NO_WINDOW)
-            .status();
-    }
+    daedalus_core::supervisor::kill_tree_pid(pid);
 }
 
 /// Run `launch` to completion and return its combined output; Err when it
@@ -543,68 +560,10 @@ pub fn capture(launch: &Launch, timeout: Duration) -> Result<String, String> {
     }
 }
 
-/// Process group of `pid` ("self" for this process): field 5 of
-/// `/proc/<pid>/stat` on Linux, `ps -o pgid=` where there is no /proc
-/// (macOS, the BSDs).
-#[cfg(unix)]
-fn process_group_of(pid: &str) -> Option<u32> {
-    if let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) {
-        // The command name may contain spaces; fields resume after the last ')'.
-        let rest = stat.get(stat.rfind(')')? + 1..)?;
-        return rest.split_whitespace().nth(2)?.parse().ok();
-    }
-    let pid = if pid == "self" {
-        std::process::id().to_string()
-    } else {
-        pid.to_owned()
-    };
-    let out = daedalus_core::lsp::tool_command("ps")
-        .args(["-o", "pgid=", "-p", &pid])
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
-    String::from_utf8_lossy(&out.stdout).trim().parse().ok()
-}
-
-/// Arguments for `kill` that signal process group `pgid`, or `None` when that
-/// would be unsafe. procps-ng 4.0.4 parses `kill -TERM -<pgid>` as
-/// `kill(-1, SIGTERM)` (every process the user owns, which logs the desktop
-/// out), so the signal goes through `-s` and the group after `--`.
-#[cfg(unix)]
-fn group_kill_args(pgid: u32, own_group: Option<u32>) -> Option<Vec<String>> {
-    if pgid <= 1 || Some(pgid) == own_group {
-        return None;
-    }
-    Some(vec![
-        "-s".into(),
-        "TERM".into(),
-        "--".into(),
-        format!("-{pgid}"),
-    ])
-}
-
-/// SIGTERM the group led by `pid` (cargo and the program it started). Only
-/// signals when `pid` really leads its own group, never our group or -1.
-#[cfg(unix)]
-fn signal_group(pid: u32) {
-    if process_group_of(&pid.to_string()) != Some(pid) {
-        return;
-    }
-    let Some(args) = group_kill_args(pid, process_group_of("self")) else {
-        return;
-    };
-    let _ = daedalus_core::lsp::tool_command("kill")
-        .args(args)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
-}
-
 /// Start `cfg` with piped stdout/stderr and a writable (or file-fed) stdin.
 fn start_piped(
     cfg: &Launch,
-    tx: &Sender<RunEvent>,
+    tx: &SeqSender<RunEvent>,
     repaint: &Arc<dyn Fn() + Send + Sync>,
     readers: &Arc<AtomicUsize>,
 ) -> Result<(RunChild, RunStdin), String> {
@@ -668,7 +627,7 @@ fn start_piped(
 /// flushes per line, prompts appear at once and input is echoed in order.
 fn start_pty(
     cfg: &Launch,
-    tx: &Sender<RunEvent>,
+    tx: &SeqSender<RunEvent>,
     repaint: &Arc<dyn Fn() + Send + Sync>,
     readers: &Arc<AtomicUsize>,
 ) -> Result<(RunChild, RunStdin), String> {
@@ -734,7 +693,7 @@ fn start_pty(
 fn spawn_reader(
     stream: impl Read + Send + 'static,
     which: OutputStream,
-    tx: Sender<RunEvent>,
+    tx: SeqSender<RunEvent>,
     repaint: Arc<dyn Fn() + Send + Sync>,
     readers: &Arc<AtomicUsize>,
 ) {
@@ -754,7 +713,7 @@ fn spawn_reader(
 fn read_lines(
     mut stream: impl Read,
     which: OutputStream,
-    tx: &Sender<RunEvent>,
+    tx: &SeqSender<RunEvent>,
     repaint: &(dyn Fn() + Send + Sync),
 ) {
     let mut buf = [0u8; 16 * 1024];
@@ -893,6 +852,56 @@ mod tests {
         }
     }
 
+    /// stdout, stderr and typed input interleave in the order they
+    /// happened: one sequence number per chunk, taken when it is read.
+    #[test]
+    fn console_keeps_stdout_stderr_and_input_in_order() {
+        let mut p = Processes::default();
+        p.start_run(
+            &cfg(
+                "sh",
+                &[
+                    "-c",
+                    "for i in 1 2 3; do echo out$i; sleep 0.03; echo err$i >&2; sleep 0.03; done; \
+                     read x; echo \"got $x\" >&2; sleep 0.03; echo done",
+                ],
+            ),
+            || {},
+        )
+        .unwrap();
+        let mut all = Vec::new();
+        poll_until(&mut p, &mut all, |c| {
+            c.iter().any(|c| {
+                matches!(c, Command::RunOutput(l) if l.iter().any(|(s, t)| *s == OutputStream::Stderr && t == "err3"))
+            })
+        });
+        let typed_at = all.len();
+        p.write_run_input(b"ada\n", false);
+        poll_until(&mut p, &mut all, |c| {
+            c.iter().any(|c| matches!(c, Command::RunFinished { .. }))
+        });
+        let lines = console(&all, &RunInput::Pipes, &[(typed_at, "ada")]);
+        assert_eq!(
+            lines,
+            [
+                "out1", "err1", "out2", "err2", "out3", "err3", "ada", "got ada", "done"
+            ]
+        );
+        let mut st = daedalus_core::state::RunState::default();
+        st.reset_io(&RunInput::Pipes);
+        for c in &all {
+            if let Command::RunOutput(l) = c {
+                for (s, t) in l {
+                    st.output(*s, t, true);
+                }
+            }
+        }
+        let kinds: Vec<_> = st.console.iter().map(|l| l.kind).collect();
+        use daedalus_core::run::ConsoleKind as K;
+        assert_eq!(kinds[0..2], [K::Normal, K::Error]);
+        assert_eq!(kinds[6], K::Input, "the echo is input, not stderr");
+    }
+
     #[test]
     fn eof_closes_piped_input() {
         let mut p = Processes::default();
@@ -901,7 +910,8 @@ mod tests {
         p.write_run_input(b"a\nb\n", true);
         let cmds = run_to_end(&mut p);
         let lines = console(&cmds, &RunInput::Pipes, &[]);
-        assert_eq!(lines, ["a", "b", "done"]);
+        // The typed lines (echoed in sequence), then what cat printed.
+        assert_eq!(lines, ["a", "b", "a", "b", "done"]);
     }
 
     #[test]
@@ -1018,13 +1028,17 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn group_kill_never_targets_everything() {
+        use daedalus_core::supervisor::{group_kill_args, process_group_of};
         assert_eq!(
-            group_kill_args(4242, Some(7)).unwrap(),
+            group_kill_args(4242, Some(7), "TERM").unwrap(),
             ["-s", "TERM", "--", "-4242"]
         );
-        assert!(group_kill_args(0, None).is_none());
-        assert!(group_kill_args(1, None).is_none());
-        assert!(group_kill_args(7, Some(7)).is_none(), "never our own group");
+        assert!(group_kill_args(0, None, "TERM").is_none());
+        assert!(group_kill_args(1, None, "TERM").is_none());
+        assert!(
+            group_kill_args(7, Some(7), "TERM").is_none(),
+            "never our own group"
+        );
         assert!(process_group_of("self").is_some());
     }
 

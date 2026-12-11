@@ -210,6 +210,10 @@ fn page_content(
                 bus.push(Command::Structure(StructureAction::Refresh));
             }
         }
+        SettingsPage::Ai => {
+            generic_page(ui, page, draft, state, bus);
+            super::ai::settings_extra(ui, state, bus);
+        }
         _ => generic_page(ui, page, draft, state, bus),
     }
 }

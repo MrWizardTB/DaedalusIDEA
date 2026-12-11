@@ -12,6 +12,9 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+/// Which tools an edition needs and whether they are installed (the Doctor).
+pub use crate::doctor::{ToolStatus, probe};
+
 /// A toolchain the IDE can install.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Tool {

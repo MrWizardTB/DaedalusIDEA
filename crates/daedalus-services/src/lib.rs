@@ -4,20 +4,25 @@
 //! creation and the settings file. Depends only on `daedalus-lang`;
 //! never on the application state or the UI.
 
+pub mod ai_config;
 pub mod build;
 pub mod config;
 pub mod dap;
 pub mod database;
 pub mod dev_tools;
+pub mod doctor;
 pub mod live_edit;
 pub mod ls_server;
 pub mod lsp;
 pub mod mysql;
 pub mod new_project;
+pub mod ordered_console;
+pub mod passive_vfs;
 pub mod run;
 pub mod server_registry;
 pub mod settings;
 pub mod structure;
+pub mod supervisor;
 pub mod terminal;
 pub mod themes;
 pub mod toolchains;

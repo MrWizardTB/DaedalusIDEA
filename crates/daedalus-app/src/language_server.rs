@@ -8,13 +8,14 @@
 use std::collections::{HashMap, VecDeque};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
-use std::process::{Child, ChildStdin, Stdio};
+use std::process::{ChildStdin, Stdio};
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use daedalus_core::lsp::{self, Decoder, LspClient, LspEvent, ServerSpec, ServerState};
 use daedalus_core::state::ServerPhase;
+use daedalus_core::supervisor::{Policy, TreeChild, Watchdog};
 use daedalus_core::{AppState, Command, Language};
 use serde_json::Value;
 
@@ -23,7 +24,9 @@ const CHANGE_DEBOUNCE: Duration = Duration::from_millis(200);
 
 pub struct LanguageServer {
     name: String,
-    child: Child,
+    /// Own process group: dropping it (IDE close, a restart) kills the
+    /// server and everything it started.
+    child: TreeChild,
     stdin: ChildStdin,
     rx: Receiver<Value>,
     client: LspClient,
@@ -32,6 +35,9 @@ pub struct LanguageServer {
     dirty_since: HashMap<PathBuf, (u64, Instant)>,
     /// Buffer version for which didSave was last sent.
     saved: HashMap<PathBuf, u64>,
+    /// Code-insight requests in flight (by the caller's number) and their kind.
+    watchdog: Watchdog<u64>,
+    watched: HashMap<u64, lsp::InsightKind>,
 }
 
 impl LanguageServer {
@@ -46,17 +52,18 @@ impl LanguageServer {
             .file_stem()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_else(|| "language server".into());
-        let mut child = daedalus_core::lsp::tool_command(exe)
-            .args(&spec.args)
+        let mut cmd = daedalus_core::lsp::tool_command(exe);
+        cmd.args(&spec.args)
             .current_dir(&root)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
+            .stderr(Stdio::piped());
+        let mut child = TreeChild::spawn(&mut cmd)
             .map_err(|e| format!("Cannot start {}: {e}", exe.display()))?;
-        let stdin = child.stdin.take().ok_or("no stdin")?;
-        let stdout = child.stdout.take().ok_or("no stdout")?;
-        let stderr = child.stderr.take().ok_or("no stderr")?;
+        let c = child.child_mut();
+        let stdin = c.stdin.take().ok_or("no stdin")?;
+        let stdout = c.stdout.take().ok_or("no stdout")?;
+        let stderr = c.stderr.take().ok_or("no stderr")?;
 
         let (tx, rx) = std::sync::mpsc::channel();
         let repaint = Arc::new(repaint);
@@ -115,6 +122,8 @@ impl LanguageServer {
             stderr_tail,
             dirty_since: HashMap::new(),
             saved: HashMap::new(),
+            watchdog: Watchdog::new(Policy::LSP.request_timeout),
+            watched: HashMap::new(),
         };
         let init = server.client.initialize(std::process::id());
         server.send(&init);
@@ -123,6 +132,40 @@ impl LanguageServer {
 
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    /// The `initialize` handshake was answered.
+    pub fn is_ready(&self) -> bool {
+        self.client.state == ServerState::Ready
+    }
+
+    /// The last line the server wrote to stderr (why it crashed, often).
+    pub fn last_stderr(&self) -> String {
+        self.stderr_tail
+            .lock()
+            .ok()
+            .and_then(|t| t.back().cloned())
+            .unwrap_or_default()
+    }
+
+    /// Answer code-insight requests the server has not answered within
+    /// `timeout` with "nothing", so the editor stops waiting. Returns how
+    /// many requests in a row went unanswered (a hung server).
+    pub fn expire_requests(&mut self, now: Instant, out: &mut Vec<Command>) -> u32 {
+        for seq in self.watchdog.expired(now) {
+            if let Some(kind) = self.watched.remove(&seq) {
+                out.push(Command::InsightResult {
+                    seq,
+                    result: lsp::InsightResult::empty(kind),
+                });
+            }
+        }
+        self.watchdog.unanswered_in_row()
+    }
+
+    /// Change the request timeout (tests).
+    pub fn set_request_timeout(&mut self, timeout: Duration) {
+        self.watchdog.timeout = timeout;
     }
 
     fn phase(&self, phase: ServerPhase) -> Command {
@@ -158,8 +201,16 @@ impl LanguageServer {
                             LspEvent::Diagnostics { path, items } => {
                                 out.push(Command::Diagnostics { path, items })
                             }
-                            LspEvent::Status(s) => out.push(self.phase(ServerPhase::Running(s))),
+                            LspEvent::Status(s) => {
+                                // A server reporting progress (an import,
+                                // indexing) is busy, not hung.
+                                self.watchdog.alive();
+                                out.push(self.phase(ServerPhase::Running(s)))
+                            }
                             LspEvent::Insight { seq, result } => {
+                                if self.watchdog.answered(&seq) {
+                                    self.watched.remove(&seq);
+                                }
                                 out.push(Command::InsightResult { seq, result })
                             }
                             LspEvent::Failed(e) => out.push(self.phase(ServerPhase::Stopped(e))),
@@ -172,12 +223,7 @@ impl LanguageServer {
                 Err(TryRecvError::Empty) => return true,
                 Err(TryRecvError::Disconnected) => {
                     if self.client.state != ServerState::ShuttingDown {
-                        let last = self
-                            .stderr_tail
-                            .lock()
-                            .ok()
-                            .and_then(|t| t.back().cloned())
-                            .unwrap_or_default();
+                        let last = self.last_stderr();
                         out.push(self.phase(ServerPhase::Stopped(if last.is_empty() {
                             "exited".into()
                         } else {
@@ -306,6 +352,8 @@ impl LanguageServer {
                 .insight_request(kind, seq, path, line, unit_col, trigger),
         };
         self.send(&msg);
+        self.watchdog.sent(seq, Instant::now());
+        self.watched.insert(seq, kind);
         true
     }
 
@@ -313,16 +361,13 @@ impl LanguageServer {
         for msg in self.client.shutdown() {
             self.send(&msg);
         }
-        // Give it a moment to exit cleanly, then make sure.
-        let deadline = Instant::now() + Duration::from_millis(300);
-        while Instant::now() < deadline {
-            if let Ok(Some(_)) = self.child.try_wait() {
-                return;
-            }
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        // Give it a moment to exit cleanly, then end its whole group.
+        self.child.stop(Duration::from_millis(300));
+    }
+
+    /// Kill the server and its process group now (hung or crashed).
+    pub fn kill(mut self) {
+        self.child.kill();
     }
 }
 

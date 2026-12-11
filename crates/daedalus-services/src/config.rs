@@ -23,6 +23,8 @@ pub struct Config {
     pub database: DatabaseConfig,
     pub keymap: KeymapConfig,
     pub updates: UpdatesConfig,
+    /// Settings › AI: local models only, off by default.
+    pub ai: crate::ai_config::AiConfig,
     pub recent_projects: Vec<RecentProject>,
 }
 
@@ -91,6 +93,8 @@ pub struct EditorConfig {
     /// Draw dots for spaces and arrows for tabs.
     pub show_whitespace: bool,
     pub autosave: AutoSave,
+    /// The bar of path and enclosing symbols above the editor.
+    pub show_breadcrumbs: bool,
 }
 
 impl Default for EditorConfig {
@@ -107,6 +111,7 @@ impl Default for EditorConfig {
             line_spacing: 150,
             show_whitespace: false,
             autosave: AutoSave::Off,
+            show_breadcrumbs: true,
         }
     }
 }

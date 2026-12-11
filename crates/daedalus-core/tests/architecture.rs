@@ -12,6 +12,11 @@
 //! - `daedalus-ui` talks to `daedalus-core` only and never touches the
 //!   file system, processes or the network itself: it renders state and
 //!   pushes commands.
+//! - The PSI crates (`crates/psi/*`: core, parser, index, resolve,
+//!   inject, inspections, refactor) sit beside the language layer:
+//!   `daedalus-psi-core` depends on no Daedalus crate (and on no parser or
+//!   database), the others on `daedalus-lang` and each other at most; none
+//!   sees core, services, the UI or egui.
 //! - Every crate forbids `unsafe` through the workspace lints.
 
 use std::path::{Path, PathBuf};
@@ -159,6 +164,68 @@ fn ui_talks_to_core_only_and_has_no_side_effects() {
     );
 }
 
+const PSI_CRATES: [&str; 7] = [
+    "psi/daedalus-psi-core",
+    "psi/daedalus-psi-parser",
+    "psi/daedalus-psi-index",
+    "psi/daedalus-psi-resolve",
+    "psi/daedalus-psi-inject",
+    "psi/daedalus-psi-inspections",
+    "psi/daedalus-psi-refactor",
+];
+
+#[test]
+fn psi_crates_stay_below_core() {
+    let mut banned = vec![
+        "daedalus-services",
+        "daedalus-core",
+        "daedalus-history",
+        "daedalus-intentions",
+        "daedalus-academy",
+        "git2",
+        "lsp-types",
+        "portable-pty",
+    ];
+    banned.extend(UI_LIBS);
+    for k in PSI_CRATES {
+        assert_no_dep(k, &banned);
+        assert_no_use(
+            k,
+            &[
+                "std::process",
+                "std::net",
+                "daedalus_services",
+                "daedalus_core",
+                "egui::",
+            ],
+        );
+    }
+    // The data model needs no parser, database or other Daedalus crate.
+    for d in deps("psi/daedalus-psi-core") {
+        assert!(
+            !d.starts_with("daedalus-") && d != "tree-sitter" && d != "rusqlite",
+            "daedalus-psi-core must not depend on {d}"
+        );
+    }
+}
+
+#[test]
+fn ai_layer_sits_below_the_state_and_has_no_ui() {
+    let mut banned = vec!["daedalus-core"];
+    banned.extend(UI_LIBS);
+    assert_no_dep("ai/daedalus-ai", &banned);
+    assert_no_use("ai/daedalus-ai", &["daedalus_core", "AppState", "egui::"]);
+    // Child processes only through `lsp::tool_command`.
+    assert_no_use("ai/daedalus-ai", &["Command::new"]);
+    let m = manifest("ai/daedalus-ai");
+    assert_eq!(
+        m.get("lints")
+            .and_then(|l| l.get("workspace"))
+            .and_then(|w| w.as_bool()),
+        Some(true)
+    );
+}
+
 #[test]
 fn every_crate_forbids_unsafe() {
     let ws: toml::Table = std::fs::read_to_string(crates_dir().join("../Cargo.toml"))
@@ -173,7 +240,10 @@ fn every_crate_forbids_unsafe() {
         "daedalus-core",
         "daedalus-ui",
         "daedalus-app",
-    ] {
+    ]
+    .into_iter()
+    .chain(PSI_CRATES)
+    {
         let m = manifest(k);
         assert_eq!(
             m.get("lints")

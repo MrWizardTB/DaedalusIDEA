@@ -571,7 +571,9 @@ pub fn repo_name(url: &str) -> String {
 /// Current branch from `.git/HEAD`: an instant answer for the status bar
 /// and Welcome list before the libgit2 snapshot arrives.
 pub fn read_git_branch(root: &Path) -> Option<String> {
-    let head = std::fs::read_to_string(root.join(".git/HEAD")).ok()?;
+    let head = crate::passive_vfs::PassiveVfs::new(root)
+        .read_to_string(".git/HEAD")
+        .ok()?;
     Some(match head.trim().strip_prefix("ref: refs/heads/") {
         Some(branch) => branch.to_owned(),
         None => head.trim().chars().take(7).collect(),

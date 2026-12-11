@@ -1,6 +1,6 @@
 # Daedalus Data
 
-![Daedalus Data](brand/banner.png)
+![Daedalus Data](brand/banner.svg)
 
 An IDE for SQL, SQLite & MySQL, JSON, YAML, built on the Daedalus platform: the same editor,
 project tree, terminal, Git, debugger and settings as every edition, with

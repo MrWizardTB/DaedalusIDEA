@@ -1,0 +1,17 @@
+# Ollama Modelfile template, filled in by scripts/04_register_ollama.sh.
+# Docs: https://github.com/ollama/ollama/blob/main/docs/modelfile.md
+FROM {{GGUF_PATH}}
+
+# TODO: use the chat template of YOUR base model (see its tokenizer_config.json).
+# The ChatML-style template below is only an example.
+TEMPLATE """{{ if .System }}<|im_start|>system
+{{ .System }}<|im_end|>
+{{ end }}{{ range .Messages }}<|im_start|>{{ .Role }}
+{{ .Content }}<|im_end|>
+{{ end }}<|im_start|>assistant
+"""
+PARAMETER stop "<|im_end|>"
+PARAMETER temperature 0.2
+PARAMETER num_ctx {{NUM_CTX}}
+
+SYSTEM """You are a concise coding assistant inside the Daedalus IDE."""

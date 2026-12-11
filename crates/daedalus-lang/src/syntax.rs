@@ -129,6 +129,12 @@ pub fn has_grammar(lang: Language) -> bool {
     }
 }
 
+/// The tree-sitter grammar of `lang` in this build and edition, behind the
+/// same gate as highlighting (`None` without one). For `daedalus-psi-parser`.
+pub fn ts_language(lang: Language) -> Option<tree_sitter::Language> {
+    config(lang).map(|c| c.language.clone())
+}
+
 fn make_config(lang: Language) -> Option<LangConfig> {
     Some(match lang {
         #[cfg(feature = "grammar-rust")]
@@ -259,7 +265,7 @@ fn hosts_injections(lang: Language) -> bool {
 /// Language of a `<script>` / `<style>` block, from its `lang` / `type`
 /// attribute (`<script lang="ts">`, `<style lang="scss">`); `None` for
 /// blocks that are not code (`<script type="text/template">`).
-fn block_language(
+pub fn block_language(
     element: &str,
     lang_attr: Option<&str>,
     type_attr: Option<&str>,

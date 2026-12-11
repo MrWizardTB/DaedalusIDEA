@@ -16,7 +16,10 @@ use egui::{Color32, ColorImage, Painter, Pos2, Rect, Shape, Stroke, TextureHandl
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Icon {
     // ---- drawn with the painter
+    /// The Labyrinth mark: the maze in the given colour, the centre in Gold.
     Logo,
+    /// The Labyrinth mark in one colour (faded or list uses).
+    LogoMono,
     Stop,
     ChevronRight,
     ChevronDown,
@@ -86,6 +89,7 @@ impl Icon {
     fn svg(self) -> Option<&'static [u8]> {
         Some(match self {
             Icon::Logo
+            | Icon::LogoMono
             | Icon::Stop
             | Icon::ChevronRight
             | Icon::ChevronDown
@@ -465,6 +469,11 @@ pub fn paint_glyph(painter: &Painter, rect: Rect, svg: &'static [u8]) {
 
 /// Paint `icon` centred in `rect` (drawn at the rect's smaller side).
 pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
+    if matches!(icon, Icon::Logo | Icon::LogoMono) {
+        let centre = if icon == Icon::Logo { GOLD } else { color };
+        paint_logo(painter, rect, color, centre);
+        return;
+    }
     if let Some(bytes) = icon.svg() {
         paint_svg(painter, rect, icon, bytes, color);
         return;
@@ -479,29 +488,7 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
         color,
     };
     match icon {
-        Icon::Logo => {
-            // v2 mark: a labyrinth D (brand/mark.svg, 1024 grid / 42.67).
-            // One path: outer stem, outer bowl, back along the floor, the
-            // inner stem and bowl; the dot is the labyrinth's centre.
-            let arc = |pts: &mut Vec<(f32, f32)>, r: f32| {
-                for i in 0..=16 {
-                    let a = std::f32::consts::PI * (i as f32 / 16.0 - 0.5);
-                    pts.push((12.0 + r * a.cos(), 12.0 + r * a.sin()));
-                }
-            };
-            let mut pts = vec![(5.44, 18.56), (5.44, 5.44)];
-            arc(&mut pts, 6.56);
-            pts.extend([(8.63, 18.56), (8.63, 8.63)]);
-            arc(&mut pts, 3.37);
-            pts.push((10.83, 15.38));
-            let centre = c.p(12.0, 12.0);
-            Canvas {
-                stroke: Stroke::new(1.5 * scale, color),
-                ..c
-            }
-            .line(&pts);
-            painter.circle_filled(centre, 0.95 * scale, color);
-        }
+        Icon::Logo | Icon::LogoMono => {}
         Icon::Stop => c.filled(&[(7.0, 7.0), (17.0, 7.0), (17.0, 17.0), (7.0, 17.0)]),
         Icon::ChevronRight => c.line(&[(10.0, 7.0), (15.0, 12.0), (10.0, 17.0)]),
         Icon::ChevronDown => c.line(&[(7.0, 10.0), (12.0, 15.0), (17.0, 10.0)]),
@@ -514,6 +501,39 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
         Icon::Minimize => c.line(&[(5.0, 12.0), (19.0, 12.0)]),
         _ => {}
     }
+}
+
+// ---- the Labyrinth mark ------------------------------------------------------------
+
+/// The brand's centre colour (media/brand/kit/BRAND.md).
+pub const GOLD: Color32 = Color32::from_rgb(0xE8, 0xB0, 0x4B);
+
+// The Labyrinth Tile's path and centre (media/brand/build.py, the same paths as
+// web/site/src/lib/labyrinth.ts), in its 256 box, drawn white to be tinted.
+// The tile itself is left out: in the app the mark sits on the UI's own
+// surface. `*_SMALL` is the kit's cut for 32 px and smaller.
+const MAZE: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><path fill="white" d="M187 69 L187 187 L105 187 L105 105 L151 105 L151 151 L128 151 L119 151 L119 169 L169 169 L169 87 L87 87 L87 205 L205 205 L205 51 L51 51 L51 196 L51 205 L69 205 L69 69 Z"/></svg>"#;
+const DOT: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><path fill="white" d="M117 128 A11 11 0 1 0 139 128 A11 11 0 1 0 117 128 Z"/></svg>"#;
+const MAZE_SMALL: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><path fill="white" d="M170 86 L170 170 L124 170 L110 170 L110 198 L198 198 L198 58 L58 58 L58 184 L58 198 L86 198 L86 86 Z"/></svg>"#;
+const DOT_SMALL: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><path fill="white" d="M109 128 A19 19 0 1 0 147 128 A19 19 0 1 0 109 128 Z"/></svg>"#;
+
+/// Whether a mark drawn `size` points wide needs the small cut (at most 32
+/// physical pixels, BRAND.md).
+fn logo_is_small(size: f32, pixels_per_point: f32) -> bool {
+    size * pixels_per_point <= 32.0
+}
+
+/// The mark's path in `path` and its centre in `centre`, fitted to the rect's
+/// smaller side (the 256 box maps onto it, so the clear space comes with it).
+fn paint_logo(painter: &Painter, rect: Rect, path: Color32, centre: Color32) {
+    let size = rect.width().min(rect.height());
+    let (maze, dot) = if logo_is_small(size, painter.ctx().pixels_per_point()) {
+        (MAZE_SMALL, DOT_SMALL)
+    } else {
+        (MAZE, DOT)
+    };
+    paint_svg(painter, rect, "logo-maze", maze, path);
+    paint_svg(painter, rect, "logo-dot", dot, centre);
 }
 
 /// Small helper: allocate a square and paint an icon in it.
@@ -840,5 +860,24 @@ mod tests {
             for_node("docs", NodeKind::Dir, true),
             FileIcon::Ui(Icon::FolderOpen)
         );
+    }
+
+    /// The Labyrinth mark: both cuts render, the centre sits inside the
+    /// maze's open middle, and the small cut is chosen at 32 px and below.
+    #[test]
+    fn logo_renders_both_cuts() {
+        for (maze, dot) in [(MAZE, DOT), (MAZE_SMALL, DOT_SMALL)] {
+            let m = rasterize(maze, 256).expect("maze renders");
+            let d = rasterize(dot, 256).expect("dot renders");
+            let at = |img: &ColorImage, x: usize, y: usize| img.pixels[y * 256 + x].a();
+            assert!(m.pixels.iter().any(|p| p.a() > 0));
+            assert_eq!(at(&d, 128, 128), 255, "centre is filled");
+            assert_eq!(at(&m, 128, 128), 0, "maze leaves the centre open");
+            assert_eq!(at(&m, 8, 8), 0, "no tile: the mark sits on the UI");
+        }
+        assert!(logo_is_small(16.0, 2.0));
+        assert!(logo_is_small(22.0, 1.0));
+        assert!(!logo_is_small(22.0, 2.0));
+        assert!(!logo_is_small(44.0, 1.0));
     }
 }

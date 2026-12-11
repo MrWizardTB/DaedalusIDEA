@@ -9,10 +9,12 @@ pub mod tools;
 pub mod vcs;
 
 pub use build::{cargo, gradle, maven};
-pub use editor::{bookmarks, diff, local_history, problems, search_everywhere, structure, usages};
+pub use editor::{
+    bookmarks, diff, local_history, problems, refactor_dialog, search_everywhere, structure, usages,
+};
 pub use project::{clone, new_project, open_project, project_structure, run_configurations};
 pub use shell::{confirm, file_prompt, main_window, modal, update, welcome};
 #[cfg(feature = "academy")]
 pub use tools::academy;
-pub use tools::{database, debugger, plugins, profiler, settings, terminal, website};
+pub use tools::{ai, database, debugger, doctor, plugins, profiler, settings, terminal, website};
 pub use vcs::version_control;

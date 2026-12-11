@@ -7,12 +7,12 @@ use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 use std::time::{Duration, Instant};
 
 use daedalus_core::config::{self, Config};
-use daedalus_core::index::{self, ProjectIndex};
+use daedalus_core::index;
 use daedalus_core::state::ServerPhase;
 use daedalus_core::{AppState, Command, CommandBus, Language};
 use egui::{KeyboardShortcut, ViewportCommand};
 
-use crate::language_server::LanguageServer;
+use crate::lsp_supervisor::SupervisedServer;
 use crate::processes::Processes;
 use crate::shift_shift::ShiftShift;
 use crate::sysinfo;
@@ -57,7 +57,7 @@ pub struct DaedalusApp {
     /// Which editor text the Live Edit run's server has been sent.
     live_sync: crate::live_edit_sync::LiveEditSync,
     /// Running language servers, one per server family.
-    lsp: std::collections::BTreeMap<Language, LanguageServer>,
+    lsp: std::collections::BTreeMap<Language, SupervisedServer>,
     /// Commands sent back by one-off background jobs (project creation,
     /// SDK probing).
     jobs_tx: Sender<Command>,
@@ -78,6 +78,8 @@ pub struct DaedalusApp {
     debugger: Option<crate::debug_adapter::DebugAdapter>,
     /// Adapter to start once the build step succeeds.
     debug_pending: Option<(daedalus_core::dap::DebugLaunch, FileBreakpoints)>,
+    /// The AI Assistant's request in flight (cancelled on drop).
+    ai: crate::ai_jobs::AiJobs,
 }
 
 /// A background open: path, caret line, the tab or why it failed.
@@ -95,7 +97,8 @@ const TREE_WATCH_EVERY: Duration = Duration::from_millis(1500);
 /// A background project-index build.
 struct IndexJob {
     cancel: Arc<AtomicBool>,
-    rx: Receiver<ProjectIndex>,
+    /// `IndexReady`, then `PsiIndexReady`.
+    rx: Receiver<Command>,
 }
 
 impl Drop for IndexJob {
@@ -193,6 +196,7 @@ impl DaedalusApp {
             processes: Processes::default(),
             live_sync: Default::default(),
             lsp: Default::default(),
+            ai: Default::default(),
             jobs_tx,
             jobs_rx,
             loaded_tx,
@@ -214,6 +218,11 @@ impl DaedalusApp {
         // `DAEDALUS_NO_UPDATE_CHECK=1` turns it off (tests, layout checks).
         if std::env::var_os("DAEDALUS_NO_UPDATE_CHECK").is_none() {
             self.bus.push(Command::CheckForUpdates { manual: false });
+        }
+        // Which needed tools are missing (status-bar hint; Help › Doctor).
+        // Off for layout checks and tests, like the update check.
+        if std::env::var_os("DAEDALUS_NO_UPDATE_CHECK").is_none() {
+            self.bus.push(Command::ProbeToolchains);
         }
         // `DAEDALUS_SHOW=<window title>`: open a window at start-up (layout checks).
         if let Ok(title) = std::env::var("DAEDALUS_SHOW")
@@ -614,15 +623,32 @@ impl DaedalusApp {
             .map_err(|e| e.to_string())
     }
 
+    /// Keep the active tab's PSI current; its inspections run on a
+    /// worker thread and come back as `Command::InspectionsDone`.
+    fn refresh_psi(&mut self, ctx: &egui::Context) {
+        if let Some(job) = self.state.refresh_psi(Instant::now()) {
+            let spawned = self.spawn_job(ctx, "inspect", move |send| {
+                send(Command::InspectionsDone(Box::new(
+                    daedalus_core::psi_state::run_inspections(&job),
+                )));
+            });
+            if let Err(e) = spawned {
+                self.state
+                    .report(format!("Cannot run inspections: {e}"), true);
+            }
+        }
+        // PSI and inspections wait for a pause in typing: look again then.
+        if self.state.psi_pending() {
+            ctx.request_repaint_after(daedalus_core::psi_state::IDLE);
+        }
+    }
+
     fn poll_index(&mut self) {
         let Some(job) = &self.index_job else {
             return;
         };
         match job.rx.try_recv() {
-            Ok(index) => {
-                self.bus.push(Command::IndexReady(Box::new(index)));
-                self.index_job = None;
-            }
+            Ok(cmd) => self.bus.push(cmd),
             Err(TryRecvError::Disconnected) => self.index_job = None,
             Err(TryRecvError::Empty) => {}
         }
@@ -638,8 +664,21 @@ impl DaedalusApp {
             .name("daedalus-index".into())
             .spawn(move || {
                 let index = index::build(&root, &flag);
+                if flag.load(Ordering::Relaxed) {
+                    return;
+                }
+                let files = index.files.clone();
+                let _ = tx.send(Command::IndexReady(Box::new(index)));
+                ctx.request_repaint();
+                // Then the PSI stub index (persisted, so mostly reused).
+                let psi = daedalus_core::psi_search::build_stub_index(&root, &files, &flag);
                 if !flag.load(Ordering::Relaxed) {
-                    let _ = tx.send(index);
+                    let _ = tx.send(Command::PsiIndexReady(Box::new(
+                        daedalus_core::psi_search::PsiIndexState {
+                            root,
+                            index: Arc::new(psi),
+                        },
+                    )));
                     ctx.request_repaint();
                 }
             });
@@ -708,6 +747,7 @@ impl DaedalusApp {
     fn effect(&mut self, ctx: &egui::Context, cmd: Command) {
         match cmd {
             Command::ForceQuit => {
+                self.ai.cancel();
                 self.processes.shutdown();
                 if let Some(a) = self.debugger.take() {
                     a.shutdown();
@@ -719,6 +759,7 @@ impl DaedalusApp {
                 ctx.send_viewport_cmd(ViewportCommand::Close);
             }
             Command::PasteFromClipboard => ctx.send_viewport_cmd(ViewportCommand::RequestPaste),
+            Command::AiRun(e) => self.ai.handle(e, &self.jobs_tx, ctx),
             Command::SaveConfig => {
                 if let Some(path) = self.config_path.clone() {
                     // Another window of this IDE may have saved since: keep
@@ -879,6 +920,19 @@ impl DaedalusApp {
                     self.bus.push(Command::PluginsScanned(Vec::new()));
                 }
             }
+            Command::ProbeToolchains => {
+                // `toolchains::probe`: each tool's `--version`, in parallel,
+                // with a time limit; never on the frame.
+                let started = self.spawn_job(ctx, "doctor", |send| {
+                    let slug = daedalus_core::edition::current().map(|e| e.slug);
+                    send(Command::ToolchainsProbed(daedalus_core::toolchains::probe(
+                        slug,
+                    )))
+                });
+                if started.is_err() {
+                    self.bus.push(Command::ToolchainsProbed(Vec::new()));
+                }
+            }
             Command::ProbeSdks => {
                 let started = self.spawn_job(ctx, "sdks", |send| {
                     send(Command::SdksProbed(sysinfo::probe_sdks()))
@@ -925,7 +979,7 @@ impl DaedalusApp {
                     return;
                 };
                 let repaint_ctx = ctx.clone();
-                match LanguageServer::start(language, &spec, root, move || {
+                match SupervisedServer::start(language, &spec, root, move || {
                     repaint_ctx.request_repaint()
                 }) {
                     Ok(server) => {
@@ -1340,6 +1394,7 @@ impl eframe::App for DaedalusApp {
         self.handle_input(&ctx);
         daedalus_ui::show(ui, &self.state, &mut self.bus);
         self.process_commands(&ctx);
+        self.refresh_psi(&ctx);
         self.sync_lsp(&ctx);
         self.sync_live_edit(&ctx);
         // Keep the memory readout fresh without spinning.

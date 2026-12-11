@@ -49,6 +49,8 @@ pub struct EditorTab {
     /// last step made (any other selection starts over).
     expand_stack: Vec<std::ops::Range<usize>>,
     expanded: Option<std::ops::Range<usize>>,
+    /// PSI of this tab, per buffer version (`psi_state`).
+    pub psi: crate::psi_state::TabPsi,
 }
 
 impl EditorTab {
@@ -76,6 +78,7 @@ impl EditorTab {
             lexer,
             expand_stack: Vec::new(),
             expanded: None,
+            psi: Default::default(),
         }
     }
 
@@ -399,6 +402,11 @@ impl RunState {
     /// `complete` it ended with a newline. An open line on the same stream
     /// is updated in place, so a prompt shows before its newline arrives.
     pub fn output(&mut self, stream: run::OutputStream, raw: &str, complete: bool) {
+        if stream == run::OutputStream::Stdin {
+            // Echoed input, in its place in the run's sequence.
+            self.push_line(ConsoleLine::new(ConsoleKind::Input, raw));
+            return;
+        }
         let full = run::strip_ansi(run::visible_line(raw));
         let i = stream_index(stream);
         let text = full.get(self.shown[i]..).unwrap_or(&full).to_owned();
@@ -429,7 +437,9 @@ impl RunState {
         }
     }
 
-    /// Typed input: echoed here for pipes, by the terminal itself otherwise.
+    /// Typed input. The echo comes back with the output, in sequence: from
+    /// the process layer for pipes (`OutputStream::Stdin`), from the
+    /// terminal itself otherwise.
     pub fn typed(&mut self, text: &str) {
         self.input_history.push(text.to_owned());
         if self.terminal {
@@ -437,8 +447,6 @@ impl RunState {
                 self.pending_echo.pop_front();
             }
             self.pending_echo.push_back(text.to_owned());
-        } else {
-            self.push_line(ConsoleLine::new(ConsoleKind::Input, text));
         }
     }
 
@@ -454,7 +462,7 @@ impl RunState {
 fn stream_index(s: run::OutputStream) -> usize {
     match s {
         run::OutputStream::Stdout => 0,
-        run::OutputStream::Stderr => 1,
+        run::OutputStream::Stderr | run::OutputStream::Stdin => 1,
     }
 }
 
@@ -683,7 +691,9 @@ impl ServerInfo {
 
 /// Languages whose server the project itself calls for, from build files.
 pub fn project_languages(root: &Path) -> Vec<Language> {
-    let has = |f: &str| root.join(f).exists();
+    // Read-only: opening a project never runs project code.
+    let vfs = crate::passive_vfs::PassiveVfs::new(root);
+    let has = |f: &str| vfs.exists(f);
     let mut out = Vec::new();
     if has("Cargo.toml") {
         out.push(Language::Rust);
@@ -747,6 +757,8 @@ pub struct AppState {
     pub academy: crate::academy_state::AcademyUi,
     /// Local History (off until the app shell sets its folder).
     pub history: crate::history_state::LocalHistoryUi,
+    /// The AI Assistant window (local models only, off by default).
+    pub ai: crate::ai_state::AiUi,
     /// The Diff window's content while it is open.
     pub diff: Option<crate::git_ui::DiffView>,
     pub structure_view: StructureView,
@@ -813,6 +825,14 @@ pub struct AppState {
     pub(crate) effects: Vec<Command>,
     /// Files being opened in the background.
     pub(crate) loading_files: Vec<PathBuf>,
+    /// PSI stub index of the open project (Search Everywhere symbols).
+    pub psi_index: Option<crate::psi_search::PsiIndexState>,
+    /// Doctor: the edition's tools and what is missing.
+    pub doctor: crate::doctor_state::DoctorState,
+    /// The Refactor dialog (name, diff preview).
+    pub refactor: Option<crate::refactor_state::RefactorUi>,
+    /// A refactoring whose closed files are being written.
+    pub(crate) refactor_pending: Option<crate::refactor_state::PendingRefactor>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -874,6 +894,10 @@ impl AppState {
         }
         if self.is_window_open(w) {
             return true;
+        }
+        // Offered beside the editor only once the user turned AI on.
+        if w == WindowId::Ai {
+            return self.config.ai.enabled;
         }
         let Some(root) = self.project.root.as_deref() else {
             return !matches!(
@@ -968,6 +992,7 @@ impl AppState {
             }
             self.config.touch_recent(&root, &name, unix_now());
             self.index = ProjectIndex::default();
+            self.psi_index = None;
             self.indexing = true;
             self.effects.push(Command::SaveConfig);
             self.effects.push(Command::IndexProject(root));
@@ -1012,6 +1037,7 @@ impl AppState {
         self.cargo = Default::default();
         self.debug = Default::default();
         self.index = ProjectIndex::default();
+        self.psi_index = None;
         self.indexing = false;
         self.loading_files.clear();
         self.status.branch.clear();
@@ -1244,8 +1270,10 @@ impl AppState {
     /// (the UI adds its menu actions).
     pub fn search_candidates(&self) -> Vec<Candidate> {
         let root = &self.index.root;
-        let mut out = Vec::new();
-        for file in &self.index.symbols {
+        let psi = self.psi_symbol_candidates();
+        let mut out = psi.clone().unwrap_or_default();
+        // The outline index until the stub index is built.
+        for file in self.index.symbols.iter().filter(|_| psi.is_none()) {
             let shown = file.path.display().to_string();
             for sym in &file.symbols {
                 let (category, badge, label) = match sym.kind {
@@ -1325,6 +1353,9 @@ impl AppState {
             return None;
         }
         match cmd {
+            Command::ProbeToolchains | Command::ToolchainsProbed(_) => {
+                return self.doctor_command(cmd);
+            }
             Command::OpenProjectDialog => self.open_dialog = Some(BrowsePurpose::OpenProject),
             Command::BrowseFolder(p) => self.open_dialog = Some(p),
             Command::CloseOpenDialog => self.open_dialog = None,
@@ -1454,6 +1485,11 @@ impl AppState {
                 }
                 if cmd == Command::SettingsOk {
                     self.close_window(WindowId::Settings);
+                }
+            }
+            Command::PsiIndexReady(psi) => {
+                if Some(&psi.root) == self.project.root.as_ref() {
+                    self.psi_index = Some(*psi);
                 }
             }
             Command::IndexReady(index) => {
@@ -1587,7 +1623,14 @@ impl AppState {
             #[cfg(feature = "academy")]
             Command::Academy(a) => self.academy_action(a),
             Command::History(a) => self.history_action(a),
+            Command::Ai(a) => return self.ai_action(a),
             Command::Intentions(a) => self.intention_action(a),
+            Command::Refactor(a) => self.refactor_action(a),
+            Command::InspectionsDone(done) => self.inspections_done(*done),
+            Command::ToggleBreadcrumbs => {
+                self.config.editor.show_breadcrumbs = !self.config.editor.show_breadcrumbs;
+                self.effects.push(Command::SaveConfig);
+            }
             Command::Find(a) => self.find_action(a),
             Command::Lines(op) => self.line_op(op),
             Command::Maven(a) => self.maven_action(a),
@@ -1623,7 +1666,13 @@ impl AppState {
             },
             Command::InsightResult { seq, result } => self.insight_result(seq, result),
             Command::RenameSymbolInput(v) => self.rename_input(v),
-            Command::FileEditsWritten(result) => self.rename_written(result),
+            Command::FileEditsWritten(result) => {
+                if self.refactor_pending.is_some() {
+                    self.refactor_written(result)
+                } else {
+                    self.rename_written(result)
+                }
+            }
             Command::Diff(a) => self.diff_action(a),
             Command::CompareWithHead => {
                 self.diff_active_tab();
@@ -1845,13 +1894,8 @@ impl AppState {
                     t.exited = Some(message);
                 }
             }
-            Command::Diagnostics { path, items } => {
-                if items.is_empty() {
-                    self.problems.by_file.remove(&path);
-                } else {
-                    self.problems.by_file.insert(path, items);
-                }
-            }
+            // Daedalus' own inspections stay when a server publishes.
+            Command::Diagnostics { path, items } => self.server_diagnostics(path, items),
             Command::LspStatus(s) => self.lsp_status = s,
             Command::ServerState {
                 language,
@@ -1991,7 +2035,8 @@ impl AppState {
             | Command::WriteFileEdits(_)
             | Command::VcsCommit { .. }
             | Command::LoadFile { .. }
-            | Command::RunGit(_) => return Some(cmd),
+            | Command::RunGit(_)
+            | Command::AiRun(_) => return Some(cmd),
         }
         None
     }
@@ -2993,6 +3038,7 @@ impl AppState {
             return;
         }
         match w {
+            WindowId::Doctor => self.doctor_opened(),
             WindowId::Settings => self.settings.draft = Some(self.config.clone()),
             // Lists the active file's versions (the window says why if not).
             WindowId::LocalHistory => {

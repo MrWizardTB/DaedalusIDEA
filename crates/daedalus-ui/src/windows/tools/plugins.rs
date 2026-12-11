@@ -195,7 +195,7 @@ fn category_icon(c: PluginCategory) -> Icon {
         PluginCategory::Java => Icon::JavaFile,
         PluginCategory::DevOps => Icon::Package,
         PluginCategory::Other => Icon::Plugin,
-        PluginCategory::Daedalus => Icon::Logo,
+        PluginCategory::Daedalus => Icon::LogoMono,
     }
 }
 

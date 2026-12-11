@@ -54,6 +54,12 @@ pub enum WindowId {
     Academy,
     /// Earlier versions of the active file: compare and restore (bottom).
     LocalHistory,
+    /// AI Assistant: questions to a local model (right; off by default,
+    /// not in the education edition).
+    Ai,
+    /// Which tools this edition needs, which are installed, how to get the
+    /// rest (dialog; every edition).
+    Doctor,
 }
 
 /// Where a window is shown.
@@ -96,6 +102,7 @@ impl WindowId {
                     | Self::ProjectStructure
                     | Self::Plugins
                     | Self::NewProject
+                    | Self::Ai
             )
         {
             return false;
@@ -116,7 +123,7 @@ impl WindowId {
         crate::edition::tool_window_mounted(key)
     }
 
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 27] = [
         Self::Welcome,
         Self::NewProject,
         Self::Settings,
@@ -142,6 +149,8 @@ impl WindowId {
         Self::Website,
         Self::Academy,
         Self::LocalHistory,
+        Self::Ai,
+        Self::Doctor,
     ];
 
     pub fn title(self) -> &'static str {
@@ -171,6 +180,8 @@ impl WindowId {
             Self::Website => "Website",
             Self::Academy => "Academy",
             Self::LocalHistory => "Local History",
+            Self::Ai => "AI Assistant",
+            Self::Doctor => "Doctor",
         }
     }
 
@@ -182,7 +193,8 @@ impl WindowId {
             | Self::RunConfigurations
             | Self::ProjectStructure
             | Self::Diff
-            | Self::Plugins => Placement::Dialog,
+            | Self::Plugins
+            | Self::Doctor => Placement::Dialog,
             Self::SearchEverywhere => Placement::Overlay,
             Self::Project | Self::Structure | Self::Bookmarks | Self::VersionControl => {
                 Placement::Left
@@ -199,7 +211,8 @@ impl WindowId {
             | Self::Cargo
             | Self::Database
             | Self::Website
-            | Self::Academy => Placement::Right,
+            | Self::Academy
+            | Self::Ai => Placement::Right,
         }
     }
 
@@ -224,7 +237,9 @@ impl WindowId {
             | Self::Plugins
             | Self::Website
             | Self::Academy
-            | Self::LocalHistory => 8,
+            | Self::LocalHistory
+            | Self::Ai
+            | Self::Doctor => 8,
         }
     }
 }
@@ -771,6 +786,10 @@ pub enum Command {
     Academy(crate::academy_state::AcademyAction),
     /// File › Local History.
     History(crate::history_state::HistoryAction),
+    /// Tools › AI Assistant (local models only; off by default).
+    Ai(crate::ai_state::AiAction),
+    /// Run or cancel an AI request (effect for the app layer).
+    AiRun(crate::ai_state::AiEffect),
     /// Alt+Enter: intentions at the caret.
     Intentions(crate::intentions_state::IntentionAction),
     Maven(MavenAction),
@@ -1099,6 +1118,19 @@ pub enum Command {
     ToolchainInstalled(Result<String, String>),
     // Misc
     ToggleMinimap,
+    /// The PSI stub index of a project is ready (sent by the app layer
+    /// after `IndexReady`); Search Everywhere then lists its symbols.
+    PsiIndexReady(Box<crate::psi_search::PsiIndexState>),
+    /// Doctor: probe this edition's tools (effect for the app layer, on a
+    /// thread).
+    ProbeToolchains,
+    ToolchainsProbed(Vec<crate::doctor::ToolStatus>),
+    /// Refactor menu: Rename, Extract Variable, Extract Function.
+    Refactor(crate::refactor_state::RefactorAction),
+    /// Inspections of an editor tab finished (on the app's worker).
+    InspectionsDone(Box<crate::psi_state::InspectionsDone>),
+    /// View › Show Breadcrumbs.
+    ToggleBreadcrumbs,
 }
 
 /// FIFO queue of pending commands.
@@ -1123,10 +1155,14 @@ impl Command {
             | Self::Bookmark(_)
             | Self::Profiler(_)
             | Self::History(_)
+            | Self::Ai(_)
+            | Self::AiRun(_)
             | Self::Vcs(_)
             | Self::Debug(_)
             | Self::LintProject
             | Self::TestProject
+            | Self::Refactor(_)
+            | Self::InspectionsDone(_)
             | Self::Insight(InsightAction::FindUsages) => false,
             _ => true,
         }
