@@ -23,6 +23,8 @@ pub struct Config {
     pub database: DatabaseConfig,
     pub keymap: KeymapConfig,
     pub updates: UpdatesConfig,
+    /// Settings › AI: local models only, off by default.
+    pub ai: crate::ai_config::AiConfig,
     pub recent_projects: Vec<RecentProject>,
 }
 
