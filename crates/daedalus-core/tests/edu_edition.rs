@@ -5,7 +5,7 @@
 use daedalus_core::settings::SettingsPage;
 use daedalus_core::{AppState, Command, DebugAction, WindowId, edition};
 
-const GATED: [WindowId; 13] = [
+const GATED: [WindowId; 14] = [
     WindowId::VersionControl,
     WindowId::Diff,
     WindowId::Debugger,
@@ -19,6 +19,7 @@ const GATED: [WindowId; 13] = [
     WindowId::ProjectStructure,
     WindowId::Plugins,
     WindowId::NewProject,
+    WindowId::Ai,
 ];
 
 #[test]
@@ -51,6 +52,11 @@ fn professional_tools_follow_the_edition() {
     }
     assert!(Command::RunCurrentFile.in_edition());
     assert_eq!(SettingsPage::VersionControl.in_edition(), !edu);
+    assert_eq!(SettingsPage::Ai.in_edition(), !edu);
+    assert_eq!(
+        Command::Ai(daedalus_core::ai_state::AiAction::Ask).in_edition(),
+        !edu
+    );
     assert!(SettingsPage::Toolchains.in_edition());
 }
 

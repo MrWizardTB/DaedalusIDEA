@@ -18,11 +18,13 @@ pub enum SettingsPage {
     VersionControl,
     Tools,
     Toolchains,
+    /// The local AI assistant (not in the education edition).
+    Ai,
 }
 
 impl SettingsPage {
     /// Navigation order (children follow their parent).
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Appearance,
         Self::Keymap,
         Self::Editor,
@@ -35,6 +37,7 @@ impl SettingsPage {
         Self::LanguageServers,
         Self::VersionControl,
         Self::Tools,
+        Self::Ai,
     ];
 
     pub fn title(self) -> &'static str {
@@ -51,6 +54,7 @@ impl SettingsPage {
             Self::VersionControl => "Version Control",
             Self::Tools => "Tools",
             Self::Toolchains => "Toolchains",
+            Self::Ai => "AI Assistant (local)",
         }
     }
 
@@ -66,6 +70,7 @@ impl SettingsPage {
                     | Self::Plugins
                     | Self::LanguageServers
                     | Self::VersionControl
+                    | Self::Ai
             ))
     }
 
@@ -123,6 +128,12 @@ const UPDATE_CHANNELS: &[&str] = &[
     "Stable: tested releases",
     "Beta: the next version, nearly finished",
     "Alpha: the newest builds, for testing",
+];
+/// Order of `ai_config::AiBackend::ALL`.
+const AI_BACKENDS: &[&str] = &[
+    "Ollama",
+    "llama.cpp server",
+    "OpenAI-compatible server on this computer",
 ];
 const AUTOSAVE: &[&str] = &[
     "Off",
@@ -309,6 +320,51 @@ pub static DEFS: &[SettingDef] = &[
         "Release channel",
         Choice(UPDATE_CHANNELS)
     ),
+    def!(
+        "ai.enabled",
+        Ai,
+        "Local AI",
+        "Use a local AI model (off by default; nothing leaves this computer)",
+        Bool
+    ),
+    def!(
+        "ai.backend",
+        Ai,
+        "Server",
+        "Server kind",
+        Choice(AI_BACKENDS)
+    ),
+    def!(
+        "ai.endpoint",
+        Ai,
+        "Server",
+        "Address (only 127.0.0.1, ::1 or localhost)",
+        Text
+    ),
+    def!(
+        "ai.model",
+        Ai,
+        "Server",
+        "Model (empty: the first one the server lists)",
+        Text
+    ),
+    def!(
+        "ai.timeout_s",
+        Ai,
+        "Limits",
+        "Answer timeout (seconds)",
+        Int { min: 5, max: 900 }
+    ),
+    def!(
+        "ai.max_context_chars",
+        Ai,
+        "Limits",
+        "Most characters of editor context sent with a question",
+        Int {
+            min: 500,
+            max: 200_000
+        }
+    ),
 ];
 
 pub fn def(id: &str) -> Option<&'static SettingDef> {
@@ -366,6 +422,17 @@ impl Config {
                         .unwrap_or(0),
                 )
             }
+            "ai.enabled" => V::Bool(self.ai.enabled),
+            "ai.backend" => V::Choice(
+                crate::ai_config::AiBackend::ALL
+                    .iter()
+                    .position(|b| *b == self.ai.backend)
+                    .unwrap_or(0),
+            ),
+            "ai.endpoint" => V::Text(self.ai.endpoint.clone()),
+            "ai.model" => V::Text(self.ai.model.clone()),
+            "ai.timeout_s" => V::Int(self.ai.timeout_s.into()),
+            "ai.max_context_chars" => V::Int(self.ai.max_context_chars.into()),
             _ => return None,
         })
     }
@@ -444,6 +511,22 @@ impl Config {
                     .unwrap_or("stable")
                     .to_owned()
             }
+            "ai.enabled" => self.ai.enabled = flag(&value),
+            "ai.backend" => {
+                let b = crate::ai_config::AiBackend::ALL[choice(&value)];
+                // Follow the new kind's usual address unless one was typed.
+                let typed = crate::ai_config::AiBackend::ALL
+                    .iter()
+                    .all(|o| o.default_endpoint() != self.ai.endpoint);
+                if !typed {
+                    self.ai.endpoint = b.default_endpoint().into();
+                }
+                self.ai.backend = b;
+            }
+            "ai.endpoint" => self.ai.endpoint = text(&value),
+            "ai.model" => self.ai.model = text(&value),
+            "ai.timeout_s" => self.ai.timeout_s = int(&value),
+            "ai.max_context_chars" => self.ai.max_context_chars = int(&value),
             _ => return false,
         }
         true

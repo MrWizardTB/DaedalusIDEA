@@ -160,6 +160,23 @@ fn ui_talks_to_core_only_and_has_no_side_effects() {
 }
 
 #[test]
+fn ai_layer_sits_below_the_state_and_has_no_ui() {
+    let mut banned = vec!["daedalus-core"];
+    banned.extend(UI_LIBS);
+    assert_no_dep("ai/daedalus-ai", &banned);
+    assert_no_use("ai/daedalus-ai", &["daedalus_core", "AppState", "egui::"]);
+    // Child processes only through `lsp::tool_command`.
+    assert_no_use("ai/daedalus-ai", &["Command::new"]);
+    let m = manifest("ai/daedalus-ai");
+    assert_eq!(
+        m.get("lints")
+            .and_then(|l| l.get("workspace"))
+            .and_then(|w| w.as_bool()),
+        Some(true)
+    );
+}
+
+#[test]
 fn every_crate_forbids_unsafe() {
     let ws: toml::Table = std::fs::read_to_string(crates_dir().join("../Cargo.toml"))
         .unwrap()

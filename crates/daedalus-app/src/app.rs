@@ -78,6 +78,8 @@ pub struct DaedalusApp {
     debugger: Option<crate::debug_adapter::DebugAdapter>,
     /// Adapter to start once the build step succeeds.
     debug_pending: Option<(daedalus_core::dap::DebugLaunch, FileBreakpoints)>,
+    /// The AI Assistant's request in flight (cancelled on drop).
+    ai: crate::ai_jobs::AiJobs,
 }
 
 /// A background open: path, caret line, the tab or why it failed.
@@ -193,6 +195,7 @@ impl DaedalusApp {
             processes: Processes::default(),
             live_sync: Default::default(),
             lsp: Default::default(),
+            ai: Default::default(),
             jobs_tx,
             jobs_rx,
             loaded_tx,
@@ -708,6 +711,7 @@ impl DaedalusApp {
     fn effect(&mut self, ctx: &egui::Context, cmd: Command) {
         match cmd {
             Command::ForceQuit => {
+                self.ai.cancel();
                 self.processes.shutdown();
                 if let Some(a) = self.debugger.take() {
                     a.shutdown();
@@ -719,6 +723,7 @@ impl DaedalusApp {
                 ctx.send_viewport_cmd(ViewportCommand::Close);
             }
             Command::PasteFromClipboard => ctx.send_viewport_cmd(ViewportCommand::RequestPaste),
+            Command::AiRun(e) => self.ai.handle(e, &self.jobs_tx, ctx),
             Command::SaveConfig => {
                 if let Some(path) = self.config_path.clone() {
                     // Another window of this IDE may have saved since: keep

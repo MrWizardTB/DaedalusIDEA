@@ -54,6 +54,9 @@ pub enum WindowId {
     Academy,
     /// Earlier versions of the active file: compare and restore (bottom).
     LocalHistory,
+    /// AI Assistant: questions to a local model (right; off by default,
+    /// not in the education edition).
+    Ai,
 }
 
 /// Where a window is shown.
@@ -96,6 +99,7 @@ impl WindowId {
                     | Self::ProjectStructure
                     | Self::Plugins
                     | Self::NewProject
+                    | Self::Ai
             )
         {
             return false;
@@ -116,7 +120,7 @@ impl WindowId {
         crate::edition::tool_window_mounted(key)
     }
 
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 26] = [
         Self::Welcome,
         Self::NewProject,
         Self::Settings,
@@ -142,6 +146,7 @@ impl WindowId {
         Self::Website,
         Self::Academy,
         Self::LocalHistory,
+        Self::Ai,
     ];
 
     pub fn title(self) -> &'static str {
@@ -171,6 +176,7 @@ impl WindowId {
             Self::Website => "Website",
             Self::Academy => "Academy",
             Self::LocalHistory => "Local History",
+            Self::Ai => "AI Assistant",
         }
     }
 
@@ -199,7 +205,8 @@ impl WindowId {
             | Self::Cargo
             | Self::Database
             | Self::Website
-            | Self::Academy => Placement::Right,
+            | Self::Academy
+            | Self::Ai => Placement::Right,
         }
     }
 
@@ -224,7 +231,8 @@ impl WindowId {
             | Self::Plugins
             | Self::Website
             | Self::Academy
-            | Self::LocalHistory => 8,
+            | Self::LocalHistory
+            | Self::Ai => 8,
         }
     }
 }
@@ -771,6 +779,10 @@ pub enum Command {
     Academy(crate::academy_state::AcademyAction),
     /// File › Local History.
     History(crate::history_state::HistoryAction),
+    /// Tools › AI Assistant (local models only; off by default).
+    Ai(crate::ai_state::AiAction),
+    /// Run or cancel an AI request (effect for the app layer).
+    AiRun(crate::ai_state::AiEffect),
     /// Alt+Enter: intentions at the caret.
     Intentions(crate::intentions_state::IntentionAction),
     Maven(MavenAction),
@@ -1123,6 +1135,8 @@ impl Command {
             | Self::Bookmark(_)
             | Self::Profiler(_)
             | Self::History(_)
+            | Self::Ai(_)
+            | Self::AiRun(_)
             | Self::Vcs(_)
             | Self::Debug(_)
             | Self::LintProject

@@ -747,6 +747,8 @@ pub struct AppState {
     pub academy: crate::academy_state::AcademyUi,
     /// Local History (off until the app shell sets its folder).
     pub history: crate::history_state::LocalHistoryUi,
+    /// The AI Assistant window (local models only, off by default).
+    pub ai: crate::ai_state::AiUi,
     /// The Diff window's content while it is open.
     pub diff: Option<crate::git_ui::DiffView>,
     pub structure_view: StructureView,
@@ -874,6 +876,10 @@ impl AppState {
         }
         if self.is_window_open(w) {
             return true;
+        }
+        // Offered beside the editor only once the user turned AI on.
+        if w == WindowId::Ai {
+            return self.config.ai.enabled;
         }
         let Some(root) = self.project.root.as_deref() else {
             return !matches!(
@@ -1587,6 +1593,7 @@ impl AppState {
             #[cfg(feature = "academy")]
             Command::Academy(a) => self.academy_action(a),
             Command::History(a) => self.history_action(a),
+            Command::Ai(a) => return self.ai_action(a),
             Command::Intentions(a) => self.intention_action(a),
             Command::Find(a) => self.find_action(a),
             Command::Lines(op) => self.line_op(op),
@@ -1991,7 +1998,8 @@ impl AppState {
             | Command::WriteFileEdits(_)
             | Command::VcsCommit { .. }
             | Command::LoadFile { .. }
-            | Command::RunGit(_) => return Some(cmd),
+            | Command::RunGit(_)
+            | Command::AiRun(_) => return Some(cmd),
         }
         None
     }

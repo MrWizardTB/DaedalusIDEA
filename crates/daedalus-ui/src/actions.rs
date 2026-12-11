@@ -135,6 +135,7 @@ pub fn window_shortcut(w: WindowId) -> Option<KeyboardShortcut> {
         Website => ks(or(CTRL, ALT), Key::W),
         Academy => ks(or(CTRL, ALT), Key::A),
         LocalHistory => ks(or(ALT, SHIFT), Key::H),
+        Ai => ks(or(CTRL, ALT), Key::I),
         Settings => ks(or(CTRL, ALT), Key::S),
         ProjectStructure => ks(or(or(CTRL, ALT), SHIFT), Key::S),
         RunConfigurations => ks(or(ALT, SHIFT), Key::F10),
@@ -245,6 +246,7 @@ fn all_menus() -> Vec<(&'static str, Vec<MenuEntry>)> {
         window("Database", Database, sc(Database)),
         window("Website", Website, sc(Website)),
         window("Academy", Academy, sc(Academy)),
+        window("AI Assistant", Ai, sc(Ai)),
     ];
     vec![
         (
@@ -569,6 +571,18 @@ fn all_menus() -> Vec<(&'static str, Vec<MenuEntry>)> {
             vec![
                 window("Terminal", Terminal, None),
                 window("Database", Database, None),
+                MenuEntry::Separator,
+                window("AI Assistant", Ai, None),
+                act(
+                    "Explain Selection with AI",
+                    Command::Ai(daedalus_core::ai_state::AiAction::ExplainSelection),
+                    None,
+                ),
+                act(
+                    "Explain Error with AI",
+                    Command::Ai(daedalus_core::ai_state::AiAction::ExplainError),
+                    None,
+                ),
                 MenuEntry::Separator,
                 window("Plugins…", Plugins, sc(Plugins)),
             ],

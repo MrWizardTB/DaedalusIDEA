@@ -3,6 +3,7 @@
 // Release builds on Windows: no console window behind the IDE.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod ai_jobs;
 mod app;
 mod debug_adapter;
 mod file_edits;

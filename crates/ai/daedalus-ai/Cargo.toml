@@ -1,0 +1,20 @@
+[package]
+publish = false
+name = "daedalus-ai"
+description = "Local-only AI assistant runtime for Daedalus: config guard, local model servers via the system curl, bounded editor context, evals"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "daedalus-ai-eval"
+path = "src/bin/daedalus-ai-eval.rs"
+
+[dependencies]
+daedalus-services.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true
