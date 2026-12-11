@@ -19,7 +19,7 @@ pub const FEED_URL: &str = "https://mrwizardtb.github.io/updates.json";
 /// Feed schema this build understands.
 const SCHEMA: u32 = 1;
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Feed {
     pub schema: u32,
@@ -55,7 +55,7 @@ pub fn effective_channel<'a>(chosen: &'a str, current: &str) -> &'a str {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Product {
     pub name: String,
@@ -241,16 +241,21 @@ pub fn parse_feed(text: &str) -> Result<Feed, String> {
     serde_json::from_str(text).map_err(|e| format!("The update feed could not be read: {e}"))
 }
 
-/// Download the feed and look for an update of `slug`.
-/// `DAEDALUS_UPDATE_FEED=<file>` reads a local feed instead (to try a feed
-/// before publishing it; installing still downloads over HTTPS).
-pub fn check(slug: &str, current: &str, channel: &str) -> Result<Option<UpdateInfo>, String> {
+/// Read the update feed. `DAEDALUS_UPDATE_FEED=<file>` reads a local feed
+/// instead (to try a feed before publishing it; installing still downloads
+/// over HTTPS).
+pub fn fetch_feed() -> Result<Feed, String> {
     let text = match std::env::var_os("DAEDALUS_UPDATE_FEED") {
         Some(file) => std::fs::read_to_string(&file)
             .map_err(|e| format!("{}: {e}", Path::new(&file).display()))?,
         None => fetch_text(FEED_URL)?,
     };
-    let feed = parse_feed(&text)?;
+    parse_feed(&text)
+}
+
+/// Download the feed and look for an update of `slug`.
+pub fn check(slug: &str, current: &str, channel: &str) -> Result<Option<UpdateInfo>, String> {
+    let feed = fetch_feed()?;
     Ok(evaluate(
         &feed,
         slug,
@@ -333,45 +338,11 @@ pub fn install(info: &UpdateInfo, work: &Path, progress: &dyn Fn(&str)) -> Resul
             info.version, info.page
         ));
     }
-    let asset = info.asset.as_ref().ok_or_else(|| {
-        format!(
-            "{} {} has no installer for this system yet.",
-            info.name, info.version
-        )
-    })?;
-    if asset.file.contains(['/', '\\']) || asset.file.starts_with('.') {
-        return Err(format!("Refusing a suspicious file name: {}", asset.file));
-    }
-    progress("Reading checksums…");
-    let sums = fetch_text(&info.sums)?;
-    let sha = checksum_for(&sums, &asset.file).ok_or_else(|| {
-        format!(
-            "{} is not listed in SHA256SUMS.txt; not installing.",
-            asset.file
-        )
-    })?;
-    std::fs::create_dir_all(work).map_err(|e| format!("{}: {e}", work.display()))?;
-    let file = work.join(&asset.file);
-    crate::toolchains::download(&asset.url, &file, &sha, progress)?;
+    let file = download_verified(info, work, progress)?;
     match plan {
         InstallPlan::Prefix(prefix) => {
-            progress("Unpacking…");
-            let unpacked = work.join("unpacked");
-            let _ = std::fs::remove_dir_all(&unpacked);
-            std::fs::create_dir_all(&unpacked).map_err(|e| e.to_string())?;
-            run(Command::new("tar")
-                .arg("-xzf")
-                .arg(&file)
-                .arg("-C")
-                .arg(&unpacked))?;
-            let top = single_dir(&unpacked).unwrap_or(unpacked.clone());
             progress(&format!("Installing into {}…", prefix.display()));
-            for sub in ["bin", "share"] {
-                let from = top.join(sub);
-                if from.is_dir() {
-                    replace_tree(&from, &prefix.join(sub))?;
-                }
-            }
+            unpack_into(&file, &prefix, work)?;
             let _ = std::fs::remove_dir_all(work);
             Ok(format!(
                 "{} {} is installed. Restart to use it.",
@@ -401,6 +372,82 @@ pub fn install(info: &UpdateInfo, work: &Path, progress: &dyn Fn(&str)) -> Resul
     }
 }
 
+/// Download this OS's file of `info` into `work` and check its SHA-256
+/// against the release's `SHA256SUMS.txt`. Returns the verified file.
+pub fn download_verified(
+    info: &UpdateInfo,
+    work: &Path,
+    progress: &dyn Fn(&str),
+) -> Result<PathBuf, String> {
+    let asset = info.asset.as_ref().ok_or_else(|| {
+        format!(
+            "{} {} has no download for this system yet.",
+            info.name, info.version
+        )
+    })?;
+    if asset.file.contains(['/', '\\']) || asset.file.starts_with('.') {
+        return Err(format!("Refusing a suspicious file name: {}", asset.file));
+    }
+    progress("Reading checksums…");
+    let sums = fetch_text(&info.sums)?;
+    let sha = checksum_for(&sums, &asset.file).ok_or_else(|| {
+        format!(
+            "{} is not listed in SHA256SUMS.txt; not installing.",
+            asset.file
+        )
+    })?;
+    std::fs::create_dir_all(work).map_err(|e| format!("{}: {e}", work.display()))?;
+    let file = work.join(&asset.file);
+    crate::toolchains::download(&asset.url, &file, &sha, progress)?;
+    Ok(file)
+}
+
+/// Unpack a Linux release tarball (`<name>/bin`, `<name>/share`) over
+/// `prefix`. Returns the files written, relative to `prefix`, so they can
+/// be removed again.
+pub fn unpack_into(tarball: &Path, prefix: &Path, work: &Path) -> Result<Vec<PathBuf>, String> {
+    let unpacked = work.join("unpacked");
+    let _ = std::fs::remove_dir_all(&unpacked);
+    std::fs::create_dir_all(&unpacked).map_err(|e| e.to_string())?;
+    run(Command::new("tar")
+        .arg("-xzf")
+        .arg(tarball)
+        .arg("-C")
+        .arg(&unpacked))?;
+    let top = single_dir(&unpacked).unwrap_or(unpacked.clone());
+    let mut written = Vec::new();
+    let tree = ["bin", "share"].iter().any(|sub| top.join(sub).is_dir());
+    if tree {
+        for sub in ["bin", "share"] {
+            let from = top.join(sub);
+            if from.is_dir() {
+                replace_tree(&from, &prefix.join(sub), &mut written)?;
+            }
+        }
+    } else {
+        // A flat archive (Daedalus Pad): the program next to its licence
+        // and README. The program files go into `bin/`.
+        let docs = top.join(".docs-not-installed");
+        std::fs::create_dir_all(&docs).map_err(|e| e.to_string())?;
+        for entry in std::fs::read_dir(&top)
+            .map_err(|e| e.to_string())?
+            .flatten()
+        {
+            let name = entry.file_name().to_string_lossy().to_ascii_uppercase();
+            if name.starts_with("LICENSE") || name.starts_with("README") {
+                let _ = std::fs::rename(entry.path(), docs.join(entry.file_name()));
+            }
+        }
+        let _ = std::fs::remove_dir_all(&docs);
+        replace_tree(&top, &prefix.join("bin"), &mut written)?;
+    }
+    let _ = std::fs::remove_dir_all(&unpacked);
+    Ok(written
+        .into_iter()
+        .filter_map(|p| p.strip_prefix(prefix).ok().map(Path::to_path_buf))
+        .collect())
+}
+
 /// The SHA-256 of `file` in a `sha256sum` listing (`<hex>  <name>` or `<hex> *<name>`).
 pub fn checksum_for(sums: &str, file: &str) -> Option<String> {
     sums.lines().find_map(|l| {
@@ -427,7 +474,7 @@ fn single_dir(dir: &Path) -> Option<PathBuf> {
 /// Copy every file under `from` into `to`. Each file is written next to its
 /// target and renamed over it, so a running program (the IDE itself) is
 /// replaced instead of failing with "Text file busy".
-fn replace_tree(from: &Path, to: &Path) -> Result<(), String> {
+fn replace_tree(from: &Path, to: &Path, written: &mut Vec<PathBuf>) -> Result<(), String> {
     std::fs::create_dir_all(to).map_err(|e| format!("{}: {e}", to.display()))?;
     for entry in std::fs::read_dir(from)
         .map_err(|e| e.to_string())?
@@ -440,7 +487,7 @@ fn replace_tree(from: &Path, to: &Path) -> Result<(), String> {
             continue;
         }
         if kind.is_dir() {
-            replace_tree(&src, &dst)?;
+            replace_tree(&src, &dst, written)?;
         } else {
             let tmp = to.join(format!(
                 ".{}.daedalus-new",
@@ -451,6 +498,7 @@ fn replace_tree(from: &Path, to: &Path) -> Result<(), String> {
                 let _ = std::fs::remove_file(&tmp);
                 format!("{}: {e}", dst.display())
             })?;
+            written.push(dst);
         }
     }
     Ok(())
@@ -661,9 +709,65 @@ mod tests {
         std::fs::write(to.join("tool"), b"v1").unwrap();
         // An open handle on the old file (like a running binary) keeps working.
         let held = std::fs::File::open(to.join("tool")).unwrap();
-        replace_tree(&from, &to).unwrap();
+        let mut written = Vec::new();
+        replace_tree(&from, &to, &mut written).unwrap();
         assert_eq!(std::fs::read(to.join("tool")).unwrap(), b"v2");
+        assert_eq!(written, vec![to.join("tool")]);
         drop(held);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A release tarball unpacks over a prefix and reports what it wrote,
+    /// so Daedalus HUB can remove exactly those files again.
+    #[test]
+    #[cfg(unix)]
+    fn unpack_into_lists_the_files_it_wrote() {
+        let root = std::env::temp_dir().join(format!("daedalus-unpack-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let pkg = root.join("src/daedalus-go-1.0.0-linux-x86_64");
+        std::fs::create_dir_all(pkg.join("bin")).unwrap();
+        std::fs::create_dir_all(pkg.join("share/icons")).unwrap();
+        std::fs::write(pkg.join("bin/daedalus-go"), b"ide").unwrap();
+        std::fs::write(pkg.join("share/icons/go.png"), b"png").unwrap();
+        let tarball = root.join("go.tar.gz");
+        run(Command::new("tar")
+            .arg("-czf")
+            .arg(&tarball)
+            .arg("-C")
+            .arg(root.join("src"))
+            .arg("daedalus-go-1.0.0-linux-x86_64"))
+        .unwrap();
+        let prefix = root.join("prefix");
+        let mut files = unpack_into(&tarball, &prefix, &root.join("work")).unwrap();
+        files.sort();
+        assert_eq!(
+            files,
+            vec![
+                PathBuf::from("bin/daedalus-go"),
+                PathBuf::from("share/icons/go.png")
+            ]
+        );
+        assert_eq!(
+            std::fs::read(prefix.join("bin/daedalus-go")).unwrap(),
+            b"ide"
+        );
+
+        // Flat (Daedalus Pad): the program goes into bin/, the licence stays out.
+        let flat = root.join("flat");
+        std::fs::create_dir_all(&flat).unwrap();
+        std::fs::write(flat.join("daedalus-pad"), b"pad").unwrap();
+        std::fs::write(flat.join("LICENSE-MIT"), b"mit").unwrap();
+        let pad = root.join("pad.tar.gz");
+        run(Command::new("tar")
+            .arg("-czf")
+            .arg(&pad)
+            .arg("-C")
+            .arg(&flat)
+            .arg("."))
+        .unwrap();
+        let files = unpack_into(&pad, &prefix, &root.join("work")).unwrap();
+        assert_eq!(files, vec![PathBuf::from("bin/daedalus-pad")]);
+        assert!(!prefix.join("bin/LICENSE-MIT").exists());
         let _ = std::fs::remove_dir_all(&root);
     }
 }
