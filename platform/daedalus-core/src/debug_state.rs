@@ -194,6 +194,59 @@ fn native_adapter(config: &Config) -> Result<(AdapterKind, PathBuf, Vec<String>)
         })
 }
 
+const JVM_UNAVAILABLE: &str = "Debugging Java and Kotlin is not available yet: Daedalus has no JVM debug adapter (java-debug over JDWP). Use Run, or debug in a JVM IDE";
+const NODE_UNAVAILABLE: &str = "Debugging JavaScript and TypeScript is not available yet: Daedalus has no Node debug adapter (js-debug). Use Run, or node --inspect with the browser's DevTools";
+
+/// The command names a `.py` script (`python3 main.py --size 8`).
+fn names_python_script(command: &str) -> bool {
+    split_args(command).is_ok_and(|w| w.iter().any(|w| w.ends_with(".py")))
+}
+
+/// Why Debug cannot work for `cfg`, decided from the configuration alone
+/// (no disk, no processes), so the UI can say so before the click. `None`
+/// does not promise an adapter is installed: [`debug_plan`] checks that.
+pub fn debug_unavailable(cfg: &RunConfig) -> Option<&'static str> {
+    match cfg.kind {
+        RunKind::Gradle | RunKind::Maven => return Some(JVM_UNAVAILABLE),
+        RunKind::Npm => return Some(NODE_UNAVAILABLE),
+        RunKind::LiveEdit => {
+            return Some(
+                "Live Edit runs a local server, not a program: start it with Run (Shift+F10) and debug the page in the browser's developer tools",
+            );
+        }
+        RunKind::Shell => {}
+        _ => return None,
+    }
+    // A shell command whose program is an interpreter or a build tool:
+    // gdb would debug the interpreter itself, not the script.
+    let words = split_args(&cfg.command).ok()?;
+    let first = words.first()?;
+    let prog = Path::new(first)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or(first)
+        .trim_end_matches(".exe")
+        .trim_end_matches(".cmd");
+    if names_python_script(&cfg.command) {
+        return None;
+    }
+    match prog {
+        "java" | "javac" | "kotlin" | "kotlinc" | "gradle" | "gradlew" | "mvn" | "mvnw"
+        | "scala" | "scala-cli" | "groovy" | "clojure" | "clj" | "lein" => Some(JVM_UNAVAILABLE),
+        "node" | "nodejs" | "npm" | "npx" | "yarn" | "pnpm" | "bun" | "deno" | "tsx"
+        | "ts-node" => Some(NODE_UNAVAILABLE),
+        "python" | "python3" | "py" | "uv" => Some(
+            "Name the Python script to debug in the configuration (python3 main.py): modules (-m) and inline code (-c) cannot be debugged yet",
+        ),
+        "sh" | "bash" | "zsh" | "fish" | "ruby" | "php" | "perl" | "lua" | "Rscript"
+        | "julia" | "dotnet" | "make" | "cmake" | "elixir" | "mix" | "erl" | "swift"
+        | "dart" | "flutter" => Some(
+            "This configuration starts an interpreter or a build tool, not a native program: Daedalus can debug native programs (gdb / lldb-dap), Python scripts (debugpy), Cargo and Go",
+        ),
+        _ => None,
+    }
+}
+
 /// What Debug starts for `cfg`: an optional build step, then the adapter.
 pub fn debug_plan(
     root: &Path,
@@ -203,6 +256,9 @@ pub fn debug_plan(
 ) -> Result<(Option<Launch>, DebugLaunch), String> {
     let cwd = cfg.resolve_cwd_with(root, macros);
     let env = cfg.env_pairs(root, macros)?;
+    if let Some(why) = debug_unavailable(cfg) {
+        return Err(why.to_owned());
+    }
     let program_args = macros.expand_all(split_args(&cfg.program_args)?, root)?;
     match cfg.kind {
         RunKind::Cargo => {
@@ -258,7 +314,7 @@ pub fn debug_plan(
             ))
         }
         RunKind::Uv | RunKind::Shell
-            if cfg.command.trim_end().ends_with(".py") || cfg.kind == RunKind::Uv =>
+            if names_python_script(&cfg.command) || cfg.kind == RunKind::Uv =>
         {
             let words = split_args(&cfg.command)?;
             let script = words
@@ -308,22 +364,24 @@ pub fn debug_plan(
                 },
             ))
         }
-        // placeholder: JVM debugging needs a JDWP debug adapter (java-debug), not bundled yet
-        RunKind::Gradle | RunKind::Maven => Err(
-            "Debugging Java/Kotlin needs a JDWP debug adapter, which Daedalus does not bundle yet"
-                .into(),
-        ),
-        RunKind::Npm => {
-            Err("Debugging Node needs js-debug, which Daedalus does not bundle yet".into())
+        RunKind::Gradle | RunKind::Maven | RunKind::Npm | RunKind::LiveEdit => {
+            Err(debug_unavailable(cfg).unwrap_or("Cannot debug this configuration").to_owned())
         }
         RunKind::Uv => unreachable!("matched above"),
-        RunKind::LiveEdit => Err(
-            "Live Edit runs a local server, not a program: start it with Run (Shift+F10) and debug the page in the browser's developer tools".into(),
-        ),
     }
 }
 
 impl AppState {
+    /// Why Debug cannot start for the selected run configuration (shown on
+    /// the Debug button before it is clicked).
+    pub fn debug_unavailable(&self) -> Option<&'static str> {
+        self.run
+            .configs
+            .get(self.run.selected)
+            .or(self.run.configs.first())
+            .and_then(debug_unavailable)
+    }
+
     pub(crate) fn load_breakpoints(&mut self) {
         let root = self.project.root.clone();
         self.debug.breakpoints = root
@@ -637,6 +695,11 @@ impl AppState {
             self.start_debug_now();
             return;
         };
+        // Say so before running its before-launch steps.
+        if let Some(why) = debug_unavailable(&cfg) {
+            self.report(format!("Cannot debug {}: {why}", cfg.name), true);
+            return;
+        }
         if cfg.before_launch.is_empty() {
             self.start_debug_now();
             return;
@@ -921,6 +984,60 @@ mod tests {
                 .contains("JDWP")
         );
         let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn unsupported_runtimes_say_so_instead_of_starting_gdb() {
+        let cfg = |kind, cmd: &str| {
+            let mut c = RunConfig::new("x", kind);
+            c.command = cmd.into();
+            c
+        };
+        assert!(debug_unavailable(&cfg(RunKind::Gradle, "run")).unwrap().contains("JVM"));
+        assert!(debug_unavailable(&cfg(RunKind::Maven, "exec:java")).unwrap().contains("JVM"));
+        assert!(debug_unavailable(&cfg(RunKind::Npm, "start")).unwrap().contains("Node"));
+        // Interpreters behind a shell command were handed to gdb.
+        assert!(debug_unavailable(&cfg(RunKind::Shell, "node app.js")).unwrap().contains("Node"));
+        assert!(debug_unavailable(&cfg(RunKind::Shell, "java Main.java")).unwrap().contains("JVM"));
+        assert!(debug_unavailable(&cfg(RunKind::Shell, "/usr/bin/kotlin x.jar")).is_some());
+        assert!(debug_unavailable(&cfg(RunKind::Shell, "python3 -m app")).is_some());
+        assert!(debug_unavailable(&cfg(RunKind::Shell, "ruby main.rb")).is_some());
+        // Native programs and Python scripts with arguments stay debuggable.
+        assert_eq!(debug_unavailable(&cfg(RunKind::Shell, "./build/maze --size 8")), None);
+        assert_eq!(debug_unavailable(&cfg(RunKind::Shell, "python3 main.py --size 8")), None);
+        assert_eq!(debug_unavailable(&cfg(RunKind::Cargo, "run")), None);
+    }
+
+    #[test]
+    fn python_script_with_arguments_uses_debugpy() {
+        let _langs = crate::edition::all_languages();
+        let d = std::env::temp_dir().join(format!("daedalus-dbgpy-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let mut c = RunConfig::new("py", RunKind::Shell);
+        c.command = "python3 main.py --size 8".into();
+        match debug_plan(&d, &c, &Config::default(), &Default::default()) {
+            Ok((_, l)) => {
+                assert_eq!(l.kind, AdapterKind::Debugpy);
+                assert_eq!(l.program, d.join("main.py"));
+            }
+            // No debugpy (or not in this edition): a Python message, not gdb.
+            Err(e) => assert!(!e.contains("gdb"), "{e}"),
+        }
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn unavailable_debug_skips_before_launch_steps() {
+        let mut s = AppState::default();
+        s.project.root = Some(std::env::temp_dir());
+        let mut c = RunConfig::new("app", RunKind::Gradle);
+        c.before_launch = vec![crate::run::BeforeLaunch::Build];
+        s.run.configs = vec![c];
+        let fx = s.apply(Command::Debug(DebugAction::Start));
+        assert!(fx.is_empty(), "nothing runs: {fx:?}");
+        assert!(s.status.activity.contains("JVM") && s.status.error, "{}", s.status.activity);
+        assert!(s.debug_unavailable().is_some());
     }
 
     #[test]

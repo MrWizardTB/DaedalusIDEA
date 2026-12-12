@@ -225,10 +225,19 @@ fn title_bar_tail(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
         {
             bus.push(Command::ShowWindow(WindowId::SearchEverywhere));
         }
-        if WindowId::Debugger.in_edition()
-            && widgets::icon_button(ui, Icon::Bug, theme::accent(), "Debug (Shift+F9)").clicked()
-        {
-            bus.push(Command::Debug(daedalus_core::DebugAction::Start));
+        if WindowId::Debugger.in_edition() {
+            // Greyed out, with the reason, when the selected configuration
+            // cannot be debugged (a click still explains it in the status bar).
+            let why = state.debug_unavailable();
+            let tip = why.map_or("Debug (Shift+F9)".to_owned(), |w| format!("Debug (Shift+F9)\n{w}"));
+            let color = if why.is_some() {
+                theme::text_dim()
+            } else {
+                theme::accent()
+            };
+            if widgets::icon_button(ui, Icon::Bug, color, &tip).clicked() {
+                bus.push(Command::Debug(daedalus_core::DebugAction::Start));
+            }
         }
         let running = state.run.status == RunStatus::Running;
         let (icon, color, tip, cmd) = if running {
