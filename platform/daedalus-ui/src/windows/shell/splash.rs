@@ -128,10 +128,10 @@ fn paint(p: &Painter, rect: Rect, status: &str, progress: f32) {
     y += tile + 30.0;
 
     // The progress line and what startup is doing.
-    let line = Rect::from_min_size(pos2(cx - 140.0, y), vec2(280.0, 2.0));
-    p.rect_filled(line, 1.0, theme::border());
-    let done = Rect::from_min_size(line.min, vec2(line.width() * progress.clamp(0.0, 1.0), 2.0));
-    p.rect_filled(done, 1.0, theme::accent());
+    let line = Rect::from_min_size(pos2(cx - 140.0, y), vec2(280.0, 3.0));
+    p.rect_filled(line, 1.5, theme::bg_button());
+    let done = Rect::from_min_size(line.min, vec2(line.width() * progress.clamp(0.0, 1.0), 3.0));
+    p.rect_filled(done, 1.5, theme::accent());
     p.text(
         pos2(cx, y + 12.0),
         Align2::CENTER_TOP,
