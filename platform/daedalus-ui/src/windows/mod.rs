@@ -16,5 +16,7 @@ pub use project::{clone, new_project, open_project, project_structure, run_confi
 pub use shell::{confirm, file_prompt, main_window, modal, update, welcome};
 #[cfg(feature = "academy")]
 pub use tools::academy;
-pub use tools::{ai, database, debugger, doctor, embedded, plugins, profiler, settings, terminal, website};
+pub use tools::{
+    ai, database, debugger, doctor, embedded, plugins, profiler, settings, terminal, website,
+};
 pub use vcs::version_control;

@@ -338,7 +338,7 @@ fn tables(ui: &mut Ui, db: &DatabaseState, bus: &mut CommandBus) {
     ui.painter().text(
         pos2(head.left() + 12.0, head.center().y),
         Align2::LEFT_CENTER,
-        format!("Schema · {} tables", schema.tables.len()),
+        format!("Tables · {}", schema.tables.len()),
         theme::ui_font(12.0),
         theme::text_secondary(),
     );

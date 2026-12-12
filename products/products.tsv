@@ -13,5 +13,5 @@
 12	data	Daedalus Data	dev.daedalus.IDEA.Data	#4DB6E8	SQL,JSON,YAML,TOML,XML,Markdown	database	SQL, SQLite & MySQL, JSON, YAML
 13	lite	Daedalus Lite	dev.daedalus.IDEA.Lite	#7FB77E		website,live-edit	Lightweight editor for every language, with website release tools
 14	academy	Daedalus Academy	dev.daedalus.IDEA.Academy	#5FC9B9		academy,edu	Learn to code: a library of tutorials with examples you can run
-20	embedded	Daedalus Embedded & IoT	dev.daedalus.IDEA.Embedded	#C8D44E	C,C++,Rust,Shell Script,Markdown	embedded	Firmware in C, C++ and Rust: serial monitor, memory map, flashing for Arduino, ESP32, STM32 and Pico
-21	db	Daedalus DB	dev.daedalus.IDEA.DB	#E26D8F	SQL,Markdown	database	SQLite, PostgreSQL and MySQL: connections, schema tree, query console, result grid
+20	embedded	Daedalus Embedded & IoT	dev.daedalus.IDEA.Embedded	#2BA84A	C,C++,Rust,Shell Script,Markdown	embedded	Firmware in C, C++ and Rust: serial monitor, memory map, flashing for Arduino, ESP32, STM32 and Pico
+21	db	Daedalus DB	dev.daedalus.IDEA.DB	#2E86C1	SQL,Markdown	database	SQLite, PostgreSQL and MySQL: connections, schema tree, query console, result grid
