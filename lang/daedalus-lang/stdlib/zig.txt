@@ -1,0 +1,105 @@
+# zig: builtins for Daedalus LS (completion, hover, parameter info).
+kw	addrspace
+kw	align
+kw	allowzero
+kw	and
+kw	anyframe
+kw	anytype
+kw	asm
+kw	async
+kw	await
+kw	break
+kw	callconv
+kw	catch
+kw	comptime
+kw	const
+kw	continue
+kw	defer
+kw	else
+kw	enum
+kw	errdefer
+kw	error
+kw	export
+kw	extern
+kw	fn
+kw	for
+kw	if
+kw	inline
+kw	linksection
+kw	noalias
+kw	noinline
+kw	nosuspend
+kw	opaque
+kw	or
+kw	orelse
+kw	packed
+kw	pub
+kw	resume
+kw	return
+kw	struct
+kw	suspend
+kw	switch
+kw	test
+kw	threadlocal
+kw	try
+kw	union
+kw	unreachable
+kw	usingnamespace
+kw	var
+kw	volatile
+kw	while
+fn	@import	@import(comptime path: []const u8) type	Imports a file or package such as std.
+fn	@as	@as(comptime T: type, expression) T	Type coercion.
+fn	@intCast	@intCast(int: anytype) anytype	Converts an integer to another integer type, checked.
+fn	@floatFromInt	@floatFromInt(int: anytype) anytype	Converts an integer to a float.
+fn	@intFromFloat	@intFromFloat(float: anytype) anytype	Converts a float to an integer.
+fn	@sizeOf	@sizeOf(comptime T: type) comptime_int	Size of T in bytes.
+fn	@typeOf	@TypeOf(...) type	The type of an expression.
+fn	@TypeOf	@TypeOf(...) type	The type of an expression.
+fn	@panic	@panic(message: []const u8) noreturn	Ends the program with a message.
+fn	@compileError	@compileError(comptime msg: []const u8) noreturn	A compile error when analysed.
+fn	@memcpy	@memcpy(noalias dest, noalias source) void	Copies bytes.
+fn	@memset	@memset(dest, elem) void	Sets every element.
+fn	@field	@field(lhs: anytype, comptime field_name: []const u8)	Field access by name.
+fn	@This	@This() type	The innermost struct, enum or union.
+fn	@embedFile	@embedFile(comptime path: []const u8) *const [N:0]u8	A file's bytes at compile time.
+fn	print	std.debug.print(comptime fmt: []const u8, args: anytype) void	Prints to stderr.
+fn	allocator	std.heap.page_allocator	A general allocator.
+fn	ArrayList	std.ArrayList(T)	A growable list.
+fn	HashMap	std.HashMap(K, V, Context, max_load)	A hash map.
+fn	expect	std.testing.expect(ok: bool) !void	Fails the test when false.
+type	i8
+type	i16
+type	i32
+type	i64
+type	i128
+type	isize
+type	u8
+type	u16
+type	u32
+type	u64
+type	u128
+type	usize
+type	f16
+type	f32
+type	f64
+type	f128
+type	bool
+type	void
+type	noreturn
+type	type
+type	anyerror
+type	anyopaque
+type	comptime_int
+type	comptime_float
+type	c_int
+type	c_char
+const	true
+const	false
+const	null
+const	undefined
+mod	std
+mod	builtin
+snip	fn	pub fn ${1:name}(${2}) ${3:void} {\n\t$0\n}	Function
+snip	test	test "${1:name}" {\n\t$0\n}	Test block
+snip	struct	const ${1:Name} = struct {\n\t$0\n};	Struct

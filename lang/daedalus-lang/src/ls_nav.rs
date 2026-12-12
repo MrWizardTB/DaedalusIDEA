@@ -51,7 +51,7 @@ pub struct Decl {
 pub fn decls(language: Language, text: &str) -> Vec<Decl> {
     let mut buffer = TextBuffer::from_text(text);
     let Some(syntax) = Syntax::new(language, &mut buffer) else {
-        return Vec::new();
+        return lexical_decls(language, text);
     };
     let lines: Vec<&str> = text.lines().collect();
     outline::members(language, &syntax, buffer.rope())
@@ -72,6 +72,49 @@ pub fn decls(language: Language, text: &str) -> Vec<Decl> {
             }
         })
         .collect()
+}
+
+/// Declarations of a language without a grammar here: the name after a
+/// defining word of its lexical table (`function carve(`, `(fn carve [`,
+/// `local function f(`). Heuristic, line by line.
+fn lexical_decls(language: Language, text: &str) -> Vec<Decl> {
+    let (defs, extra) = crate::lexical::decl_words(language);
+    if defs.is_empty() || !crate::edition::allows(language) {
+        return Vec::new();
+    }
+    let is_word = |c: char| c.is_alphanumeric() || c == '_' || extra.contains(c);
+    let mut out = Vec::new();
+    for (n, line) in text.lines().enumerate() {
+        let t = line.trim_start().trim_start_matches('(');
+        let t = t.strip_prefix("local ").unwrap_or(t);
+        let Some(rest) = defs.iter().find_map(|d| {
+            t.strip_prefix(d)
+                .filter(|r| r.starts_with(char::is_whitespace))
+        }) else {
+            continue;
+        };
+        let rest = rest.trim_start();
+        // `function M.run(` / `function M:run(`: the last part.
+        let head: String = rest
+            .chars()
+            .take_while(|c| is_word(*c) || *c == '.' || *c == ':')
+            .collect();
+        let name = head.rsplit(['.', ':']).next().unwrap_or("").to_owned();
+        if name.is_empty() || name.starts_with(|c: char| c.is_ascii_digit()) {
+            continue;
+        }
+        // `rest` is a tail of `line`: its offset is the length difference.
+        let at = line.len() - rest.len() + head.len() - name.len();
+        let detail: String = line[at..].trim_end().chars().take(90).collect();
+        out.push(Decl {
+            col: utf16_len(&line[..at]),
+            name,
+            kind: MemberKind::Function,
+            detail,
+            line: n,
+        });
+    }
+    out
 }
 
 /// Syntax errors from the parser, as (line, UTF-16 start, end, message);
@@ -567,30 +610,43 @@ pub fn doc_comment(text: &str, line: usize) -> String {
     while i > 0 {
         i -= 1;
         let t = lines.get(i).map_or("", |l| l.trim());
+        // Elixir: `@doc "…"` above the `def`.
+        if !in_block && let Some(d) = t.strip_prefix("@doc ") {
+            out.push(d.trim().trim_matches('"').trim().to_owned());
+            break;
+        }
         if !in_block && (t.starts_with("#[") || t.starts_with('@')) {
             continue;
         }
-        if !in_block && t.ends_with("*/") {
+        if !in_block && (t.ends_with("*/") || t.ends_with("*)")) {
             in_block = true;
         }
         let body = if in_block {
             let b = t
+                .trim_start_matches("(**")
+                .trim_start_matches("(*")
+                .trim_end_matches("*)")
                 .trim_start_matches("/**")
                 .trim_start_matches("/*")
                 .trim_end_matches("*/")
                 .trim_start_matches('*')
                 .trim()
                 .to_owned();
-            if t.starts_with("/*") {
+            if t.starts_with("/*") || t.starts_with("(*") {
                 out.push(b);
                 break;
             }
             b
-        } else if let Some(r) = ["///", "//!", "//", "--", "#"]
+        } else if let Some(r) = ["///", "//!", "//", "--", "#", ";;", ";"]
             .iter()
             .find_map(|m| t.strip_prefix(m))
         {
-            r.trim().to_owned()
+            // Haskell's Haddock `-- |` / `-- ^`, Lua's `---`.
+            r.trim_start_matches(['-', ';'])
+                .trim()
+                .trim_start_matches(['|', '^'])
+                .trim()
+                .to_owned()
         } else {
             break;
         };
@@ -616,6 +672,12 @@ fn docstring(lines: &[&str], line: usize) -> String {
         j += 1;
     }
     let first = lines.get(j).map_or("", |l| l.trim());
+    // Clojure: `(defn carve "Dig a tunnel." [x] …)`.
+    let head = lines.get(line).map_or("", |l| l.trim_start());
+    if head.starts_with("(def") && first.len() > 1 && first.starts_with('"') && first.ends_with('"')
+    {
+        return first.trim_matches('"').trim().to_owned();
+    }
     for q in ["\"\"\"", "'''"] {
         let Some(rest) = first.strip_prefix(q) else {
             continue;

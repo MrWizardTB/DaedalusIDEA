@@ -666,10 +666,16 @@ impl LspClient {
         // `node_modules/typescript` (it would run as soon as a file opens).
         let tsdk = || Value::Null;
         match self.language {
-            Language::Rust => json!({
-                "checkOnSave": true,
-                "check": {"command": "check"},
-                "diagnostics": {"enable": true}
+            // Security (v6 bug #2): opening a project must never run its
+            // code. rust-analyzer's defaults run `build.rs`, proc macros and
+            // `cargo check`; only behind "Use a server already on PATH".
+            Language::Rust => rust_analyzer_settings(),
+            // jdtls imports Gradle / Maven builds (runs the build) on start.
+            Language::Java => json!({
+                "settings": {"java": {"import": {
+                    "gradle": {"enabled": false},
+                    "maven": {"enabled": false}
+                }, "autobuild": {"enabled": false}}}
             }),
             // vscode-html-language-server: CSS and JS inside the page too.
             Language::Html => json!({
@@ -720,7 +726,9 @@ impl LspClient {
             "javascript": {},
             "typescript": {},
             "js/ts": {},
-            "editor": {}
+            "editor": {},
+            // Asked for again after start; must repeat the safe options.
+            "rust-analyzer": rust_analyzer_settings()
         });
         let Some(section) = section.filter(|s| !s.is_empty()) else {
             return Value::Null;
@@ -1090,6 +1098,19 @@ pub struct ServerSpec {
 pub use crate::servers::ServerCandidate;
 
 /// Known servers per language family, most capable first.
+/// rust-analyzer options that keep it from running project code: no build
+/// scripts, no proc macros, no `cargo check` on save (v6 bug #2). Sent as
+/// `initializationOptions` and as the `rust-analyzer` configuration section.
+pub fn rust_analyzer_settings() -> Value {
+    json!({
+        "cargo": {"buildScripts": {"enable": false}},
+        "procMacro": {"enable": false},
+        "checkOnSave": false,
+        "check": {"command": "check"},
+        "diagnostics": {"enable": true}
+    })
+}
+
 /// Whether this edition includes a language served by `lang`'s server
 /// family (clangd for C or C++, the TypeScript server for JavaScript).
 pub fn family_in_edition(lang: Language) -> bool {
@@ -1238,11 +1259,6 @@ pub fn candidates(lang: Language) -> &'static [ServerCandidate] {
     }
 }
 
-/// How to get a richer server than the bundled one for `lang`.
-pub fn install_hint(lang: Language) -> String {
-    crate::servers::recipe(lang).describe()
-}
-
 /// Directories searched after `PATH`: where language toolchains put binaries.
 fn extra_bin_dirs() -> Vec<PathBuf> {
     let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")) else {
@@ -1375,28 +1391,32 @@ pub fn locate_exe(exe: &str) -> Option<PathBuf> {
     locate(exe, &extra_bin_dirs())
 }
 
-/// Locate a language server for `lang`.
+/// Locate the language server for `lang`: the bundled `daedalus-ls`.
 pub fn find_server(lang: Language) -> Option<ServerSpec> {
     find_server_in(lang, None)
 }
 
-/// Locate a language server for `lang`: on PATH or in toolchain folders,
-/// else the bundled `daedalus-ls`.
+/// Locate the language server for `lang`: the bundled `daedalus-ls`.
 ///
 /// Security: never inside the project (`node_modules/.bin`, …). Servers
 /// start by themselves when a file opens, so a program shipped in a cloned
 /// repository would run without any click. `project` is kept for callers.
 pub fn find_server_in(lang: Language, project: Option<&Path>) -> Option<ServerSpec> {
     let _ = project;
-    find_server_preferring(lang, None)
+    find_server_preferring(lang, None, false)
 }
 
-/// Like [`find_server_in`], trying `preferred` (a program name from
-/// Settings › Language Servers) first. Falls back to the bundled
-/// `daedalus-ls` when nothing else is installed.
-pub fn find_server_preferring(lang: Language, preferred: Option<&str>) -> Option<ServerSpec> {
+/// The server to start for `lang`. With `use_path` false (the default)
+/// always the bundled `daedalus-ls`. With "Use a server already on PATH"
+/// on: `preferred` (a program name from Settings › Language Servers) first,
+/// then the registry's order, falling back to `daedalus-ls`.
+pub fn find_server_preferring(
+    lang: Language,
+    preferred: Option<&str>,
+    use_path: bool,
+) -> Option<ServerSpec> {
     let dirs = search_dirs();
-    crate::server_registry::ordered(lang, preferred)
+    crate::server_registry::ordered(lang, preferred, use_path)
         .iter()
         .find_map(|c| spec_for(c, &dirs))
 }
@@ -1772,7 +1792,11 @@ mod tests {
         assert_eq!(c.configuration(Some("html.customData")), Value::Null);
         assert_eq!(c.configuration(Some("scss"))["validate"], json!(true));
         assert_eq!(c.configuration(Some("js/ts")), json!({}));
-        assert_eq!(c.configuration(Some("rust-analyzer")), Value::Null);
+        // rust-analyzer asks again after start: still no build scripts.
+        let ra = c.configuration(Some("rust-analyzer"));
+        assert_eq!(ra["cargo"]["buildScripts"]["enable"], json!(false));
+        assert_eq!(ra["procMacro"]["enable"], json!(false));
+        assert_eq!(ra["checkOnSave"], json!(false));
         assert_eq!(c.configuration(None), Value::Null);
     }
 

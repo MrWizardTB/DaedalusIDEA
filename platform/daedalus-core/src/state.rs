@@ -812,6 +812,8 @@ pub struct AppState {
     pub indexing: bool,
     /// Shell sessions in the Terminal tool window.
     pub terminals: TerminalsState,
+    /// The REPL tool window and its session.
+    pub repl: crate::repl_state::ReplUi,
     pub problems: ProblemsState,
     /// Language-server progress ("" when idle or no server).
     pub lsp_status: String,
@@ -1197,7 +1199,7 @@ impl AppState {
         let Some(root) = self.project.root.clone() else {
             return;
         };
-        if crate::server_registry::ordered(family, None).is_empty()
+        if crate::server_registry::ordered(family, None, false).is_empty()
             || self.servers.contains_key(&family)
         {
             return;
@@ -1389,6 +1391,11 @@ impl AppState {
                         Some(e) => draft.lsp.preferred.insert(key, e),
                         None => draft.lsp.preferred.remove(&key),
                     };
+                }
+            }
+            Command::SetUsePathServers(on) => {
+                if let Some(draft) = &mut self.settings.draft {
+                    draft.lsp.use_path_servers = on;
                 }
             }
             Command::SaveFileTemplate { old_name, template } => {
@@ -1625,6 +1632,7 @@ impl AppState {
             #[cfg(feature = "academy")]
             Command::Academy(a) => self.academy_action(a),
             Command::History(a) => self.history_action(a),
+            Command::Repl(a) => self.repl_action(a),
             Command::Ai(a) => return self.ai_action(a),
             Command::Intentions(a) => self.intention_action(a),
             Command::Refactor(a) => self.refactor_action(a),
@@ -1875,7 +1883,7 @@ impl AppState {
                 }
             }
             Command::TerminalOutput { id, bytes } => {
-                if let Some(t) = self.terminals.get_mut(id) {
+                if let Some(t) = self.terminal_mut(id) {
                     t.screen.feed(&bytes);
                     let reply = t.screen.take_responses();
                     if !reply.is_empty() {
@@ -1884,7 +1892,7 @@ impl AppState {
                 }
             }
             Command::TerminalResize { id, cols, rows } => {
-                if let Some(t) = self.terminals.get_mut(id) {
+                if let Some(t) = self.terminal_mut(id) {
                     t.screen.resize(cols.into(), rows.into());
                     if t.exited.is_none() {
                         return Some(Command::TerminalResize { id, cols, rows });
@@ -1892,7 +1900,7 @@ impl AppState {
                 }
             }
             Command::TerminalExited { id, message } => {
-                if let Some(t) = self.terminals.get_mut(id) {
+                if let Some(t) = self.terminal_mut(id) {
                     t.exited = Some(message);
                 }
             }
@@ -2973,6 +2981,14 @@ impl AppState {
         }
         self.request_servers_for_tabs();
         self.refresh_lsp_status();
+    }
+
+    /// A Terminal tab or the REPL's session.
+    fn terminal_mut(&mut self, id: u64) -> Option<&mut TerminalSession> {
+        match &mut self.repl.session {
+            Some(s) if s.id == id => Some(s),
+            _ => self.terminals.get_mut(id),
+        }
     }
 
     fn new_terminal(&mut self, shell: Option<&str>, cwd: Option<PathBuf>) {

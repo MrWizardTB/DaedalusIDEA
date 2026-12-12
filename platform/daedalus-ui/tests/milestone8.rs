@@ -461,20 +461,19 @@ fn plugins_lists_detects_installs_and_disables() {
     assert_eq!(h.has("Debugging"), debuggers);
     // Only this edition's servers and debuggers are listed.
     for (row, lang) in [
-        ("Rust (rust-analyzer)", daedalus_core::Language::Rust),
-        ("HTML Language Server", daedalus_core::Language::Html),
-        ("C & C++ (clangd)", daedalus_core::Language::Cpp),
+        ("Rust (Daedalus LS)", daedalus_core::Language::Rust),
+        ("HTML (Daedalus LS)", daedalus_core::Language::Html),
+        ("C & C++ (Daedalus LS)", daedalus_core::Language::Cpp),
     ] {
         assert_eq!(h.has(row), daedalus_core::edition::allows(lang), "{row}");
     }
-    // The IDE never installs servers itself: a missing one shows the
-    // command for the user to run.
+    // Languages are built in (Daedalus LS 2.0): no server to install.
     assert!(!h.has("Install sets it up") && !h.has("Installing"));
-    assert!(h.has("Daedalus never downloads language servers"));
+    assert!(h.has("no language server to install"));
 
     if debuggers {
         h.click("Debugging");
-        assert!(!h.has("Rust (rust-analyzer)"));
+        assert!(!h.has("Rust (Daedalus LS)"));
     }
     use daedalus_core::Language::{C, Cpp, Go, Rust};
     if !daedalus_core::edition::allows_any(&[C, Cpp, Go, Rust]) {
@@ -540,32 +539,20 @@ fn plugin_install_is_typed_for_the_user_and_disabled_server_is_skipped() {
         assert!(fx.is_empty() && !state.servers.contains_key(&daedalus_core::Language::Go));
         return;
     }
-    // The IDE downloads nothing: Install types the command into a new
-    // Terminal tab for the user to run, and starts no install of its own.
+    // Daedalus LS serves Go: Install opens no terminal, types nothing and
+    // downloads nothing; it only says the server is built in.
     let before = state.terminals.sessions.len();
     let fx = state.apply(Command::Plugin(PluginAction::Install("lsp-go".into())));
-    assert_eq!(state.terminals.sessions.len(), before + 1);
+    assert_eq!(state.terminals.sessions.len(), before);
     assert!(
-        fx.iter().any(|c| matches!(
-            c,
-            Command::TerminalInput { bytes, .. }
-                if bytes.starts_with(b"go install golang.org/x/tools/gopls")
-        )),
+        !fx.iter()
+            .any(|c| matches!(c, Command::TerminalInput { .. })),
         "{fx:?}"
     );
-    assert!(!state.servers.contains_key(&daedalus_core::Language::Go));
-
-    // Copy steps for a plugin without a one-line installer (Java's only).
-    state.apply(Command::Plugin(PluginAction::CopyInstall(
-        "lsp-java".into(),
-    )));
-    assert_eq!(
-        state
-            .clipboard_out
-            .as_deref()
-            .unwrap_or("")
-            .contains("JDT LS"),
-        daedalus_core::edition::allows(daedalus_core::Language::Java)
+    assert!(
+        state.status.activity.contains("built in"),
+        "{}",
+        state.status.activity
     );
 
     // A disabled language server is not started when a project opens.
@@ -696,9 +683,9 @@ fn web_file_has_no_install_bar_and_comments() {
     state.apply(Command::ServerState {
         language: Language::Html,
         name: String::new(),
-        phase: ServerPhase::Missing(daedalus_core::lsp::install_hint(Language::Html)),
+        phase: ServerPhase::Missing("The built-in Daedalus LS is missing".into()),
     });
-    // No install bar: Daedalus Basic covers the language, and the IDE
+    // No install bar: Daedalus LS covers the language, and the IDE
     // never offers to download a server.
     let mut h = Harness::new(state);
     h.settle();

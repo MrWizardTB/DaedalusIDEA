@@ -1,0 +1,65 @@
+# fennel: builtins for Daedalus LS (completion, hover, parameter info).
+kw	fn
+kw	lambda
+kw	λ
+kw	let
+kw	local
+kw	var
+kw	set
+kw	global
+kw	if
+kw	when
+kw	unless
+kw	do
+kw	each
+kw	for
+kw	while
+kw	match
+kw	case
+kw	values
+kw	tset
+kw	doto
+kw	->
+kw	->>
+kw	-?>
+kw	-?>>
+kw	and
+kw	or
+kw	not
+kw	=
+kw	not=
+kw	macro
+kw	macros
+kw	import-macros
+kw	require-macros
+kw	include
+kw	quote
+kw	hashfn
+kw	partial
+kw	pick-values
+kw	pick-args
+kw	collect
+kw	icollect
+kw	accumulate
+kw	faccumulate
+fn	print	(print ...)	Writes its arguments to standard output.
+fn	require	(require modname)	Loads a module.
+fn	pairs	(pairs t)	Iterates over all keys of t.
+fn	ipairs	(ipairs t)	Iterates over a sequence.
+fn	tostring	(tostring v)	Converts v to a string.
+fn	tonumber	(tonumber e)	Converts e to a number.
+fn	type	(type v)	The type name of v.
+fn	error	(error message)	Raises an error.
+fn	assert	(assert v message)	Raises an error when v is false or nil.
+fn	pcall	(pcall f ...)	Calls f in protected mode.
+fn	length	(length t)	The length of t (#t).
+const	nil
+const	true
+const	false
+mod	string
+mod	table
+mod	math
+mod	io
+mod	os
+snip	fn	(fn ${1:name} [${2}]\n  $0)	Function
+snip	let	(let [${1:x} ${2:value}]\n  $0)	Let

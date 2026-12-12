@@ -136,6 +136,7 @@ pub fn window_shortcut(w: WindowId) -> Option<KeyboardShortcut> {
         Website => ks(or(CTRL, ALT), Key::W),
         Academy => ks(or(CTRL, ALT), Key::A),
         LocalHistory => ks(or(ALT, SHIFT), Key::H),
+        Repl => ks(or(ALT, SHIFT), Key::R),
         Ai => ks(or(CTRL, ALT), Key::I),
         Settings => ks(or(CTRL, ALT), Key::S),
         ProjectStructure => ks(or(or(CTRL, ALT), SHIFT), Key::S),
@@ -262,6 +263,7 @@ fn all_menus() -> Vec<(&'static str, Vec<MenuEntry>)> {
         MenuEntry::Separator,
         window("Run", Run, sc(Run)),
         window("Terminal", Terminal, sc(Terminal)),
+        window("REPL", Repl, sc(Repl)),
         window("Problems", Problems, sc(Problems)),
         window("Usages", Usages, sc(Usages)),
         window("Debug", Debugger, sc(Debugger)),
@@ -600,6 +602,12 @@ fn all_menus() -> Vec<(&'static str, Vec<MenuEntry>)> {
             "Tools",
             vec![
                 window("Terminal", Terminal, None),
+                window("REPL", Repl, None),
+                act(
+                    "Send Selection to REPL",
+                    Command::Repl(daedalus_core::repl_state::ReplAction::SendSelection),
+                    ks(or(ALT, SHIFT), Key::Enter),
+                ),
                 window("Database", Database, None),
                 MenuEntry::Separator,
                 window("AI Assistant", Ai, None),

@@ -568,7 +568,7 @@ fn footer_text(view: &PluginsView) -> String {
         _ if view.scanning => "Scanning PATH and toolchain directories…".to_owned(),
         None => String::new(),
         Some(_) => format!(
-            "{} of {} installed · Daedalus never downloads language servers (their commands are typed into a Terminal tab for you to run); toolchains install in one click, official and SHA-256 checked",
+            "{} of {} installed · Every language is served by the built-in Daedalus LS: no language server to install; toolchains install in one click, official and SHA-256 checked",
             view.count(PluginTab::Installed),
             catalog().len()
         ),

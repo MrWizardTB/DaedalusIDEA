@@ -1,0 +1,123 @@
+# csharp: builtins for Daedalus LS (completion, hover, parameter info).
+kw	abstract
+kw	as
+kw	base
+kw	bool
+kw	break
+kw	byte
+kw	case
+kw	catch
+kw	char
+kw	checked
+kw	class
+kw	const
+kw	continue
+kw	decimal
+kw	default
+kw	delegate
+kw	do
+kw	double
+kw	else
+kw	enum
+kw	event
+kw	explicit
+kw	extern
+kw	false
+kw	finally
+kw	fixed
+kw	float
+kw	for
+kw	foreach
+kw	goto
+kw	if
+kw	implicit
+kw	in
+kw	int
+kw	interface
+kw	internal
+kw	is
+kw	lock
+kw	long
+kw	namespace
+kw	new
+kw	null
+kw	object
+kw	operator
+kw	out
+kw	override
+kw	params
+kw	private
+kw	protected
+kw	public
+kw	readonly
+kw	record
+kw	ref
+kw	return
+kw	sbyte
+kw	sealed
+kw	short
+kw	sizeof
+kw	stackalloc
+kw	static
+kw	string
+kw	struct
+kw	switch
+kw	this
+kw	throw
+kw	true
+kw	try
+kw	typeof
+kw	uint
+kw	ulong
+kw	unchecked
+kw	unsafe
+kw	ushort
+kw	using
+kw	var
+kw	virtual
+kw	void
+kw	volatile
+kw	while
+kw	async
+kw	await
+kw	yield
+kw	get
+kw	set
+kw	init
+kw	where
+fn	Console.WriteLine	Console.WriteLine(string value)	Writes a line to standard output.
+fn	Console.Write	Console.Write(string value)	Writes text.
+fn	Console.ReadLine	Console.ReadLine()	Reads a line.
+fn	Math.Max	Math.Max(int a, int b)	The larger value.
+fn	Math.Min	Math.Min(int a, int b)	The smaller value.
+fn	string.Join	string.Join(string separator, IEnumerable<string> values)	Joins strings.
+fn	int.Parse	int.Parse(string s)	Parses an integer.
+fn	ToString	ToString()	A string for the object.
+fn	Where	Where(Func<T, bool> predicate)	LINQ: the matching items.
+fn	Select	Select(Func<T, TResult> selector)	LINQ: maps items.
+fn	ToList	ToList()	LINQ: a list of the items.
+fn	nameof	nameof(symbol)	The symbol's name.
+type	List
+type	Dictionary
+type	HashSet
+type	IEnumerable
+type	Task
+type	String
+type	Int32
+type	Exception
+type	DateTime
+type	TimeSpan
+type	Span
+type	Func
+type	Action
+type	StringBuilder
+const	null
+const	true
+const	false
+mod	System
+mod	System.Collections.Generic
+mod	System.Linq
+mod	System.Threading.Tasks
+snip	class	public class ${1:Name}\n{\n    $0\n}	Class
+snip	prop	public ${1:int} ${2:Name} { get; set; }	Property
+snip	cw	Console.WriteLine($0);	Console.WriteLine

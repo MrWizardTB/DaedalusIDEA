@@ -383,7 +383,7 @@ fn right_column(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
                 ui,
                 &[
                     (
-                        "Daedalus Basic serves every language. Servers you installed that only read your files are used automatically. Press ",
+                        "Daedalus LS, built in, serves every language: nothing to install. Press ",
                         false,
                     ),
                     (find_usages_key(), true),

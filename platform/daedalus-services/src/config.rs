@@ -231,6 +231,9 @@ pub struct LspConfig {
     /// Language (display name) → server program tried first:
     /// `"Python" = "pylsp"`. Missing languages use the built-in order.
     pub preferred: std::collections::BTreeMap<String, String>,
+    /// Settings › Language Servers › Advanced: "Use a server already on
+    /// PATH". Off: Daedalus LS serves everything and `preferred` is unused.
+    pub use_path_servers: bool,
 }
 
 impl LspConfig {

@@ -300,29 +300,30 @@ pub fn used_by(def: &PluginDef) -> Vec<&'static str> {
 fn extra_plugin(lang: Language) -> Option<PluginDef> {
     let l = lang.extra()?;
     let leak = |s: String| -> &'static str { Box::leak(s.into_boxed_str()) };
-    let how = format!(
-        "Built-in support from Daedalus Basic. For more, install it yourself: {}",
-        crate::servers::recipe(lang).describe()
-    );
-    let note = if l.note.is_empty() {
-        how
+    let colour = if crate::syntax::has_grammar(lang) {
+        ""
     } else {
-        format!("{how} {}", l.note)
+        " No syntax colouring yet."
     };
     Some(PluginDef {
         id: leak(format!("lsp-{}", l.id)),
-        name: leak(format!("{} ({})", l.name, l.server)),
+        name: leak(format!("{} (Daedalus LS)", l.name)),
         vendor: "language server",
         category: PluginCategory::Languages,
-        description: leak(format!(
-            "Completion, hover, go to definition and diagnostics for {} from {} ({}). No syntax colouring yet.",
-            l.name, l.server, l.home
-        )),
+        description: leak(format!("{}{colour}", builtin_description(l.name))),
         probe: Probe::Lsp(lang),
         install: "",
-        note: leak(note),
+        note: "",
         badge: l.badge,
     })
+}
+
+/// What Daedalus LS gives every language, built in.
+fn builtin_description(name: &str) -> String {
+    format!(
+        "{name}, built in: outline, completion, go to definition, references, rename, hover, \
+         parameter info, diagnostics and formatting. Nothing to install."
+    )
 }
 
 fn fixed_catalog() -> &'static [PluginDef] {
@@ -330,137 +331,137 @@ fn fixed_catalog() -> &'static [PluginDef] {
     const C: &[PluginDef] = &[
         lsp!(
             "lsp-rust",
-            "Rust (rust-analyzer)",
+            "Rust (Daedalus LS)",
             Language::Rust,
-            "Completion, hover, go to definition and diagnostics for Cargo projects.",
-            "rustup component add rust-analyzer",
+            "Built in: outline, completion, go to definition, references, rename, hover, parameter info, diagnostics and formatting. Nothing to install.",
+            "",
             "",
             "rust"
         ),
         lsp!(
             "lsp-kotlin",
-            "Kotlin Language Server",
+            "Kotlin (Daedalus LS)",
             Language::Kotlin,
-            "Completion and diagnostics for Kotlin and Gradle Kotlin scripts.",
+            "Built in: outline, completion, go to definition, references, rename, hover, parameter info, diagnostics and formatting. Nothing to install.",
             "",
-            "Install kotlin-language-server or kotlin-lsp yourself and put it on PATH; select it in Settings › Language Servers. Daedalus Basic is the default.",
+            "",
             "kotlin"
         ),
         lsp!(
             "lsp-java",
-            "Java (Eclipse JDT LS)",
+            "Java (Daedalus LS)",
             Language::Java,
-            "Completion, navigation and compiler diagnostics for Maven and Gradle projects.",
+            "Built in: outline, completion, go to definition, references, rename, hover, parameter info, diagnostics and formatting. Nothing to install.",
             "",
-            "Install Eclipse JDT LS (jdtls, needs Java 21) yourself and put it on PATH; select it in Settings › Language Servers. Daedalus Basic is the default.",
+            "",
             "java"
         ),
         lsp!(
             "lsp-python",
-            "Python (basedpyright)",
+            "Python (Daedalus LS)",
             Language::Python,
-            "Type checking as you type; also uses pyright, pylsp or ruff when installed.",
-            "pip install --user basedpyright",
+            "Built in: outline, completion, go to definition, references, rename, hover, parameter info, diagnostics and formatting. Nothing to install.",
+            "",
             "",
             "python"
         ),
         lsp!(
             "lsp-typescript",
-            "TypeScript & JavaScript",
+            "TypeScript & JavaScript (Daedalus LS)",
             Language::TypeScript,
-            "TypeScript 7's own server (tsc --lsp) for .ts, .tsx, .js and .jsx; typescript-language-server for older TypeScript.",
-            "npm i -g typescript typescript-language-server",
+            "Built in: outline, completion, go to definition, references, rename, hover, parameter info, diagnostics and formatting. Nothing to install.",
+            "",
             "",
             "typescript"
         ),
         lsp!(
             "lsp-go",
-            "Go (gopls)",
+            "Go (Daedalus LS)",
             Language::Go,
-            "The official Go language server: completion, navigation, vet diagnostics.",
-            "go install golang.org/x/tools/gopls@latest",
+            "Built in: outline, completion, go to definition, references, rename, hover, parameter info, diagnostics and formatting. Nothing to install.",
+            "",
             "",
             "go"
         ),
         lsp!(
             "lsp-cpp",
-            "C & C++ (clangd)",
+            "C & C++ (Daedalus LS)",
             Language::Cpp,
-            "clangd with background indexing; reads compile_commands.json.",
+            "Built in: outline, completion, go to definition, references, rename, hover, parameter info, diagnostics and formatting. Nothing to install.",
             "",
-            "Install clangd from your package manager; select it in Settings › Language Servers. Daedalus Basic is the default.",
+            "",
             "cpp"
         ),
         lsp!(
             "lsp-shell",
-            "Bash Language Server",
+            "Shell (Daedalus LS)",
             Language::Shell,
-            "Completion, hover documentation and shellcheck diagnostics for shell scripts.",
-            "npm i -g bash-language-server",
+            "Built in: outline, completion, go to definition, references, rename, hover, parameter info, diagnostics and formatting. Nothing to install.",
+            "",
             "",
             "shell"
         ),
         lsp!(
             "lsp-json",
-            "JSON Language Server",
+            "JSON (Daedalus LS)",
             Language::Json,
-            "Validation and completion for JSON files with schemas.",
-            "npm i -g vscode-langservers-extracted",
+            "Built in: outline, completion, go to definition, references, rename, hover, parameter info, diagnostics and formatting. Nothing to install.",
+            "",
             "",
             "json"
         ),
         lsp!(
             "lsp-html",
-            "HTML Language Server",
+            "HTML (Daedalus LS)",
             Language::Html,
-            "Tag and attribute completion, hover docs, formatting and the CSS/JS inside pages.",
-            "npm install vscode-langservers-extracted",
+            "Built in: outline, completion, go to definition, references, rename, hover, parameter info, diagnostics and formatting. Nothing to install.",
+            "",
             "",
             "html"
         ),
         lsp!(
             "lsp-css",
-            "CSS / SCSS / Less Language Server",
+            "CSS, SCSS & Less (Daedalus LS)",
             Language::Css,
-            "Property and value completion, colour and syntax checks, hover docs for CSS, SCSS and Less.",
-            "npm install vscode-langservers-extracted",
+            "Built in: outline, completion, go to definition, references, rename, hover, parameter info, diagnostics and formatting. Nothing to install.",
+            "",
             "",
             "css"
         ),
         lsp!(
             "lsp-vue",
-            "Vue (Volar)",
+            "Vue (Daedalus LS)",
             Language::Vue,
-            "Completion and checks for Vue single-file components: template, script and style.",
-            "npm install typescript @vue/language-server@2",
+            "Built in: outline, completion, go to definition, references, rename, hover, parameter info, diagnostics and formatting. Nothing to install.",
+            "",
             "",
             "javascript"
         ),
         lsp!(
             "lsp-svelte",
-            "Svelte Language Server",
+            "Svelte (Daedalus LS)",
             Language::Svelte,
-            "Completion, hover and diagnostics for Svelte components.",
-            "npm install typescript svelte-language-server",
+            "Built in: outline, completion, go to definition, references, rename, hover, parameter info, diagnostics and formatting. Nothing to install.",
+            "",
             "",
             "javascript"
         ),
         lsp!(
             "lsp-toml",
-            "TOML (taplo)",
+            "TOML (Daedalus LS)",
             Language::Toml,
-            "Formatting, validation and completion for TOML, including Cargo.toml.",
-            "cargo install taplo-cli --locked --features lsp",
+            "Built in: outline, completion, go to definition, references, rename, hover, parameter info, diagnostics and formatting. Nothing to install.",
+            "",
             "",
             ""
         ),
         lsp!(
             "lsp-markdown",
-            "Markdown (marksman)",
+            "Markdown (Daedalus LS)",
             Language::Markdown,
-            "Document outline, link completion and broken-link diagnostics.",
+            "Built in: outline, completion, go to definition, references, rename, hover, parameter info, diagnostics and formatting. Nothing to install.",
             "",
-            "Install marksman from its GitHub releases and put it on PATH; select it in Settings › Language Servers. Daedalus Basic is the default.",
+            "",
             "markdown"
         ),
         PluginDef {
@@ -619,7 +620,7 @@ fn fixed_catalog() -> &'static [PluginDef] {
         },
         PluginDef {
             id: "daedalus-basic",
-            name: "Daedalus Basic",
+            name: "Daedalus LS",
             vendor: "bundled",
             category: Daedalus,
             description: "The built-in language server for this edition's languages: outline, completion, go to definition, hover, references, rename and syntax errors. Nothing to download.",
@@ -709,13 +710,8 @@ pub fn detect(def: &PluginDef) -> Detected {
     };
     match def.probe {
         Probe::Bundled => Detected::Bundled,
-        // The language's own servers, never the bundled Daedalus Basic
-        // (it would show as "installed" at the IDE's own path).
-        Probe::Lsp(lang) => crate::lsp::candidates(lang)
-            .iter()
-            .find_map(crate::lsp::locate_candidate)
-            .map(found)
-            .unwrap_or(Detected::Missing),
+        // Daedalus LS 2.0 serves every language of the edition, built in.
+        Probe::Lsp(_) => Detected::Bundled,
         Probe::Adapter(kind) => crate::dap::find_adapter(kind)
             .map(|(p, _)| found(p))
             .unwrap_or(Detected::Missing),
@@ -925,17 +921,11 @@ impl crate::state::AppState {
             }
             PluginAction::Install(id) => {
                 let Some(def) = find(&id) else { return };
-                // The IDE never downloads language servers: say how to
-                // get one; Daedalus Basic serves the language meanwhile.
-                if let Probe::Lsp(lang) = def.probe
-                    && def.install.is_empty()
-                {
+                // Languages are served by the built-in Daedalus LS: nothing
+                // to install.
+                if let Probe::Lsp(lang) = def.probe {
                     self.report(
-                        format!(
-                            "{}: {}",
-                            lang.display_name(),
-                            crate::servers::recipe(lang).describe()
-                        ),
+                        format!("{}: built in (Daedalus LS)", lang.display_name()),
                         false,
                     );
                     return;
@@ -1030,7 +1020,9 @@ mod tests {
         for p in catalog() {
             assert_eq!(find(p.id).map(|d| d.id), Some(p.id));
             assert!(
-                !p.install.is_empty() || !p.note.is_empty() || p.probe == Probe::Bundled,
+                !p.install.is_empty()
+                    || !p.note.is_empty()
+                    || matches!(p.probe, Probe::Bundled | Probe::Lsp(_)),
                 "{} has no way to install",
                 p.id
             );
@@ -1084,11 +1076,11 @@ mod tests {
                 .all(|p| p.category == PluginCategory::Debugging)
         );
         v.category = None;
-        v.query = "CLANGD".into();
+        v.query = "C & C++ (DAEDALUS".into();
         let found: Vec<&str> = v.visible().iter().map(|p| p.id).collect();
         assert_eq!(found.first(), Some(&"lsp-cpp"));
         assert!(v.visible().iter().all(|p| {
-            (p.name.to_lowercase() + &p.description.to_lowercase()).contains("clangd")
+            (p.name.to_lowercase() + &p.description.to_lowercase()).contains("c & c++ (daedalus")
         }));
     }
 

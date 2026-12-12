@@ -239,7 +239,8 @@ fn ctrl_w_is_the_editor_behaviour() {
 #[test]
 fn languages_without_a_grammar_are_lexical() {
     let _g = all_languages();
-    let ruby = Language::named("Ruby").expect("ruby is a known language");
+    // Crystal: Ruby-like, no grammar compiled in.
+    let ruby = Language::named("Crystal").expect("crystal is a known language");
     assert!(!has_grammar(ruby));
     let mut doc = PsiDocument::new(ruby, "class A\n  def go(x)\n    x\n  end\nend\n");
     assert!(!doc.is_parsed());

@@ -869,6 +869,24 @@ fn spec(lang: Language) -> Option<&'static Spec> {
     })
 }
 
+/// The keywords of a server-only language's lexical table (empty for the
+/// generic table every other language shares).
+pub fn keywords(lang: Language) -> &'static [&'static str] {
+    match spec(lang) {
+        Some(s) if !std::ptr::eq(s, &GENERIC) => s.keywords,
+        _ => &[],
+    }
+}
+
+/// Words that introduce a named function in a server-only language's
+/// lexical table (`def`, `function`, `fn`), and the extra word characters.
+pub fn decl_words(lang: Language) -> (&'static [&'static str], &'static str) {
+    match spec(lang) {
+        Some(s) if !std::ptr::eq(s, &GENERIC) => (s.defs, s.word_extra),
+        _ => (&[], ""),
+    }
+}
+
 /// Line-by-line highlighter for one buffer of a language with no grammar.
 #[derive(Debug)]
 pub struct Lexer {
@@ -884,10 +902,16 @@ impl Lexer {
     /// `None` when `language` has a grammar here, is plain text, or is not
     /// part of this edition.
     pub fn new(language: Language, buffer: &TextBuffer) -> Option<Self> {
-        if language == Language::PlainText
-            || has_grammar(language)
-            || !crate::edition::allows(language)
-        {
+        if has_grammar(language) {
+            return None;
+        }
+        Self::without_grammar_check(language, buffer)
+    }
+
+    /// Like [`Lexer::new`] for a language whose grammar is compiled in
+    /// (tests of the lexical tables in builds with every grammar).
+    fn without_grammar_check(language: Language, buffer: &TextBuffer) -> Option<Self> {
+        if language == Language::PlainText || !crate::edition::allows(language) {
             return None;
         }
         let spec = spec(language)?;
@@ -1519,7 +1543,8 @@ mod tests {
             .find(|l| l.extra().is_some_and(|e| e.id == id))
             .unwrap();
         let buf = TextBuffer::from_text(text);
-        let lx = Lexer::new(lang, &buf).expect("no grammar, so a lexer");
+        // The tables stay in use where an edition lacks the grammar.
+        let lx = Lexer::without_grammar_check(lang, &buf).expect("a lexer");
         (lx, buf)
     }
 

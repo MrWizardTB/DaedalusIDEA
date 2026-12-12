@@ -1206,7 +1206,7 @@ mod tests {
         s.servers.insert(
             lang,
             ServerInfo {
-                name: "Daedalus Basic".into(),
+                name: "Daedalus LS".into(),
                 phase: ServerPhase::Running(String::new()),
                 caps: lsp::ServerCaps::default(),
             },

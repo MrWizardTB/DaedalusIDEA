@@ -815,6 +815,7 @@ fn bottom_tool(ui: &mut Ui, state: &AppState, bus: &mut CommandBus, active: Wind
         WindowId::Run,
         WindowId::Problems,
         WindowId::Terminal,
+        WindowId::Repl,
         WindowId::Profiler,
     ];
     tabs.retain(|w| w.in_edition());
@@ -842,6 +843,10 @@ fn bottom_tool(ui: &mut Ui, state: &AppState, bus: &mut CommandBus, active: Wind
     }
     if active == WindowId::LocalHistory {
         windows::local_history::header(&mut hui, state, bus);
+    }
+    if active == WindowId::Repl {
+        hui.spacing_mut().item_spacing.x = 6.0;
+        windows::repl::header(&mut hui, state, bus);
     }
     hui.with_layout(Layout::right_to_left(Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
@@ -930,6 +935,7 @@ fn bottom_tool(ui: &mut Ui, state: &AppState, bus: &mut CommandBus, active: Wind
         WindowId::Problems => windows::problems::body(ui, state, bus),
         WindowId::Usages => windows::usages::body(ui, state, bus),
         WindowId::LocalHistory => windows::local_history::body(ui, state, bus),
+        WindowId::Repl => windows::repl::body(ui, state, bus),
         WindowId::Profiler => windows::profiler::body(ui, state, bus),
         WindowId::Debugger => windows::debugger::body(ui, state, bus),
         _ => {}
