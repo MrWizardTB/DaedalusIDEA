@@ -1,0 +1,93 @@
+# swift: builtins for Daedalus LS (completion, hover, parameter info).
+kw	associatedtype
+kw	class
+kw	deinit
+kw	enum
+kw	extension
+kw	fileprivate
+kw	func
+kw	import
+kw	init
+kw	inout
+kw	internal
+kw	let
+kw	open
+kw	operator
+kw	private
+kw	protocol
+kw	public
+kw	rethrows
+kw	static
+kw	struct
+kw	subscript
+kw	typealias
+kw	var
+kw	break
+kw	case
+kw	continue
+kw	default
+kw	defer
+kw	do
+kw	else
+kw	fallthrough
+kw	for
+kw	guard
+kw	if
+kw	in
+kw	repeat
+kw	return
+kw	switch
+kw	where
+kw	while
+kw	as
+kw	catch
+kw	false
+kw	is
+kw	nil
+kw	super
+kw	self
+kw	Self
+kw	throw
+kw	throws
+kw	true
+kw	try
+kw	async
+kw	await
+kw	some
+kw	any
+fn	print	print(_ items: Any..., separator: String = " ", terminator: String = "\n")	Writes items to standard output.
+fn	min	min(_ x: T, _ y: T) -> T	The smaller value.
+fn	max	max(_ x: T, _ y: T) -> T	The larger value.
+fn	abs	abs(_ x: T) -> T	Absolute value.
+fn	precondition	precondition(_ condition: Bool, _ message: String)	Stops when false.
+fn	fatalError	fatalError(_ message: String) -> Never	Stops the program.
+fn	map	map(_ transform: (Element) -> T) -> [T]	Transforms each element.
+fn	filter	filter(_ isIncluded: (Element) -> Bool) -> [Element]	The matching elements.
+fn	reduce	reduce(_ initial: Result, _ next: (Result, Element) -> Result) -> Result	Combines elements.
+fn	append	append(_ newElement: Element)	Adds an element.
+fn	readLine	readLine() -> String?	Reads a line.
+type	Int
+type	Double
+type	Float
+type	Bool
+type	String
+type	Character
+type	Array
+type	Dictionary
+type	Set
+type	Optional
+type	Result
+type	Error
+type	Void
+type	Any
+type	AnyObject
+type	Never
+const	nil
+const	true
+const	false
+mod	Foundation
+mod	SwiftUI
+mod	UIKit
+snip	func	func ${1:name}(${2}) {\n    $0\n}	Function
+snip	struct	struct ${1:Name} {\n    $0\n}	Struct
+snip	guard	guard ${1:condition} else {\n    return\n}	guard

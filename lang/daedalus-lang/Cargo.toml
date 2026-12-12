@@ -31,6 +31,18 @@ tree-sitter-md = { workspace = true, optional = true }
 tree-sitter-html = { workspace = true, optional = true }
 tree-sitter-css = { workspace = true, optional = true }
 tree-sitter-php = { workspace = true, optional = true }
+tree-sitter-c-sharp = { workspace = true, optional = true }
+tree-sitter-ruby = { workspace = true, optional = true }
+tree-sitter-swift = { workspace = true, optional = true }
+tree-sitter-dart = { workspace = true, optional = true }
+tree-sitter-sequel = { workspace = true, optional = true }
+tree-sitter-yaml = { workspace = true, optional = true }
+tree-sitter-lua = { workspace = true, optional = true }
+tree-sitter-zig = { workspace = true, optional = true }
+tree-sitter-haskell = { workspace = true, optional = true }
+tree-sitter-elixir = { workspace = true, optional = true }
+tree-sitter-ocaml = { workspace = true, optional = true }
+tree-sitter-clojure-orchard = { workspace = true, optional = true }
 
 [features]
 # Grammars: each edition compiles in only its own languages' parsers, so
@@ -51,20 +63,32 @@ grammar-md = ["dep:tree-sitter-md"]
 grammar-html = ["dep:tree-sitter-html"]
 grammar-css = ["dep:tree-sitter-css"]
 grammar-php = ["dep:tree-sitter-php"]
-all-grammars = ["grammar-rust", "grammar-python", "grammar-typescript", "grammar-kotlin", "grammar-java", "grammar-go", "grammar-c", "grammar-cpp", "grammar-javascript", "grammar-json", "grammar-toml", "grammar-bash", "grammar-md", "grammar-html", "grammar-css", "grammar-php"]
+grammar-csharp = ["dep:tree-sitter-c-sharp"]
+grammar-ruby = ["dep:tree-sitter-ruby"]
+grammar-swift = ["dep:tree-sitter-swift"]
+grammar-dart = ["dep:tree-sitter-dart"]
+grammar-sql = ["dep:tree-sitter-sequel"]
+grammar-yaml = ["dep:tree-sitter-yaml"]
+grammar-lua = ["dep:tree-sitter-lua"]
+grammar-zig = ["dep:tree-sitter-zig"]
+grammar-haskell = ["dep:tree-sitter-haskell"]
+grammar-elixir = ["dep:tree-sitter-elixir"]
+grammar-ocaml = ["dep:tree-sitter-ocaml"]
+grammar-clojure = ["dep:tree-sitter-clojure-orchard"]
+all-grammars = ["grammar-rust", "grammar-python", "grammar-typescript", "grammar-kotlin", "grammar-java", "grammar-go", "grammar-c", "grammar-cpp", "grammar-javascript", "grammar-json", "grammar-toml", "grammar-bash", "grammar-md", "grammar-html", "grammar-css", "grammar-php", "grammar-csharp", "grammar-ruby", "grammar-swift", "grammar-dart", "grammar-sql", "grammar-yaml", "grammar-lua", "grammar-zig", "grammar-haskell", "grammar-elixir", "grammar-ocaml", "grammar-clojure"]
 # One edition per build (products/products.tsv); none = all-languages build.
 edition-web = ["grammar-html", "grammar-css", "grammar-javascript", "grammar-typescript", "grammar-json", "grammar-md"]
 edition-java = ["grammar-java", "grammar-kotlin", "grammar-md"]
-edition-cs = ["grammar-json", "grammar-md"]
+edition-cs = ["grammar-csharp", "grammar-json", "grammar-md"]
 edition-cpp = ["grammar-c", "grammar-cpp", "grammar-bash", "grammar-md"]
 edition-rust = ["grammar-rust", "grammar-toml", "grammar-md"]
 edition-python = ["grammar-python", "grammar-toml", "grammar-md"]
-edition-scripting = ["grammar-md"]
+edition-scripting = ["grammar-ruby", "grammar-yaml", "grammar-md"]
 edition-go = ["grammar-go", "grammar-md"]
-edition-mobile = ["grammar-md"]
-edition-devops = ["grammar-bash", "grammar-json", "grammar-toml", "grammar-md"]
-edition-php = ["grammar-php", "grammar-html", "grammar-css", "grammar-javascript", "grammar-typescript", "grammar-json", "grammar-md"]
-edition-data = ["grammar-json", "grammar-md", "grammar-toml"]
+edition-mobile = ["grammar-swift", "grammar-dart", "grammar-md"]
+edition-devops = ["grammar-bash", "grammar-json", "grammar-toml", "grammar-sql", "grammar-yaml", "grammar-md"]
+edition-php = ["grammar-php", "grammar-html", "grammar-css", "grammar-javascript", "grammar-typescript", "grammar-json", "grammar-sql", "grammar-yaml", "grammar-md"]
+edition-data = ["grammar-json", "grammar-md", "grammar-toml", "grammar-sql", "grammar-yaml"]
 # Notepad++-style: every grammar, no language-specific tool windows.
 edition-lite = ["all-grammars"]
 edition-academy = ["all-grammars"]

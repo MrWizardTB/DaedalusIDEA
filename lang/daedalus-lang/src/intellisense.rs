@@ -482,7 +482,10 @@ pub fn keywords(lang: Language) -> &'static [&'static str] {
         | Language::PlainText => &[],
         l if crate::syntax::is_php(l) => PHP_KEYWORDS,
         l if l.extra().is_some_and(|e| e.id == "sql") => SQL_KEYWORDS,
-        Language::Extra(_) => &[],
+        Language::Extra(_) => match crate::stdlib::keywords(lang) {
+            [] => crate::lexical::keywords(lang),
+            k => k,
+        },
     }
 }
 

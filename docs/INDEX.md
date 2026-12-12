@@ -54,7 +54,8 @@ daedalus-app ──► daedalus-ui ──► daedalus-core ──► daedalus-se
 
 ## External dependencies (approved list — ask before adding any other)
 eframe, egui, ropey, tree-sitter (+ grammars: bash c cpp css go html java javascript json
-kotlin-ng md python rust toml-ng typescript), lsp-types, git2, portable-pty, rusqlite,
+kotlin-ng md python rust toml-ng typescript php; approved 2026-12-11 for Daedalus LS 2.0:
+c-sharp ruby swift dart sequel (SQL) yaml lua zig haskell elixir ocaml clojure-orchard (CC0-1.0)), lsp-types, git2, portable-pty, rusqlite,
 serde, serde_json, toml, resvg (*approval still pending*), zip (approved 2026-12-07 for `.dacademy`; unused since the tutorial library replaced courses); path crate `daedalus-plugins` (../DaedalusPlugins).
 
 ## Invariants / gotchas

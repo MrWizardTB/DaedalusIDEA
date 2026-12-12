@@ -9,6 +9,7 @@ pub mod edition;
 pub mod expand;
 pub mod file_ops;
 pub mod file_templates;
+pub mod format;
 pub mod index;
 pub mod intellisense;
 pub mod language;
@@ -20,6 +21,7 @@ pub mod project;
 pub mod servers;
 pub mod shared_plugins;
 pub mod starters;
+pub mod stdlib;
 pub mod syntax;
 #[cfg(test)]
 pub(crate) mod test_samples;

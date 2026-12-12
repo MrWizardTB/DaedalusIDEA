@@ -1,0 +1,71 @@
+# go: builtins for Daedalus LS (completion, hover, parameter info).
+kw	break
+kw	case
+kw	chan
+kw	const
+kw	continue
+kw	default
+kw	defer
+kw	else
+kw	fallthrough
+kw	for
+kw	func
+kw	go
+kw	goto
+kw	if
+kw	import
+kw	interface
+kw	map
+kw	package
+kw	range
+kw	return
+kw	select
+kw	struct
+kw	switch
+kw	type
+kw	var
+fn	fmt.Println	fmt.Println(a ...any) (n int, err error)	Prints with a newline.
+fn	fmt.Printf	fmt.Printf(format string, a ...any) (n int, err error)	Formatted print.
+fn	fmt.Sprintf	fmt.Sprintf(format string, a ...any) string	Formats a string.
+fn	len	len(v Type) int	Length of v.
+fn	cap	cap(v Type) int	Capacity of v.
+fn	append	append(slice []Type, elems ...Type) []Type	Appends to a slice.
+fn	make	make(t Type, size ...IntegerType) Type	Allocates a slice, map or channel.
+fn	new	new(Type) *Type	Allocates a zero value.
+fn	panic	panic(v any)	Stops normal execution.
+fn	recover	recover() any	Regains control after a panic.
+fn	copy	copy(dst, src []Type) int	Copies elements.
+fn	delete	delete(m map[Type]Type1, key Type)	Removes a map key.
+type	int
+type	int8
+type	int16
+type	int32
+type	int64
+type	uint
+type	uint8
+type	uint16
+type	uint32
+type	uint64
+type	float32
+type	float64
+type	bool
+type	string
+type	byte
+type	rune
+type	error
+type	any
+const	true
+const	false
+const	nil
+const	iota
+mod	fmt
+mod	os
+mod	strings
+mod	strconv
+mod	errors
+mod	time
+mod	sync
+mod	io
+mod	net/http
+snip	func	func ${1:name}(${2}) {\n\t$0\n}	Function
+snip	iferr	if err != nil {\n\treturn err\n}	if err != nil

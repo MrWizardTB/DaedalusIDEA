@@ -87,19 +87,50 @@ fn build(language: tree_sitter::Language, sources: &[&str]) -> LangConfig {
     }
 }
 
+/// Server-only (`Language::Extra`) languages with a bundled grammar, by
+/// `more_languages::EXTRA` id, and whether this build compiles it in.
+/// Each edition links only its own (`grammar-*` features).
+pub const EXTRA_GRAMMARS: [(&str, bool); 13] = [
+    ("php", cfg!(feature = "grammar-php")),
+    ("csharp", cfg!(feature = "grammar-csharp")),
+    ("ruby", cfg!(feature = "grammar-ruby")),
+    ("swift", cfg!(feature = "grammar-swift")),
+    ("dart", cfg!(feature = "grammar-dart")),
+    ("sql", cfg!(feature = "grammar-sql")),
+    ("yaml", cfg!(feature = "grammar-yaml")),
+    ("lua", cfg!(feature = "grammar-lua")),
+    ("zig", cfg!(feature = "grammar-zig")),
+    ("haskell", cfg!(feature = "grammar-haskell")),
+    ("elixir", cfg!(feature = "grammar-elixir")),
+    ("ocaml", cfg!(feature = "grammar-ocaml")),
+    ("clojure", cfg!(feature = "grammar-clojure")),
+];
+
+/// The `EXTRA` id of `lang` when it is one of [`EXTRA_GRAMMARS`].
+pub fn extra_grammar_id(lang: Language) -> Option<&'static str> {
+    let id = lang.extra()?.id;
+    EXTRA_GRAMMARS
+        .iter()
+        .find(|(g, _)| *g == id)
+        .map(|(g, _)| *g)
+}
+
 fn config(lang: Language) -> Option<&'static LangConfig> {
     // One lazily built config per language, indexed like `Language::ALL`;
-    // PHP, the one server-only language with a grammar, has its own.
+    // server-only languages with a grammar have theirs by `EXTRA_GRAMMARS`.
     static CONFIGS: [OnceLock<Option<LangConfig>>; Language::ALL.len()] =
         [const { OnceLock::new() }; Language::ALL.len()];
-    static PHP: OnceLock<Option<LangConfig>> = OnceLock::new();
+    static EXTRAS: [OnceLock<Option<LangConfig>>; EXTRA_GRAMMARS.len()] =
+        [const { OnceLock::new() }; EXTRA_GRAMMARS.len()];
     // No grammar outside the edition, injections included (a ```cpp block
     // in a Java project's README stays plain).
     if !crate::edition::allows(lang) {
         return None;
     }
-    if is_php(lang) {
-        return PHP.get_or_init(|| make_config(lang)).as_ref();
+    if let Language::Extra(_) = lang {
+        let id = extra_grammar_id(lang)?;
+        let slot = EXTRA_GRAMMARS.iter().position(|(g, _)| *g == id)?;
+        return EXTRAS[slot].get_or_init(|| make_config(lang)).as_ref();
     }
     let slot = Language::ALL.iter().position(|l| *l == lang)?;
     CONFIGS[slot].get_or_init(|| make_config(lang)).as_ref()
@@ -125,7 +156,9 @@ pub fn has_grammar(lang: Language) -> bool {
         Markdown => cfg!(feature = "grammar-md"),
         Html | Vue | Svelte => cfg!(feature = "grammar-html"),
         Css | Scss | Less => cfg!(feature = "grammar-css"),
-        Extra(_) => is_php(lang) && cfg!(feature = "grammar-php"),
+        Extra(_) => extra_grammar_id(lang)
+            .and_then(|id| EXTRA_GRAMMARS.iter().find(|(g, _)| *g == id))
+            .is_some_and(|(_, on)| *on),
         PlainText => false,
     }
 }
@@ -247,8 +280,77 @@ fn make_config(lang: Language) -> Option<LangConfig> {
             tree_sitter_php::LANGUAGE_PHP.into(),
             &[tree_sitter_php::HIGHLIGHTS_QUERY],
         ),
+        Language::Extra(_) => return make_extra_config(extra_grammar_id(lang)?),
         // A grammar not compiled into this edition is plain text.
         #[allow(unreachable_patterns)]
+        _ => return None,
+    })
+}
+
+/// The grammar and highlights of a server-only language (by `EXTRA` id).
+#[cfg_attr(not(any_grammar), allow(unreachable_code, unused_variables))]
+fn make_extra_config(id: &str) -> Option<LangConfig> {
+    Some(match id {
+        #[cfg(feature = "grammar-csharp")]
+        "csharp" => build(
+            tree_sitter_c_sharp::LANGUAGE.into(),
+            &[tree_sitter_c_sharp::HIGHLIGHTS_QUERY],
+        ),
+        #[cfg(feature = "grammar-ruby")]
+        "ruby" => build(
+            tree_sitter_ruby::LANGUAGE.into(),
+            &[tree_sitter_ruby::HIGHLIGHTS_QUERY],
+        ),
+        #[cfg(feature = "grammar-swift")]
+        "swift" => build(
+            tree_sitter_swift::LANGUAGE.into(),
+            &[tree_sitter_swift::HIGHLIGHTS_QUERY],
+        ),
+        #[cfg(feature = "grammar-dart")]
+        "dart" => build(
+            tree_sitter_dart::LANGUAGE.into(),
+            &[tree_sitter_dart::HIGHLIGHTS_QUERY],
+        ),
+        #[cfg(feature = "grammar-sql")]
+        "sql" => build(
+            tree_sitter_sequel::LANGUAGE.into(),
+            &[tree_sitter_sequel::HIGHLIGHTS_QUERY],
+        ),
+        #[cfg(feature = "grammar-yaml")]
+        "yaml" => build(
+            tree_sitter_yaml::LANGUAGE.into(),
+            &[tree_sitter_yaml::HIGHLIGHTS_QUERY],
+        ),
+        #[cfg(feature = "grammar-lua")]
+        "lua" => build(
+            tree_sitter_lua::LANGUAGE.into(),
+            &[tree_sitter_lua::HIGHLIGHTS_QUERY],
+        ),
+        #[cfg(feature = "grammar-zig")]
+        "zig" => build(
+            tree_sitter_zig::LANGUAGE.into(),
+            &[tree_sitter_zig::HIGHLIGHTS_QUERY],
+        ),
+        #[cfg(feature = "grammar-haskell")]
+        "haskell" => build(
+            tree_sitter_haskell::LANGUAGE.into(),
+            &[tree_sitter_haskell::HIGHLIGHTS_QUERY],
+        ),
+        #[cfg(feature = "grammar-elixir")]
+        "elixir" => build(
+            tree_sitter_elixir::LANGUAGE.into(),
+            &[tree_sitter_elixir::HIGHLIGHTS_QUERY],
+        ),
+        #[cfg(feature = "grammar-ocaml")]
+        "ocaml" => build(
+            tree_sitter_ocaml::LANGUAGE_OCAML.into(),
+            &[tree_sitter_ocaml::HIGHLIGHTS_QUERY],
+        ),
+        #[cfg(feature = "grammar-clojure")]
+        "clojure" => build(
+            tree_sitter_clojure_orchard::LANGUAGE.into(),
+            &[tree_sitter_clojure_orchard::HIGHLIGHTS_QUERY],
+        ),
         _ => return None,
     })
 }
@@ -648,10 +750,18 @@ mod tests {
     #[test]
     fn every_bundled_query_compiles() {
         // Exactly the compiled-in grammars load; the rest are not in the binary.
-        for lang in Language::ALL {
+        let _all = crate::edition::all_languages();
+        for lang in Language::every() {
             assert_eq!(config(lang).is_some(), has_grammar(lang), "{lang:?}");
         }
         assert!(config(Language::PlainText).is_none());
+        // Every bundled server-only grammar names a real language.
+        for (id, _) in EXTRA_GRAMMARS {
+            assert!(
+                crate::more_languages::EXTRA.iter().any(|e| e.id == id),
+                "{id}"
+            );
+        }
     }
 
     #[test]

@@ -1,0 +1,87 @@
+# luau: builtins for Daedalus LS (completion, hover, parameter info).
+kw	and
+kw	break
+kw	do
+kw	else
+kw	elseif
+kw	end
+kw	false
+kw	for
+kw	function
+kw	goto
+kw	if
+kw	in
+kw	local
+kw	nil
+kw	not
+kw	or
+kw	repeat
+kw	return
+kw	then
+kw	true
+kw	until
+kw	while
+kw	continue
+kw	export
+kw	type
+kw	typeof
+fn	print	print(...)	Writes its arguments to standard output.
+fn	type	type(v)	The type name of v.
+fn	tostring	tostring(v)	Converts v to a string.
+fn	tonumber	tonumber(e [, base])	Converts e to a number.
+fn	pairs	pairs(t)	Iterates over all keys of t.
+fn	ipairs	ipairs(t)	Iterates over t[1], t[2], …
+fn	next	next(table [, index])	The next key and value.
+fn	select	select(index, ...)	Arguments after index, or their count with '#'.
+fn	error	error(message [, level])	Raises an error.
+fn	assert	assert(v [, message])	Raises an error when v is false or nil.
+fn	pcall	pcall(f [, arg1, ...])	Calls f in protected mode.
+fn	xpcall	xpcall(f, msgh [, arg1, ...])	Calls f with a message handler.
+fn	require	require(modname)	Loads a module.
+fn	setmetatable	setmetatable(table, metatable)	Sets the metatable.
+fn	getmetatable	getmetatable(object)	The metatable of object.
+fn	rawget	rawget(table, index)	Gets without metamethods.
+fn	rawset	rawset(table, index, value)	Sets without metamethods.
+fn	unpack	table.unpack(list [, i [, j]])	The elements of list.
+fn	insert	table.insert(list, [pos,] value)	Inserts into a list.
+fn	remove	table.remove(list [, pos])	Removes from a list.
+fn	concat	table.concat(list [, sep [, i [, j]]])	Joins strings.
+fn	format	string.format(formatstring, ...)	Formats a string.
+fn	sub	string.sub(s, i [, j])	A substring.
+fn	gsub	string.gsub(s, pattern, repl [, n])	Replaces matches.
+fn	floor	math.floor(x)	Rounds down.
+fn	random	math.random([m [, n]])	A random number.
+fn	typeof	typeof(v)	The type name of v, Roblox types included.
+fn	warn	warn(...)	Writes a warning to the output.
+fn	tick	tick()	Seconds since the epoch.
+fn	wait	task.wait([seconds])	Yields the thread.
+fn	spawn	task.spawn(f, ...)	Runs f now on a new thread.
+fn	delay	task.delay(seconds, f, ...)	Runs f later.
+fn	GetService	game:GetService(name)	A Roblox service such as Players.
+fn	Instance.new	Instance.new(className [, parent])	Creates a Roblox instance.
+type	any
+type	number
+type	string
+type	boolean
+type	nil
+type	never
+type	unknown
+const	game
+const	workspace
+const	script
+const	Enum
+const	_G
+mod	string
+mod	table
+mod	math
+mod	task
+mod	coroutine
+mod	Instance
+mod	Vector3
+mod	CFrame
+mod	Color3
+mod	UDim2
+snip	function	function ${1:name}(${2})\n\t$0\nend	Function
+snip	for	for ${1:i} = ${2:1}, ${3:n} do\n\t$0\nend	Numeric for
+snip	forp	for ${1:k}, ${2:v} in pairs(${3:t}) do\n\t$0\nend	for … in pairs
+snip	if	if ${1:cond} then\n\t$0\nend	If

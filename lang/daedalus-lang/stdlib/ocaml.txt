@@ -1,0 +1,94 @@
+# ocaml: builtins for Daedalus LS (completion, hover, parameter info).
+kw	and
+kw	as
+kw	assert
+kw	begin
+kw	class
+kw	constraint
+kw	do
+kw	done
+kw	downto
+kw	else
+kw	end
+kw	exception
+kw	external
+kw	for
+kw	fun
+kw	function
+kw	functor
+kw	if
+kw	in
+kw	include
+kw	inherit
+kw	initializer
+kw	lazy
+kw	let
+kw	match
+kw	method
+kw	module
+kw	mutable
+kw	new
+kw	nonrec
+kw	object
+kw	of
+kw	open
+kw	private
+kw	rec
+kw	sig
+kw	struct
+kw	then
+kw	to
+kw	try
+kw	type
+kw	val
+kw	virtual
+kw	when
+kw	while
+kw	with
+fn	print_endline	print_endline : string -> unit	Writes a line to standard output.
+fn	print_string	print_string : string -> unit	Writes a string.
+fn	print_int	print_int : int -> unit	Writes an integer.
+fn	Printf.printf	Printf.printf : ('a, out_channel, unit) format -> 'a	Formatted output.
+fn	string_of_int	string_of_int : int -> string	An integer as a string.
+fn	int_of_string	int_of_string : string -> int	Parses an integer.
+fn	List.map	List.map : ('a -> 'b) -> 'a list -> 'b list	Applies f to each element.
+fn	List.iter	List.iter : ('a -> unit) -> 'a list -> unit	Calls f on each element.
+fn	List.fold_left	List.fold_left : ('a -> 'b -> 'a) -> 'a -> 'b list -> 'a	Left fold.
+fn	List.filter	List.filter : ('a -> bool) -> 'a list -> 'a list	Elements satisfying p.
+fn	List.length	List.length : 'a list -> int	Number of elements.
+fn	failwith	failwith : string -> 'a	Raises Failure.
+fn	ignore	ignore : 'a -> unit	Discards a value.
+fn	fst	fst : 'a * 'b -> 'a	First of a pair.
+fn	snd	snd : 'a * 'b -> 'b	Second of a pair.
+type	int
+type	float
+type	bool
+type	char
+type	string
+type	unit
+type	list
+type	array
+type	option
+type	result
+type	ref
+type	exn
+type	bytes
+const	true
+const	false
+const	None
+const	Some
+const	Ok
+const	Error
+mod	List
+mod	Array
+mod	String
+mod	Printf
+mod	Hashtbl
+mod	Map
+mod	Set
+mod	Option
+mod	Result
+mod	Seq
+mod	Stdlib
+snip	let	let ${1:name} ${2:x} =\n  $0	let
+snip	match	match ${1:expr} with\n| ${2:pattern} -> $0	match

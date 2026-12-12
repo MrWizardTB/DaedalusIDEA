@@ -1,0 +1,98 @@
+# sql: builtins for Daedalus LS (completion, hover, parameter info).
+kw	SELECT
+kw	FROM
+kw	WHERE
+kw	INSERT
+kw	INTO
+kw	VALUES
+kw	UPDATE
+kw	SET
+kw	DELETE
+kw	CREATE
+kw	TABLE
+kw	VIEW
+kw	INDEX
+kw	DROP
+kw	ALTER
+kw	ADD
+kw	COLUMN
+kw	PRIMARY
+kw	KEY
+kw	FOREIGN
+kw	REFERENCES
+kw	JOIN
+kw	INNER
+kw	LEFT
+kw	RIGHT
+kw	OUTER
+kw	ON
+kw	GROUP
+kw	BY
+kw	ORDER
+kw	HAVING
+kw	LIMIT
+kw	OFFSET
+kw	AS
+kw	AND
+kw	OR
+kw	NOT
+kw	NULL
+kw	IS
+kw	IN
+kw	LIKE
+kw	BETWEEN
+kw	DISTINCT
+kw	UNION
+kw	ALL
+kw	CASE
+kw	WHEN
+kw	THEN
+kw	ELSE
+kw	END
+kw	EXISTS
+kw	DEFAULT
+kw	UNIQUE
+kw	CHECK
+kw	CONSTRAINT
+kw	BEGIN
+kw	COMMIT
+kw	ROLLBACK
+kw	TRANSACTION
+fn	COUNT	COUNT(expr)	Number of rows (or non-null values).
+fn	SUM	SUM(expr)	Sum of values.
+fn	AVG	AVG(expr)	Average of values.
+fn	MIN	MIN(expr)	Smallest value.
+fn	MAX	MAX(expr)	Largest value.
+fn	COALESCE	COALESCE(a, b, ...)	The first non-null argument.
+fn	LENGTH	LENGTH(text)	Length of a string.
+fn	LOWER	LOWER(text)	Lower case.
+fn	UPPER	UPPER(text)	Upper case.
+fn	SUBSTR	SUBSTR(text, start, length)	A substring.
+fn	ROUND	ROUND(x, digits)	Rounds a number.
+fn	NOW	NOW()	The current time (MySQL).
+fn	CAST	CAST(expr AS type)	Converts a value.
+type	INTEGER
+type	INT
+type	BIGINT
+type	SMALLINT
+type	REAL
+type	FLOAT
+type	DOUBLE
+type	DECIMAL
+type	NUMERIC
+type	TEXT
+type	VARCHAR
+type	CHAR
+type	BLOB
+type	BOOLEAN
+type	DATE
+type	TIME
+type	TIMESTAMP
+type	DATETIME
+const	TRUE
+const	FALSE
+const	NULL
+const	CURRENT_TIMESTAMP
+const	CURRENT_DATE
+snip	sel	SELECT ${1:*} FROM ${2:table} WHERE ${3:condition};	SELECT
+snip	ct	CREATE TABLE ${1:name} (\n    id INTEGER PRIMARY KEY,\n    $0\n);	CREATE TABLE
