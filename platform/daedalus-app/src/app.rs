@@ -321,12 +321,7 @@ impl DaedalusApp {
                 if terminal_focused && ctrl_only {
                     continue;
                 }
-                // egui ignores an extra Shift / Alt; for function keys they
-                // mean another action (F6 Move, Shift+F6 Rename in the editor).
-                if daedalus_ui::actions::is_function_key(shortcut.logical_key)
-                    && (i.modifiers.shift && !shortcut.modifiers.shift
-                        || i.modifiers.alt && !shortcut.modifiers.alt)
-                {
+                if !daedalus_ui::actions::may_fire(shortcut, i.modifiers) {
                     continue;
                 }
                 if i.consume_shortcut(shortcut) {

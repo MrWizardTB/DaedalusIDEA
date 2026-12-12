@@ -396,6 +396,11 @@ impl AppState {
             std::fs::write(&file, &text).map_err(|err| format!("{}: {err}", file.display()))?;
         }
         if self.project.root.as_deref() != Some(root.as_path()) {
+            if self.has_unsaved() {
+                return Err(
+                    "Save or close modified tabs before Try it opens the playground".into(),
+                );
+            }
             self.open_project(&root)
                 .map_err(|err| format!("Cannot open {}: {err}", root.display()))?;
         } else {

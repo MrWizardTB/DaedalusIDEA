@@ -802,6 +802,14 @@ pub fn is_function_key(key: Key) -> bool {
     n.len() > 1 && n.starts_with('F') && n[1..].chars().all(|c| c.is_ascii_digit())
 }
 
+/// Whether `shortcut` may match while `held` is pressed. egui ignores an
+/// extra Shift / Alt; for function keys they mean another action (F6
+/// Move, Shift+F6 Rename in the editor), so those must match exactly.
+pub fn may_fire(shortcut: &KeyboardShortcut, held: Modifiers) -> bool {
+    !(is_function_key(shortcut.logical_key)
+        && (held.shift && !shortcut.modifiers.shift || held.alt && !shortcut.modifiers.alt))
+}
+
 /// Global shortcuts, deduplicated, most specific (most modifiers) first so
 /// e.g. Ctrl+Shift+S wins over Ctrl+S.
 pub fn keymap() -> Vec<(KeyboardShortcut, Command)> {
@@ -895,6 +903,20 @@ mod tests {
         assert_eq!(parse_chord("Ctrl+"), None);
         assert_eq!(parse_chord("Ctrl+K+L"), None);
         assert_eq!(parse_chord("Hyper+K"), None);
+    }
+
+    #[test]
+    fn function_keys_need_exact_shift_and_alt() {
+        // F6 (Move) stays quiet on Shift+F6 (the editor's Rename); Shift+F3
+        // and Ctrl+Shift+S still match their own shortcuts.
+        let f6 = KeyboardShortcut::new(Modifiers::NONE, Key::F6);
+        assert!(may_fire(&f6, Modifiers::NONE));
+        assert!(!may_fire(&f6, SHIFT) && !may_fire(&f6, Modifiers::ALT));
+        assert!(may_fire(&KeyboardShortcut::new(SHIFT, Key::F3), SHIFT));
+        assert!(may_fire(
+            &KeyboardShortcut::new(CTRL, Key::S),
+            or(CTRL, SHIFT)
+        ));
     }
 
     #[test]

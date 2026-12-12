@@ -2810,7 +2810,10 @@ impl AppState {
             Ok(dir) => {
                 let main = w.spec.main_file();
                 new_project::remember(&mut self.config.new_project, w);
-                let new_window = w.new_window && self.project.root.is_some();
+                // Unsaved tabs here: the new project gets its own window
+                // rather than closing them.
+                let new_window =
+                    (w.new_window || self.has_unsaved()) && self.project.root.is_some();
                 self.effects.push(Command::SaveConfig);
                 self.wizard = None;
                 if self.dialog == Some(WindowId::NewProject) {

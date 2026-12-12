@@ -313,6 +313,10 @@ mod tests {
 
     #[test]
     fn disabled_ai_asks_nothing() {
+        // No AI in Daedalus Academy (education edition): the commands are not part of it.
+        if crate::edition::is_edu() {
+            return;
+        }
         let mut s = with_tab("let x = 1;\n");
         assert!(!s.config.ai.enabled);
         s.apply(Command::Ai(AiAction::SetPrompt("why?".into())));
@@ -334,6 +338,10 @@ mod tests {
 
     #[test]
     fn a_non_local_endpoint_is_refused_in_the_state_too() {
+        // No AI in Daedalus Academy (education edition): the commands are not part of it.
+        if crate::edition::is_edu() {
+            return;
+        }
         let mut s = with_tab("let x = 1;\n");
         s.config.ai.enabled = true;
         s.config.ai.endpoint = "https://api.example.com".into();
@@ -345,6 +353,10 @@ mod tests {
 
     #[test]
     fn enabled_ai_asks_with_bounded_context_and_streams() {
+        // No AI in Daedalus Academy (education edition): the commands are not part of it.
+        if crate::edition::is_edu() {
+            return;
+        }
         let mut s = with_tab("let x = 1;\nlet y = 2;\n");
         s.config.ai.enabled = true;
         let effects = s.apply(Command::Ai(AiAction::ExplainSelection));
@@ -386,6 +398,10 @@ mod tests {
 
     #[test]
     fn cancel_stops_the_request_and_ignores_late_chunks() {
+        // No AI in Daedalus Academy (education edition): the commands are not part of it.
+        if crate::edition::is_edu() {
+            return;
+        }
         let mut s = with_tab("let x = 1;\n");
         s.config.ai.enabled = true;
         s.apply(Command::Ai(AiAction::SetPrompt("q".into())));
@@ -423,6 +439,10 @@ mod tests {
 
     #[test]
     fn context_off_sends_only_the_selection() {
+        // No AI in Daedalus Academy (education edition): the commands are not part of it.
+        if crate::edition::is_edu() {
+            return;
+        }
         let root =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sample-project");
         let mut s = AppState::default();
@@ -455,6 +475,10 @@ mod tests {
 
     #[test]
     fn explain_error_sends_the_caret_lines_diagnostic() {
+        // No AI in Daedalus Academy (education edition): the commands are not part of it.
+        if crate::edition::is_edu() {
+            return;
+        }
         let mut s = with_tab("fn main() {\n    let x: u8 = \"a\";\n}\n");
         s.config.ai.enabled = true;
         let path = std::path::PathBuf::from("/project/src/main.rs");
@@ -492,6 +516,10 @@ mod tests {
 
     #[test]
     fn insert_puts_the_code_block_at_the_caret() {
+        // No AI in Daedalus Academy (education edition): the commands are not part of it.
+        if crate::edition::is_edu() {
+            return;
+        }
         let mut s = with_tab("");
         s.ai.answer = "Try:\n```rust\nlet z = 3;\n```\n".into();
         s.apply(Command::Ai(AiAction::Insert));

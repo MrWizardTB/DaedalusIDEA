@@ -487,12 +487,19 @@ fn project_row(
         7.0,
         if e.missing { theme::bg_button() } else { fill },
     );
+    // The fills are dark in every theme: pick the more legible ink (the
+    // light theme's emphasis text is near-black).
+    let back = if e.missing { theme::bg_button() } else { fill };
+    let ink = [theme::text_emphasis(), Color32::from_gray(240)]
+        .into_iter()
+        .max_by(|a, b| theme::contrast(*a, back).total_cmp(&theme::contrast(*b, back)))
+        .unwrap_or(Color32::WHITE);
     p.text(
         avatar.center(),
         Align2::CENTER_CENTER,
         mark,
         theme::semibold(13.0),
-        theme::text_emphasis(),
+        ink,
     );
 
     // Right side: age, then branch.

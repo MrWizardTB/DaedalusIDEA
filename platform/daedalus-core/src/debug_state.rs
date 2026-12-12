@@ -238,12 +238,19 @@ pub fn debug_unavailable(cfg: &RunConfig) -> Option<&'static str> {
         "python" | "python3" | "py" | "uv" => Some(
             "Name the Python script to debug in the configuration (python3 main.py): modules (-m) and inline code (-c) cannot be debugged yet",
         ),
-        "sh" | "bash" | "zsh" | "fish" | "ruby" | "php" | "perl" | "lua" | "Rscript" | "julia"
-        | "dotnet" | "make" | "cmake" | "elixir" | "mix" | "erl" | "swift" | "dart" | "flutter" => {
-            Some(
-                "This configuration starts an interpreter or a build tool, not a native program: Daedalus can debug native programs (gdb / lldb-dap), Python scripts (debugpy), Cargo and Go",
-            )
+        "cargo" | "go" => Some(
+            "Debug a cargo or go command from a Cargo or Go run configuration (Run › Edit Configurations…): it builds the program with debug info first",
+        ),
+        _ if first.ends_with(".sh") || first.ends_with(".bat") || first.ends_with(".ps1") => {
+            Some("A script is not a native program: debug the program it starts instead")
         }
+        // A path (./build/app, /usr/local/bin/tool): a native program.
+        _ if first.contains('/') || first.contains('\\') => None,
+        // Anything else is found on PATH: an interpreter or a build tool
+        // (sh, ruby, make, zig, dotnet, …) whose own code gdb would debug.
+        _ => Some(
+            "This configuration starts a tool from PATH, not a program built in the project: Daedalus debugs native programs by path (./build/app), Python scripts (debugpy), and Cargo and Go configurations",
+        ),
         _ => None,
     }
 }
@@ -1024,6 +1031,18 @@ mod tests {
         );
         assert!(debug_unavailable(&cfg(RunKind::Shell, "/usr/bin/kotlin x.jar")).is_some());
         assert!(debug_unavailable(&cfg(RunKind::Shell, "python3 -m app")).is_some());
+        // Starter projects write cargo / go / zig commands as shell configs.
+        assert!(
+            debug_unavailable(&cfg(RunKind::Shell, "cargo build"))
+                .unwrap()
+                .contains("Cargo or Go")
+        );
+        assert!(debug_unavailable(&cfg(RunKind::Shell, "go run .")).is_some());
+        assert!(debug_unavailable(&cfg(RunKind::Shell, "zig run src/main.zig")).is_some());
+        assert_eq!(
+            debug_unavailable(&cfg(RunKind::Shell, "/opt/maze/bin/maze")),
+            None
+        );
         assert!(debug_unavailable(&cfg(RunKind::Shell, "ruby main.rb")).is_some());
         // Native programs and Python scripts with arguments stay debuggable.
         assert_eq!(
@@ -1058,6 +1077,10 @@ mod tests {
 
     #[test]
     fn unavailable_debug_skips_before_launch_steps() {
+        // No debugger in Daedalus Academy (education edition).
+        if crate::edition::is_edu() {
+            return;
+        }
         let mut s = AppState::default();
         s.project.root = Some(std::env::temp_dir());
         let mut c = RunConfig::new("app", RunKind::Gradle);

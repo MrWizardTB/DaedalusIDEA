@@ -198,6 +198,10 @@ fn run(dir: &Path, cmd: &str, offline: bool) -> Outcome {
     };
     match status {
         Some(s) if s.success() => Outcome::Ok("exit 0"),
+        // A fixed port (http.server 8000) another program on this machine holds.
+        Some(_) if server && log_text().contains("in use") => {
+            Outcome::Skipped("its port is taken on this machine".into())
+        }
         Some(s) => Outcome::Failed(format!("{cmd}: {s}\n{}", log_text())),
         None => {
             // The whole group (npm → node …), then the child itself.
