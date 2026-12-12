@@ -1,5 +1,5 @@
 //! Refactor menu: Rename (Shift+F6 in the editor), Extract Variable
-//! (Ctrl+Alt+V), Extract Function (Ctrl+Alt+M), computed on the PSI by
+//! (Ctrl+Alt+V), Extract Function (Ctrl+Alt+M), Move (F6), computed on the PSI by
 //! `daedalus-psi-refactor` and shown as a diff preview before anything
 //! changes. Applying: files that are not open are written first by the app
 //! layer (`Command::WriteFileEdits`, all or none); only then are open tabs
@@ -24,6 +24,8 @@ pub enum RefactorKind {
     Rename,
     ExtractVariable,
     ExtractFunction,
+    /// A top-level item to another file (the dialog's field is the path).
+    Move,
 }
 
 impl RefactorKind {
@@ -32,6 +34,7 @@ impl RefactorKind {
             Self::Rename => "Rename",
             Self::ExtractVariable => "Extract Variable",
             Self::ExtractFunction => "Extract Function",
+            Self::Move => "Move",
         }
     }
 }
@@ -232,6 +235,45 @@ impl AppState {
                 let n = file.name(ident).unwrap_or_default().to_owned();
                 (n.clone(), n, TextRange::empty(caret))
             }
+            RefactorKind::Move => {
+                let Some(root) = self.project.root.clone() else {
+                    self.report("Move: open the project the file belongs to", true);
+                    return;
+                };
+                let item = file
+                    .ancestors_and_self(file.element_at(caret))
+                    .find(|e| file.parent(*e) == Some(daedalus_psi_core::PsiElement::ROOT))
+                    .and_then(|top| {
+                        std::iter::once(top)
+                            .chain(file.descendants(top))
+                            .find_map(|d| {
+                                let k = file.kind(d);
+                                (k.is_type() || k.is_callable() || k == PsiKind::Variable)
+                                    .then(|| file.name(d))
+                                    .flatten()
+                            })
+                    });
+                let Some(item) = item else {
+                    self.report(
+                        "Move: put the caret on a top-level function, class or type",
+                        true,
+                    );
+                    return;
+                };
+                // Start from this file's folder.
+                let dir = path
+                    .as_ref()
+                    .and_then(|p| p.parent())
+                    .and_then(|d| d.strip_prefix(&root).ok())
+                    .map(|d| d.display().to_string())
+                    .unwrap_or_default();
+                let to = if dir.is_empty() {
+                    dir
+                } else {
+                    format!("{dir}/")
+                };
+                (item.to_owned(), to, TextRange::empty(caret))
+            }
             RefactorKind::ExtractVariable | RefactorKind::ExtractFunction => {
                 let Some(sel) = sel else {
                     self.report(
@@ -305,6 +347,50 @@ impl AppState {
             }
             RefactorKind::ExtractFunction => {
                 daedalus_psi_refactor::extract_function(&file, r.range, name)
+            }
+            RefactorKind::Move => {
+                let root = self.project.root.clone().ok_or("Open the project first")?;
+                let this = r
+                    .path
+                    .as_ref()
+                    .and_then(|p| p.strip_prefix(&root).ok())
+                    .map(|p| p.to_path_buf())
+                    .ok_or("Move works on a saved file of the open project")?;
+                let ready = self
+                    .psi_index
+                    .as_ref()
+                    .filter(|p| p.root == root)
+                    .map(|p| p.index.clone());
+                let index = ready
+                    .clone()
+                    .unwrap_or_else(|| Arc::new(daedalus_psi_index::StubIndex::new()));
+                let open: Vec<(PathBuf, String)> = self
+                    .editors
+                    .iter()
+                    .filter_map(|t| Some((t.path.clone()?, t.buffer.rope().to_string())))
+                    .collect();
+                let open_text =
+                    |p: &std::path::Path| open.iter().find(|(q, _)| q == p).map(|(_, t)| t.clone());
+                let project = Project {
+                    root: &root,
+                    index: &index,
+                    this: Some(&this),
+                    open_text: &open_text,
+                };
+                let mut plan = daedalus_psi_refactor::move_symbol(
+                    &file,
+                    r.range.start,
+                    std::path::Path::new(name),
+                    &project,
+                )?;
+                if ready.is_none() {
+                    plan.notes.insert(
+                        0,
+                        "The project index is not ready: imports in other files are not updated"
+                            .into(),
+                    );
+                }
+                Ok(plan)
             }
         }
     }
@@ -591,6 +677,55 @@ mod tests {
         assert_eq!(text(&s), lib, "the tab waits for the write");
         s.apply(Command::FileEditsWritten(Ok(1)));
         assert_eq!(text(&s), "def cut(seed):\n    return seed\n");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    #[cfg_attr(
+        not(feature = "grammar-python"),
+        ignore = "needs grammars not in this edition: python"
+    )]
+    fn move_writes_closed_files_then_edits_the_tab() {
+        let _langs = crate::edition::all_languages();
+        let root = std::env::temp_dir().join(format!("dd-refactor-move-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let util = "def carve(n):\n    return n\n\n\ndef keep():\n    return 0\n";
+        std::fs::write(root.join("util.py"), util).unwrap();
+        std::fs::write(root.join("walls.py"), "WIDTH = 3\n").unwrap();
+        std::fs::write(root.join("main.py"), "from util import carve\ncarve(1)\n").unwrap();
+        let mut idx = daedalus_psi_index::StubIndex::new();
+        let files = ["util.py", "walls.py", "main.py"].map(PathBuf::from);
+        idx.refresh(
+            &root,
+            files.iter().map(PathBuf::as_path),
+            &Default::default(),
+        );
+        let mut s = AppState::default();
+        s.project.root = Some(root.clone());
+        s.psi_index = Some(crate::psi_search::PsiIndexState {
+            root: root.clone(),
+            index: Arc::new(idx),
+        });
+        open(&mut s, root.join("util.py"), util, 5..5);
+        s.apply(Command::Refactor(RefactorAction::Start(RefactorKind::Move)));
+        let ui = s.refactor.clone().expect("dialog");
+        assert_eq!(ui.subject, "carve");
+        s.apply(Command::Refactor(RefactorAction::Input("walls.py".into())));
+        s.apply(Command::Refactor(RefactorAction::Preview));
+        let ui = s.refactor.clone().unwrap();
+        assert!(ui.error.is_none(), "{:?}", ui.error);
+        assert_eq!(ui.preview.len(), 3, "util, walls, main");
+        let fx = s.apply(Command::Refactor(RefactorAction::Apply));
+        assert!(matches!(&fx[..], [Command::WriteFileEdits(f)] if f.len() == 2));
+        assert_eq!(text(&s), util, "the tab waits for the write");
+        s.apply(Command::FileEditsWritten(Ok(2)));
+        assert_eq!(text(&s), "def keep():\n    return 0\n");
+        // Saved too, so disk and tab agree.
+        assert_eq!(
+            std::fs::read_to_string(root.join("util.py")).unwrap(),
+            "def keep():\n    return 0\n"
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 

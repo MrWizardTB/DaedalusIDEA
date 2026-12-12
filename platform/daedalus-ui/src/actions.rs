@@ -189,6 +189,12 @@ fn refactor_entries() -> Vec<MenuEntry> {
             start(RefactorKind::ExtractFunction),
             ks(or(CTRL, ALT), Key::M),
         ),
+        MenuEntry::Separator,
+        act(
+            "Move…",
+            start(RefactorKind::Move),
+            ks(Modifiers::NONE, Key::F6),
+        ),
     ]
 }
 
@@ -790,6 +796,12 @@ pub fn all_actions_with_path() -> Vec<(Vec<&'static str>, Action)> {
     out
 }
 
+/// F1 … F35: their Shift / Alt variants are other actions.
+pub fn is_function_key(key: Key) -> bool {
+    let n = key.name();
+    n.len() > 1 && n.starts_with('F') && n[1..].chars().all(|c| c.is_ascii_digit())
+}
+
 /// Global shortcuts, deduplicated, most specific (most modifiers) first so
 /// e.g. Ctrl+Shift+S wins over Ctrl+S.
 pub fn keymap() -> Vec<(KeyboardShortcut, Command)> {
@@ -911,6 +923,8 @@ mod tests {
             key(RefactorKind::ExtractFunction).as_deref(),
             Some("Ctrl+Alt+M")
         );
+        assert_eq!(key(RefactorKind::Move).as_deref(), Some("F6"));
+        assert!(is_function_key(Key::F6) && !is_function_key(Key::F));
         assert!(
             all_actions()
                 .iter()

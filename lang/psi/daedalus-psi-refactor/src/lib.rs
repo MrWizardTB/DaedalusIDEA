@@ -20,7 +20,10 @@
 //!   assignment to outer variables, no `self` / `this`; Rust parameter
 //!   types are copied from their declarations when written there, else
 //!   left as `_` for you to fill in, and arguments are passed by value.
-//! - [`move_symbol`]: STUB(v6), not available yet.
+//! - [`move_symbol`]: a top-level item to another existing file of the
+//!   project (Rust, Python, JavaScript, TypeScript), fixing imports in the
+//!   source, the destination and every indexed importer (heuristic: by
+//!   module path and name; see `moving.rs`).
 
 use std::path::{Path, PathBuf};
 
@@ -670,11 +673,8 @@ pub fn extract_function(
     })
 }
 
-/// Move a symbol to another file.
-// STUB(v6): needs import rewriting per language; not available yet.
-pub fn move_symbol(_file: &PsiFile, _offset: u32, _to: &Path) -> Result<RefactorPlan, String> {
-    Err("Move is not available yet".into())
-}
+mod moving;
+pub use moving::move_symbol;
 
 #[cfg(test)]
 mod tests;

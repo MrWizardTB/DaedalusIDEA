@@ -135,4 +135,6 @@ count chars (ropey), so convert at the edge: `PsiDocument::char_to_byte` /
 
 - `rename`, `extract_variable`, `extract_function` → `RefactorPlan { changes:
   Vec<FileChange { path, edits, text }>, notes, heuristic, select }`;
-  `move_symbol` is STUB(v6). Core `refactor_state` previews and applies them.
+  `move_symbol` (Rust, Python, JS/TS: a top-level item to an existing file,
+  imports fixed by module path and name, heuristic). Core `refactor_state`
+  previews and applies them.

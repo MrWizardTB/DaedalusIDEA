@@ -222,5 +222,201 @@ fn extract_function_rust_python_js() {
         extract_function(&f, sel(src, "x = 2"), "g").is_err(),
         "not whole statements"
     );
-    assert!(move_symbol(&f, 0, Path::new("x.rs")).is_err());
+}
+
+// ---- move -------------------------------------------------------------------
+
+/// A temp project with `files`; moves the item at `needle` of `from` to
+/// `to` and returns every file's new text (by path) and the plan.
+fn move_in(
+    files: &[(&str, &str)],
+    from: &str,
+    needle: &str,
+    to: &str,
+) -> Result<(std::collections::BTreeMap<String, String>, RefactorPlan), String> {
+    let root = std::env::temp_dir().join(format!(
+        "dd-move-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let _ = std::fs::remove_dir_all(&root);
+    for (p, t) in files {
+        let abs = root.join(p);
+        std::fs::create_dir_all(abs.parent().unwrap()).unwrap();
+        std::fs::write(abs, t).unwrap();
+    }
+    let mut idx = StubIndex::new();
+    let rels: Vec<PathBuf> = files.iter().map(|(p, _)| PathBuf::from(p)).collect();
+    idx.refresh(
+        &root,
+        rels.iter().map(PathBuf::as_path),
+        &AtomicBool::new(false),
+    );
+    let src = files.iter().find(|(p, _)| *p == from).unwrap().1;
+    let f = parse(Language::from_path(Path::new(from)), src);
+    let open_text = |_: &Path| None;
+    let project = Project {
+        root: &root,
+        index: &idx,
+        this: Some(Path::new(from)),
+        open_text: &open_text,
+    };
+    let result = move_symbol(&f, at(src, needle), Path::new(to), &project);
+    let _ = std::fs::remove_dir_all(&root);
+    let plan = result?;
+    let mut out = std::collections::BTreeMap::new();
+    for c in &plan.changes {
+        let key = c
+            .path
+            .as_ref()
+            .map_or(from.to_owned(), |p| p.display().to_string());
+        out.insert(key, apply(&c.text, &c.edits));
+    }
+    Ok((out, plan))
+}
+
+#[test]
+fn move_rust_item_fixes_use_paths() {
+    let _g = all_languages();
+    let (out, plan) = move_in(
+        &[
+            (
+                "src/main.rs",
+                "mod geo;\nmod shapes;\nuse crate::geo::{area, Point};\n\nfn main() {\n    area(Point { x: 1 });\n}\n",
+            ),
+            (
+                "src/geo.rs",
+                "use std::fmt;\n\npub struct Point {\n    pub x: i32,\n}\n\n/// Area.\n#[inline]\npub fn area(p: Point) -> i32 {\n    let _ = fmt::Error;\n    p.x\n}\n",
+            ),
+            ("src/shapes.rs", "pub struct Circle;\n"),
+            (
+                "src/other.rs",
+                "pub fn f() -> i32 {\n    crate::geo::area(crate::geo::Point { x: 2 })\n}\n",
+            ),
+        ],
+        "src/geo.rs",
+        "area(p",
+        "src/shapes.rs",
+    )
+    .unwrap();
+    assert!(plan.heuristic);
+    assert_eq!(
+        out["src/geo.rs"],
+        "pub struct Point {\n    pub x: i32,\n}\n"
+    );
+    assert_eq!(
+        out["src/shapes.rs"],
+        "use std::fmt;\nuse crate::geo::Point;\n\npub struct Circle;\n\n/// Area.\n#[inline]\npub fn area(p: Point) -> i32 {\n    let _ = fmt::Error;\n    p.x\n}\n"
+    );
+    assert_eq!(
+        out["src/main.rs"],
+        "mod geo;\nmod shapes;\nuse crate::geo::Point;\nuse crate::shapes::area;\n\nfn main() {\n    area(Point { x: 1 });\n}\n"
+    );
+    assert_eq!(
+        out["src/other.rs"],
+        "pub fn f() -> i32 {\n    crate::shapes::area(crate::geo::Point { x: 2 })\n}\n"
+    );
+}
+
+#[test]
+fn move_rust_private_item_still_used_gets_imported_back() {
+    let _g = all_languages();
+    let (out, plan) = move_in(
+        &[
+            ("src/lib.rs", "mod a;\nmod b;\n"),
+            ("src/a.rs", "fn twice(x: i32) -> i32 {\n    x * 2\n}\n\npub fn four() -> i32 {\n    twice(2)\n}\n"),
+            ("src/b.rs", "use crate::a::four;\n\npub fn eight() -> i32 {\n    four() * 2\n}\n"),
+        ],
+        "src/a.rs",
+        "twice(x",
+        "src/b.rs",
+    )
+    .unwrap();
+    assert_eq!(
+        out["src/a.rs"],
+        "use crate::b::twice;\n\npub fn four() -> i32 {\n    twice(2)\n}\n"
+    );
+    assert!(out["src/b.rs"].contains("\n\npub(crate) fn twice(x: i32) -> i32 {\n    x * 2\n}\n"));
+    assert!(plan.notes.iter().any(|n| n.contains("pub(crate)")));
+}
+
+#[test]
+fn move_python_function_fixes_imports() {
+    let _g = all_languages();
+    let (out, plan) = move_in(
+        &[
+            ("pkg/__init__.py", ""),
+            (
+                "pkg/util.py",
+                "import os\n\n\ndef helper():\n    return 1\n\n\ndef carve(n):\n    return os.sep * n + str(helper())\n\n\ndef main():\n    return carve(2)\n",
+            ),
+            ("pkg/walls.py", "WIDTH = 3\n"),
+            (
+                "app.py",
+                "from pkg.util import carve, main\nimport pkg.util\n\nprint(carve(1), pkg.util.carve(2))\n",
+            ),
+        ],
+        "pkg/util.py",
+        "carve(n)",
+        "pkg/walls.py",
+    )
+    .unwrap();
+    assert_eq!(
+        out["pkg/util.py"],
+        "import os\nfrom pkg.walls import carve\n\n\ndef helper():\n    return 1\n\n\ndef main():\n    return carve(2)\n"
+    );
+    assert_eq!(
+        out["pkg/walls.py"],
+        "import os\nfrom pkg.util import helper\n\nWIDTH = 3\n\n\ndef carve(n):\n    return os.sep * n + str(helper())\n"
+    );
+    assert_eq!(
+        out["app.py"],
+        "from pkg.util import main\nfrom pkg.walls import carve\nimport pkg.util\nimport pkg.walls\n\nprint(carve(1), pkg.walls.carve(2))\n"
+    );
+    assert!(plan.notes.iter().any(|n| n.contains("circular")));
+}
+
+#[test]
+fn move_ts_export_fixes_relative_imports() {
+    let _g = all_languages();
+    let (out, _) = move_in(
+        &[
+            (
+                "src/math.ts",
+                "import { round } from './num';\n\nexport function area(w: number, h: number): number {\n  return round(w * h);\n}\n\nexport const PI = 3;\n",
+            ),
+            ("src/num.ts", "export function round(x: number): number {\n  return Math.round(x);\n}\n"),
+            ("src/geo/shapes.ts", "export const NAME = 'shapes';\n"),
+            ("src/app.ts", "import { area, PI } from './math';\n\nconsole.log(area(2, 3), PI);\n"),
+        ],
+        "src/math.ts",
+        "area(w",
+        "src/geo/shapes.ts",
+    )
+    .unwrap();
+    assert_eq!(out["src/math.ts"], "export const PI = 3;\n");
+    assert_eq!(
+        out["src/geo/shapes.ts"],
+        "import { round } from '../num';\n\nexport const NAME = 'shapes';\n\nexport function area(w: number, h: number): number {\n  return round(w * h);\n}\n"
+    );
+    assert_eq!(
+        out["src/app.ts"],
+        "import { PI } from './math';\nimport { area } from './geo/shapes';\n\nconsole.log(area(2, 3), PI);\n"
+    );
+}
+
+#[test]
+fn move_refuses_what_it_cannot_do() {
+    let _g = all_languages();
+    let files = [
+        ("src/a.rs", "pub fn f() {}\n"),
+        ("src/b.rs", "pub fn f() {}\n"),
+    ];
+    let err = |to: &str| move_in(&files, "src/a.rs", "f()", to).unwrap_err();
+    assert!(err("src/missing.rs").contains("create it first"));
+    assert!(err("src/a.rs").contains("already in that file"));
+    assert!(err("src/b.rs").contains("already declares f"));
+    assert!(err("src/b.py").contains(".rs"));
 }

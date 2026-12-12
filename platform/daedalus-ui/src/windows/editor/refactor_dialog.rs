@@ -1,9 +1,9 @@
 //! The Refactor dialog: Rename (Shift+F6 in the editor), Extract Variable
-//! (Ctrl+Alt+V), Extract Function (Ctrl+Alt+M). Step one asks for the
-//! name; step two shows the diff of every file the refactoring changes
+//! (Ctrl+Alt+V), Extract Function (Ctrl+Alt+M), Move (F6). Step one asks
+//! for the name (Move: the destination file); step two shows the diff of every file the refactoring changes
 //! (Enter or Refactor applies it, Back returns to the name).
 
-use daedalus_core::refactor_state::{RefactorAction, RefactorUi};
+use daedalus_core::refactor_state::{RefactorAction, RefactorKind, RefactorUi};
 use daedalus_core::{AppState, Command, CommandBus};
 use egui::{ScrollArea, Ui, vec2};
 
@@ -98,7 +98,15 @@ pub fn show(ctx: &egui::Context, state: &AppState, bus: &mut CommandBus) {
                     return;
                 }
                 ui.add_space(4.0);
-                widgets::field_label(ui, "New name");
+                let moving = r.kind == RefactorKind::Move;
+                widgets::field_label(
+                    ui,
+                    if moving {
+                        "To file (relative to the project; it must exist)"
+                    } else {
+                        "New name"
+                    },
+                );
                 let w = ui.available_width();
                 let (v, resp) = widgets::text_input_sized(
                     ui,
@@ -113,7 +121,12 @@ pub fn show(ctx: &egui::Context, state: &AppState, bus: &mut CommandBus) {
                     resp.request_focus();
                     if let Some(mut ts) = egui::TextEdit::load_state(ui.ctx(), resp.id) {
                         ts.cursor.set_char_range(Some(egui::text::CCursorRange::two(
-                            egui::text::CCursor::new(0),
+                            // Move: caret after the folder, ready to type the file.
+                            egui::text::CCursor::new(if moving {
+                                r.name.chars().count()
+                            } else {
+                                0
+                            }),
                             egui::text::CCursor::new(r.name.chars().count()),
                         )));
                         ts.store(ui.ctx(), resp.id);
