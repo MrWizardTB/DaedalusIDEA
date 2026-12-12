@@ -45,6 +45,19 @@ fn main() {
     if std::env::vars().any(|(k, _)| k.starts_with("CARGO_FEATURE_GRAMMAR_")) {
         println!("cargo::rustc-cfg=any_grammar");
     }
+    // `any_extra_grammar`: one of the server-only grammars (EXTRA languages)
+    // is compiled in, so `make_extra_config` has a reachable arm.
+    println!("cargo::rustc-check-cfg=cfg(any_extra_grammar)");
+    const EXTRA: [&str; 12] = [
+        "CSHARP", "RUBY", "SWIFT", "DART", "SQL", "YAML", "LUA", "ZIG", "HASKELL", "ELIXIR",
+        "OCAML", "CLOJURE",
+    ];
+    if EXTRA
+        .iter()
+        .any(|g| std::env::var_os(format!("CARGO_FEATURE_GRAMMAR_{g}")).is_some())
+    {
+        println!("cargo::rustc-cfg=any_extra_grammar");
+    }
     let text =
         std::fs::read_to_string(&table).unwrap_or_else(|e| panic!("{}: {e}", table.display()));
 

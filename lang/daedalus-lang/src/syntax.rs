@@ -288,7 +288,7 @@ fn make_config(lang: Language) -> Option<LangConfig> {
 }
 
 /// The grammar and highlights of a server-only language (by `EXTRA` id).
-#[cfg_attr(not(any_grammar), allow(unreachable_code, unused_variables))]
+#[cfg_attr(not(any_extra_grammar), allow(unreachable_code, unused_variables))]
 fn make_extra_config(id: &str) -> Option<LangConfig> {
     Some(match id {
         #[cfg(feature = "grammar-csharp")]
