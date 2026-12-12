@@ -1581,7 +1581,11 @@ mod tests {
         assert_eq!(w.visible_templates().len(), Template::all().len());
         assert!(Template::all().len() > 35);
         w.language = Some("Zig");
-        assert_eq!(w.visible_templates().len(), 2, "Zig Program and Empty");
+        assert_eq!(
+            w.visible_templates().len(),
+            3,
+            "Zig Program, Zig Project and Empty"
+        );
         assert_eq!(w.visible_templates()[0].title(), "Zig Program");
         w.language = Some("Kotlin");
         let starter = |title: &str| {

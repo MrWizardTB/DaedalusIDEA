@@ -134,6 +134,7 @@ mod php;
 mod python;
 mod rust;
 mod scripting;
+mod v6_editions;
 mod web;
 
 /// Every starter, in display order: the original set, then each edition's
@@ -151,6 +152,7 @@ pub static STARTERS: std::sync::LazyLock<Vec<&'static Starter>> = std::sync::Laz
         mobile::STARTERS,
         ops::STARTERS,
         php::STARTERS,
+        v6_editions::STARTERS,
     ]
     .into_iter()
     .flatten()

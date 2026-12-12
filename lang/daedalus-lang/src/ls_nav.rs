@@ -99,11 +99,7 @@ fn lexical_decls(language: Language, text: &str) -> Vec<Decl> {
             .chars()
             .take_while(|c| is_word(*c) || *c == '.' || *c == ':')
             .collect();
-        let name = head
-            .rsplit(['.', ':'])
-            .next()
-            .unwrap_or("")
-            .to_owned();
+        let name = head.rsplit(['.', ':']).next().unwrap_or("").to_owned();
         if name.is_empty() || name.starts_with(|c: char| c.is_ascii_digit()) {
             continue;
         }
@@ -678,10 +674,7 @@ fn docstring(lines: &[&str], line: usize) -> String {
     let first = lines.get(j).map_or("", |l| l.trim());
     // Clojure: `(defn carve "Dig a tunnel." [x] …)`.
     let head = lines.get(line).map_or("", |l| l.trim_start());
-    if head.starts_with("(def")
-        && first.len() > 1
-        && first.starts_with('"')
-        && first.ends_with('"')
+    if head.starts_with("(def") && first.len() > 1 && first.starts_with('"') && first.ends_with('"')
     {
         return first.trim_matches('"').trim().to_owned();
     }

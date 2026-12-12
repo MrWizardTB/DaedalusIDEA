@@ -25,7 +25,12 @@ pub fn focus_id() -> Id {
 }
 
 pub fn is_focused(ctx: &egui::Context) -> bool {
-    ctx.memory(|m| m.focused() == Some(focus_id()))
+    ctx.memory(|m| m.focused() == Some(focus_id()) || m.focused() == Some(repl_focus_id()))
+}
+
+/// Id of the focusable REPL area (keys go to the REPL, as in the Terminal).
+pub fn repl_focus_id() -> Id {
+    Id::unique("repl_view")
 }
 
 /// Session tabs, `+` and the shell menu for the bottom panel header.
@@ -143,6 +148,22 @@ pub fn body(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
         }
         return;
     };
+    session_view(ui, t, focus_id(), bus);
+    if let Some(msg) = &t.exited {
+        let area = ui.min_rect();
+        ui.painter().text(
+            pos2(area.left() + PAD_X, area.bottom() - 8.0),
+            Align2::LEFT_BOTTOM,
+            format!("[{msg}]  Click + to start a new session."),
+            theme::mono(12.0),
+            theme::text_dim(),
+        );
+    }
+}
+
+/// A PTY session's screen, filling the space left: resizes the PTY to it,
+/// and sends keys typed while it has focus (`focus`).
+pub fn session_view(ui: &mut Ui, t: &TerminalSession, focus: Id, bus: &mut CommandBus) {
     let screen = &t.screen;
     let font = theme::mono(FONT);
     let cw = ui.fonts_mut(|f| f.glyph_width(&font, 'M'));
@@ -160,7 +181,7 @@ pub fn body(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
         });
     }
 
-    let resp = ui.interact(area, focus_id(), Sense::click());
+    let resp = ui.interact(area, focus, Sense::click());
     if resp.clicked() {
         resp.request_focus();
     }
@@ -168,7 +189,7 @@ pub fn body(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
     if focused {
         ui.memory_mut(|m| {
             m.set_focus_lock_filter(
-                focus_id(),
+                focus,
                 egui::EventFilter {
                     tab: true,
                     horizontal_arrows: true,
@@ -227,15 +248,6 @@ pub fn body(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
                 }
             }
         });
-    if let Some(msg) = &t.exited {
-        ui.painter().text(
-            pos2(area.left() + PAD_X, area.bottom() - 8.0),
-            Align2::LEFT_BOTTOM,
-            format!("[{msg}]  Click + to start a new session."),
-            theme::mono(12.0),
-            theme::text_dim(),
-        );
-    }
     resp.on_hover_cursor(egui::CursorIcon::Text);
 }
 

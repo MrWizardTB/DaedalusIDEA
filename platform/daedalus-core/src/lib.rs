@@ -38,6 +38,7 @@ pub mod profiler;
 pub mod psi_search;
 pub mod psi_state;
 pub mod refactor_state;
+pub mod repl_state;
 pub mod scratch;
 pub mod search;
 pub mod state;

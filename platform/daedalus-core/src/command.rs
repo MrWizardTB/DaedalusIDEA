@@ -60,6 +60,9 @@ pub enum WindowId {
     /// Which tools this edition needs, which are installed, how to get the
     /// rest (dialog; every edition).
     Doctor,
+    /// ghci, iex, utop or clj, started on request (bottom; editions with a
+    /// functional language: `repl` in `products/products.tsv`).
+    Repl,
 }
 
 /// Where a window is shown.
@@ -115,6 +118,8 @@ impl WindowId {
             Self::Database if !cfg!(feature = "database") => return false,
             Self::Database => "database",
             Self::Website => "website",
+            Self::Repl if crate::edition::is_edu() => return false,
+            Self::Repl => "repl",
             // Compiled in only with the `academy` feature (edition-academy).
             Self::Academy if !cfg!(feature = "academy") => return false,
             Self::Academy => "academy",
@@ -123,7 +128,7 @@ impl WindowId {
         crate::edition::tool_window_mounted(key)
     }
 
-    pub const ALL: [Self; 27] = [
+    pub const ALL: [Self; 28] = [
         Self::Welcome,
         Self::NewProject,
         Self::Settings,
@@ -151,6 +156,7 @@ impl WindowId {
         Self::LocalHistory,
         Self::Ai,
         Self::Doctor,
+        Self::Repl,
     ];
 
     pub fn title(self) -> &'static str {
@@ -182,6 +188,7 @@ impl WindowId {
             Self::LocalHistory => "Local History",
             Self::Ai => "AI Assistant",
             Self::Doctor => "Doctor",
+            Self::Repl => "REPL",
         }
     }
 
@@ -205,7 +212,8 @@ impl WindowId {
             | Self::Debugger
             | Self::Profiler
             | Self::Usages
-            | Self::LocalHistory => Placement::Bottom,
+            | Self::LocalHistory
+            | Self::Repl => Placement::Bottom,
             Self::Gradle
             | Self::Maven
             | Self::Cargo
@@ -239,7 +247,8 @@ impl WindowId {
             | Self::Academy
             | Self::LocalHistory
             | Self::Ai
-            | Self::Doctor => 8,
+            | Self::Doctor
+            | Self::Repl => 8,
         }
     }
 }
@@ -786,6 +795,8 @@ pub enum Command {
     Academy(crate::academy_state::AcademyAction),
     /// File › Local History.
     History(crate::history_state::HistoryAction),
+    /// The REPL tool window.
+    Repl(crate::repl_state::ReplAction),
     /// Tools › AI Assistant (local models only; off by default).
     Ai(crate::ai_state::AiAction),
     /// Run or cancel an AI request (effect for the app layer).
@@ -1151,6 +1162,7 @@ impl Command {
     pub fn in_edition(&self) -> bool {
         match self {
             Self::ShowWindow(w) | Self::ToggleWindow(w) => w.in_edition(),
+            Self::Repl(_) => WindowId::Repl.in_edition(),
             _ if !crate::edition::is_edu() => true,
             Self::NewProject
             | Self::OpenProjectDialog

@@ -190,9 +190,7 @@ fn extra_decl<'a>(id: &str, node: Node<'a>, rope: &Rope) -> Option<(MemberKind, 
             | "setter_signature"
             | "constructor_signature"
             | "factory_constructor_signature" => named(Function),
-            "initialized_identifier" | "static_final_declaration" | "enum_constant" => {
-                named(Field)
-            }
+            "initialized_identifier" | "static_final_declaration" | "enum_constant" => named(Field),
             _ => None,
         },
         "sql" => match k {
@@ -323,9 +321,9 @@ fn extra_decl<'a>(id: &str, node: Node<'a>, rope: &Rope) -> Option<(MemberKind, 
                     return None;
                 }
                 let fun = child_of_kind(node, "parameter").is_some()
-                    || node
-                        .child_by_field_name("body")
-                        .is_some_and(|b| b.kind() == "fun_expression" || b.kind() == "function_expression");
+                    || node.child_by_field_name("body").is_some_and(|b| {
+                        b.kind() == "fun_expression" || b.kind() == "function_expression"
+                    });
                 Some((if fun { Function } else { Field }, n))
             }
             "external" | "value_specification" => {

@@ -8,6 +8,7 @@ pub mod debugger;
 pub mod doctor;
 pub mod plugins;
 pub mod profiler;
+pub mod repl;
 pub mod settings;
 pub mod settings_extra;
 pub mod terminal;

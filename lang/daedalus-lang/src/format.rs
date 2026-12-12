@@ -40,8 +40,23 @@ fn style(lang: Language) -> Style {
 
 /// Words that open a block in keyword-block languages, at a line's start.
 const OPEN_START: &[&str] = &[
-    "def", "class", "module", "if", "unless", "while", "until", "for", "case", "begin",
-    "function", "local function", "repeat", "defmodule", "defp", "defmacro", "defimpl",
+    "def",
+    "class",
+    "module",
+    "if",
+    "unless",
+    "while",
+    "until",
+    "for",
+    "case",
+    "begin",
+    "function",
+    "local function",
+    "repeat",
+    "defmodule",
+    "defp",
+    "defmacro",
+    "defimpl",
     "defprotocol",
 ];
 /// Lines starting with these close a block.
@@ -57,9 +72,8 @@ fn starts_word(line: &str, w: &str) -> bool {
 }
 
 fn ends_word(line: &str, w: &str) -> bool {
-    line.strip_suffix(w).is_some_and(|r| {
-        r.is_empty() || r.ends_with(|c: char| !(c.is_alphanumeric() || c == '_'))
-    })
+    line.strip_suffix(w)
+        .is_some_and(|r| r.is_empty() || r.ends_with(|c: char| !(c.is_alphanumeric() || c == '_')))
 }
 
 /// Code of a line with strings and the trailing comment blanked, for
@@ -99,7 +113,9 @@ fn code_of(lang: Language, line: &str, mut in_block: bool) -> (String, bool) {
             continue;
         } else {
             let c = rest.chars().next().unwrap_or(' ');
-            if c == '"' || (c == '\'' && !matches!(lang.extra().map(|e| e.id), Some("clojure" | "fennel"))) {
+            if c == '"'
+                || (c == '\'' && !matches!(lang.extra().map(|e| e.id), Some("clojure" | "fennel")))
+            {
                 quote = Some(c);
             } else {
                 out.push(c);

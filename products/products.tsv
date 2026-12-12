@@ -5,7 +5,7 @@
 4	cpp	Daedalus C/C++ & Assembly	dev.daedalus.IDEA.Cpp	#9FB0C4	C++,C,Shell Script,Markdown		C, C++20/23, Assembly (.s/.asm run via Run Current File)
 5	rust	Daedalus Rust	dev.daedalus.IDEA.Rust	#D4B483	Rust,TOML,Markdown	cargo	Rust
 6	python	Daedalus Python	dev.daedalus.IDEA.Python	#F5D76E	Python,TOML,Markdown		Python
-7	scripting	Daedalus Scripting	dev.daedalus.IDEA.Scripting	#E05A55	Ruby,Lua,Luau,Fennel,YAML,Markdown		Ruby, ERB, Lua, Luau, Fennel
+7	scripting	Daedalus Ruby	dev.daedalus.IDEA.Scripting	#E05A55	Ruby,YAML,Markdown		Ruby, ERB, Rack, YAML
 8	go	Daedalus Go	dev.daedalus.IDEA.Go	#6FB3A0	Go,Markdown		Go
 9	mobile	Daedalus Mobile & Apple	dev.daedalus.IDEA.Mobile	#F6B999	Swift,Dart,Markdown		Swift, Dart, Flutter
 10	devops	Daedalus DevOps & Data	dev.daedalus.IDEA.DevOps	#9B6BDB	Shell Script,Dockerfile,YAML,Terraform,JSON,TOML,SQL,Markdown	database	SQL, Shell, Dockerfile, YAML, Terraform
@@ -13,3 +13,6 @@
 12	data	Daedalus Data	dev.daedalus.IDEA.Data	#4DB6E8	SQL,JSON,YAML,TOML,XML,Markdown	database	SQL, SQLite & MySQL, JSON, YAML
 13	lite	Daedalus Lite	dev.daedalus.IDEA.Lite	#7FB77E		website,live-edit	Lightweight editor for every language, with website release tools
 14	academy	Daedalus Academy	dev.daedalus.IDEA.Academy	#5FC9B9		academy,edu	Learn to code: a library of tutorials with examples you can run
+15	zig	Daedalus Zig	dev.daedalus.IDEA.Zig	#F7A41D	Zig,Markdown		Zig: zig build, zig test, comptime
+16	lua	Daedalus Lua	dev.daedalus.IDEA.Lua	#C8E05A	Lua,Luau,Fennel,Markdown		Lua, LuaJIT, LÖVE, Luau (Roblox/Rojo), Fennel
+17	functional	Daedalus Functional	dev.daedalus.IDEA.Functional	#E07AB0	Haskell,Elixir,OCaml,Clojure,Markdown	repl	Haskell, Elixir, OCaml, Clojure, with a REPL

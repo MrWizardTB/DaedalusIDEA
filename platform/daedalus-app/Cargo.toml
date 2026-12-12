@@ -47,6 +47,9 @@ edition-mobile = ["daedalus-core/edition-mobile"]
 edition-devops = ["daedalus-core/edition-devops"]
 edition-php = ["daedalus-core/edition-php"]
 edition-data = ["daedalus-core/edition-data"]
+edition-zig = ["daedalus-core/edition-zig"]
+edition-lua = ["daedalus-core/edition-lua"]
+edition-functional = ["daedalus-core/edition-functional"]
 # Notepad++-style: every grammar, no language-specific tool windows.
 edition-lite = ["daedalus-core/edition-lite"]
 # Tutorial library: every grammar plus the Academy (the other editions never link it).
