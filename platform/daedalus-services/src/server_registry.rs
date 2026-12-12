@@ -2,12 +2,13 @@
 //! where they come from (names and links from <https://langserver.org>),
 //! and the order Daedalus tries them in.
 //!
-//! The order: installed servers that only read the project ([`AUTOMATIC`]),
-//! then the bundled `daedalus-ls`, then the rest of the edition's list from
-//! [`crate::lsp::candidates`], which start only when the user picks one
-//! (Settings › Language Servers moves it to the front): they build or run
-//! project code, or download schemas. Languages outside the edition list
-//! nothing.
+//! Daedalus LS 2.0: the bundled `daedalus-ls` is the only server. Nothing
+//! is installed, picked or suggested by default. One hidden setting
+//! (Settings › Language Servers › Advanced: "Use a server already on
+//! PATH", off by default) brings back the old order: the picked server,
+//! then installed servers that only read the project ([`AUTOMATIC`]), then
+//! `daedalus-ls`, then the rest of the edition's list from
+//! [`crate::lsp::candidates`]. Languages outside the edition list nothing.
 
 use std::path::PathBuf;
 
@@ -99,7 +100,7 @@ pub fn starts_automatically(exe: &str) -> bool {
 pub static KNOWN: &[ServerEntry] = &[
     unlisted(
         BUILTIN_EXE,
-        "Daedalus Basic",
+        "Daedalus LS",
         "",
         "Daedalus (built in: outline, completion, definition, hover, references, rename of locals, parameter info, highlights, symbols, syntax errors)",
     ),
@@ -457,14 +458,19 @@ fn builtin_serves(lang: Language) -> bool {
     lang != Language::PlainText && crate::lsp::family_in_edition(lang)
 }
 
-/// Every server to try for `lang`'s family, in order: `preferred` first
+/// Every server to try for `lang`'s family, in order. By default
+/// (`use_path` false) only the bundled `daedalus-ls`: `preferred` is
+/// ignored. With "Use a server already on PATH" on: `preferred` first
 /// (when it is one of them), then installed [`AUTOMATIC`] servers, then
-/// the bundled `daedalus-ls`, then the rest (reached only if the bundled
-/// one is missing). Empty when the edition does not include the language.
-pub fn ordered(lang: Language, preferred: Option<&str>) -> Vec<ServerCandidate> {
+/// the bundled `daedalus-ls`, then the rest. Empty when the edition does
+/// not include the language.
+pub fn ordered(lang: Language, preferred: Option<&str>, use_path: bool) -> Vec<ServerCandidate> {
     let family = lang.server_family();
     if !builtin_serves(family) {
         return Vec::new();
+    }
+    if !use_path {
+        return vec![BUILTIN];
     }
     let all = crate::lsp::candidates(family);
     let mut out: Vec<ServerCandidate> = all
@@ -517,7 +523,7 @@ pub fn rows() -> Vec<Row> {
         .into_iter()
         .map(|language| Row {
             language,
-            servers: ordered(language, None)
+            servers: ordered(language, None, true)
                 .into_iter()
                 .map(|c| {
                     let info = entry(c.exe);
@@ -540,10 +546,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn builtin_comes_first_unless_another_is_preferred() {
+    fn only_daedalus_ls_by_default() {
         // Shared code, exercised with every language.
         let _langs = crate::edition::all_languages();
-        let order: Vec<_> = ordered(Language::Python, None)
+        for lang in Language::every().filter(|l| *l != Language::PlainText) {
+            for preferred in [None, Some("rust-analyzer"), Some("clangd"), Some("pylsp")] {
+                let order: Vec<_> = ordered(lang, preferred, false)
+                    .iter()
+                    .map(|c| c.exe)
+                    .collect();
+                assert_eq!(order, vec![BUILTIN_EXE], "{lang:?} {preferred:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn path_servers_only_when_the_advanced_setting_is_on() {
+        let _langs = crate::edition::all_languages();
+        let order: Vec<_> = ordered(Language::Python, None, true)
             .iter()
             .map(|c| c.exe)
             .collect();
@@ -552,21 +572,24 @@ mod tests {
         assert_eq!(order[1], "basedpyright-langserver");
         // clangd only reads files: when installed it comes before the
         // bundled server; rust-analyzer builds the project: after it.
-        let cpp: Vec<_> = ordered(Language::Cpp, None).iter().map(|c| c.exe).collect();
+        let cpp: Vec<_> = ordered(Language::Cpp, None, true)
+            .iter()
+            .map(|c| c.exe)
+            .collect();
         assert_eq!(&cpp[..3], &["clangd", "ccls", BUILTIN_EXE]);
-        let rust: Vec<_> = ordered(Language::Rust, None)
+        let rust: Vec<_> = ordered(Language::Rust, None, true)
             .iter()
             .map(|c| c.exe)
             .collect();
         assert_eq!(rust, vec![BUILTIN_EXE, "rust-analyzer"]);
-        let order: Vec<_> = ordered(Language::Python, Some("pylsp"))
+        let order: Vec<_> = ordered(Language::Python, Some("pylsp"), true)
             .iter()
             .map(|c| c.exe)
             .collect();
         assert_eq!(order[0], "pylsp");
         assert_eq!(order.iter().filter(|e| **e == "pylsp").count(), 1);
         // An unknown preference changes nothing.
-        let same: Vec<_> = ordered(Language::Python, Some("nope"))
+        let same: Vec<_> = ordered(Language::Python, Some("nope"), true)
             .iter()
             .map(|c| c.exe)
             .collect();
@@ -575,11 +598,11 @@ mod tests {
 
     #[test]
     fn plain_text_and_other_editions_get_no_server() {
-        assert!(ordered(Language::PlainText, None).is_empty());
+        assert!(ordered(Language::PlainText, None, false).is_empty());
         crate::edition::as_edition("java", || {
-            assert!(ordered(Language::Cpp, None).is_empty());
-            assert!(ordered(Language::C, None).is_empty());
-            assert!(!ordered(Language::Java, None).is_empty());
+            assert!(ordered(Language::Cpp, None, true).is_empty());
+            assert!(ordered(Language::C, None, false).is_empty());
+            assert!(!ordered(Language::Java, None, false).is_empty());
             assert!(rows().iter().all(|r| r.language != Language::Cpp));
         });
     }

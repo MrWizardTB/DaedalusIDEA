@@ -995,6 +995,9 @@ pub enum Command {
         language: Language,
         exe: Option<String>,
     },
+    /// Settings › Language Servers › Advanced: "Use a server already on
+    /// PATH" (off by default: Daedalus LS serves every language). Draft.
+    SetUsePathServers(bool),
     /// Settings › File and Code Templates: save `template` in place of the
     /// user template `old_name` (or as a copy of that built-in). Draft only.
     SaveFileTemplate {

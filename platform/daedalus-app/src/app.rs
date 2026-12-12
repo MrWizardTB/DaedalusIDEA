@@ -968,13 +968,19 @@ impl DaedalusApp {
                 if self.lsp.contains_key(&language) {
                     return;
                 }
-                let preferred = self.state.config.lsp.preferred_for(language);
-                let Some(spec) = daedalus_core::lsp::find_server_preferring(language, preferred)
-                else {
+                let lsp = &self.state.config.lsp;
+                let Some(spec) = daedalus_core::lsp::find_server_preferring(
+                    language,
+                    lsp.preferred_for(language),
+                    lsp.use_path_servers,
+                ) else {
                     self.bus.push(Command::ServerState {
                         language,
                         name: String::new(),
-                        phase: ServerPhase::Missing(daedalus_core::lsp::install_hint(language)),
+                        phase: ServerPhase::Missing(
+                            "The built-in Daedalus LS is missing next to the IDE; reinstall Daedalus."
+                                .to_owned(),
+                        ),
                     });
                     return;
                 };

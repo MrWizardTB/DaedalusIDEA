@@ -1195,7 +1195,7 @@ impl AppState {
         let Some(root) = self.project.root.clone() else {
             return;
         };
-        if crate::server_registry::ordered(family, None).is_empty()
+        if crate::server_registry::ordered(family, None, false).is_empty()
             || self.servers.contains_key(&family)
         {
             return;
@@ -1387,6 +1387,11 @@ impl AppState {
                         Some(e) => draft.lsp.preferred.insert(key, e),
                         None => draft.lsp.preferred.remove(&key),
                     };
+                }
+            }
+            Command::SetUsePathServers(on) => {
+                if let Some(draft) = &mut self.settings.draft {
+                    draft.lsp.use_path_servers = on;
                 }
             }
             Command::SaveFileTemplate { old_name, template } => {

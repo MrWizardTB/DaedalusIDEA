@@ -1,5 +1,5 @@
-//! Settings pages with their own layout: Language Servers (the registry
-//! from langserver.org) and Editor › File and Code Templates.
+//! Settings pages with their own layout: Language Servers (Daedalus LS;
+//! the registry from langserver.org behind Advanced) and Editor › File and Code Templates.
 
 use std::sync::Arc;
 
@@ -37,28 +37,59 @@ pub fn language_servers_page(ui: &mut Ui, draft: &Config, bus: &mut CommandBus) 
     ui.add(
         egui::Label::new(
             RichText::new(
-                "Each language uses the best server it can start safely: a server you installed that only reads your files (marked automatic), else Daedalus Basic, built in. Servers that build or run your project, such as rust-analyzer or jdtls, start only when you pick them below.",
+                "Daedalus LS, built in, serves every language of this edition: outline, completion, go to definition, references, rename, hover, parameter info, diagnostics and formatting. There is nothing to install.",
             )
             .font(theme::ui_font(13.0))
             .color(theme::text()),
         )
         .wrap(),
     );
-    ui.horizontal_wrapped(|ui| {
-        note(ui, "Servers and links from");
-        ui.hyperlink_to(
-            RichText::new("langserver.org").font(theme::ui_font(12.0)),
-            "https://langserver.org",
-        );
-        note(ui, "· Daedalus never downloads servers.");
-    });
     ui.add_space(8.0);
-    let rescan = widgets::button(ui, ButtonKind::Secondary, "Rescan").clicked();
-    ui.add_space(12.0);
-    for row in rows(ui, rescan).iter() {
-        language_card(ui, row, draft, bus);
-        ui.add_space(10.0);
+    let mut families: Vec<daedalus_core::Language> = Vec::new();
+    for l in daedalus_core::Language::offered() {
+        let f = l.server_family();
+        if f != daedalus_core::Language::PlainText && !families.contains(&f) {
+            families.push(f);
+        }
     }
+    let names: Vec<&str> = families.iter().map(|l| l.display_name()).collect();
+    ui.horizontal_wrapped(|ui| {
+        badge(ui, "Daedalus LS", theme::success());
+        note(ui, &names.join(" · "));
+    });
+    ui.add_space(12.0);
+    egui::CollapsingHeader::new(RichText::new("Advanced").font(theme::semibold(13.0)))
+        .default_open(draft.lsp.use_path_servers)
+        .show(ui, |ui| {
+            let mut on = draft.lsp.use_path_servers;
+            if ui
+                .checkbox(&mut on, "Use a server already on PATH")
+                .changed()
+            {
+                bus.push(Command::SetUsePathServers(on));
+            }
+            note(
+                ui,
+                "Off by default. A server you installed yourself is used only when this is on; some build or run your project. Daedalus never downloads servers.",
+            );
+            if !draft.lsp.use_path_servers {
+                return;
+            }
+            ui.horizontal_wrapped(|ui| {
+                note(ui, "Servers and links from");
+                ui.hyperlink_to(
+                    RichText::new("langserver.org").font(theme::ui_font(12.0)),
+                    "https://langserver.org",
+                );
+            });
+            ui.add_space(8.0);
+            let rescan = widgets::button(ui, ButtonKind::Secondary, "Rescan").clicked();
+            ui.add_space(12.0);
+            for row in rows(ui, rescan).iter() {
+                language_card(ui, row, draft, bus);
+                ui.add_space(10.0);
+            }
+        });
 }
 
 fn language_card(ui: &mut Ui, row: &Row, draft: &Config, bus: &mut CommandBus) {
@@ -98,7 +129,7 @@ fn language_card(ui: &mut Ui, row: &Row, draft: &Config, bus: &mut CommandBus) {
             });
             ui.add_space(4.0);
             if ui
-                .radio(preferred.is_none(), "Default (automatic)")
+                .radio(preferred.is_none(), "Default (Daedalus LS first)")
                 .clicked()
             {
                 bus.push(Command::SetPreferredServer {

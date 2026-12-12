@@ -142,7 +142,7 @@ langserver.org entries left out, and why, are listed in
 frameworks, archived projects, servers that add to another language's
 files).
 
-**Daedalus Basic, built in.** Every language of the edition is served by
+**Daedalus LS, built in.** Every language of the edition is served by
 the bundled `daedalus-ls` (next to the IDE as `daedalus-<edition>-ls`):
 outline, folding, completion, go to definition, hover, find references,
 rename across the project, parameter info, highlights of every use of a

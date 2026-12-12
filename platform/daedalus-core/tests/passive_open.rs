@@ -9,13 +9,12 @@
 //! folder must be unchanged.
 //!
 //! Language servers are only *resolved* here (they must come from PATH /
-//! the vault / daedalus-ls, never the project), not started. Open gap
-//! (v6): a started server is third-party code with its own defaults;
-//! rust-analyzer runs `build.rs` and proc macros when it loads a Cargo
-//! workspace (`cargo.buildScripts.enable`, `procMacro.enable` default to
-//! true) and jdtls imports Gradle builds. Closing it means passing those
-//! options as false in `LspClient::initialization_options` until the user
-//! trusts the project.
+//! the vault / daedalus-ls, never the project), not started. By default
+//! (Daedalus LS 2.0) the only server is the bundled `daedalus-ls`. Behind
+//! Settings › Language Servers › Advanced ("Use a server already on
+//! PATH") rust-analyzer may start; it is then told not to run `build.rs`,
+//! proc macros or `cargo check` (v6 bug #2), both in `initialize` and when
+//! it asks for its `workspace/configuration`.
 
 #![cfg(unix)]
 
@@ -155,9 +154,29 @@ fn opening_a_project_runs_nothing_from_it() {
             Command::StopLanguageServer | Command::SaveConfig => {}
             Command::StartLanguageServer { language, .. } => {
                 servers += 1;
+                // Default settings: Daedalus LS only, whatever is installed.
+                let order = daedalus_core::server_registry::ordered(*language, None, false);
+                assert_eq!(
+                    order.iter().map(|c| c.exe).collect::<Vec<_>>(),
+                    vec![daedalus_core::server_registry::BUILTIN_EXE],
+                    "{language:?}"
+                );
+                if let Some(spec) = daedalus_core::lsp::find_server_preferring(
+                    *language,
+                    state.config.lsp.preferred_for(*language),
+                    state.config.lsp.use_path_servers,
+                ) {
+                    let name = spec.program.file_name().unwrap().to_string_lossy();
+                    assert!(
+                        name.contains("-ls") || name.starts_with("daedalus"),
+                        "{name}"
+                    );
+                }
                 // Only resolving here: the server itself is trusted code
                 // from PATH / the vault / daedalus-ls, never the project's.
-                if let Some(spec) = daedalus_core::lsp::find_server_preferring(*language, None) {
+                if let Some(spec) =
+                    daedalus_core::lsp::find_server_preferring(*language, None, true)
+                {
                     assert!(
                         !spec.program.starts_with(&root),
                         "{language:?} server from the project: {}",
@@ -197,4 +216,43 @@ fn opening_a_project_runs_nothing_from_it() {
     );
     assert_eq!(snapshot(&root), before, "opening wrote into the project");
     let _ = std::fs::remove_dir_all(base);
+}
+
+/// The opt-in PATH server for Rust (rust-analyzer) is told, at start and
+/// when it asks again, not to run build scripts, proc macros or checks.
+#[test]
+fn rust_analyzer_never_runs_build_scripts() {
+    use daedalus_core::lsp::{LspClient, LspEvent};
+    use serde_json::json;
+    let _langs = daedalus_core::edition::all_languages();
+    assert!(
+        !daedalus_core::config::Config::default()
+            .lsp
+            .use_path_servers
+    );
+    let mut c = LspClient::new(daedalus_core::Language::Rust, Path::new("/p"));
+    let init = c.initialize(1);
+    let opts = &init["params"]["initializationOptions"];
+    assert_eq!(
+        opts["cargo"]["buildScripts"]["enable"],
+        json!(false),
+        "{opts}"
+    );
+    assert_eq!(opts["procMacro"]["enable"], json!(false), "{opts}");
+    assert_eq!(opts["checkOnSave"], json!(false), "{opts}");
+    let ev = c.handle(
+        json!({"jsonrpc": "2.0", "id": 9, "method": "workspace/configuration",
+        "params": {"items": [{"section": "rust-analyzer"}]}}),
+    );
+    let LspEvent::Send(reply) = &ev[0] else {
+        panic!("{ev:?}")
+    };
+    let ra = &reply["result"][0];
+    assert_eq!(
+        ra["cargo"]["buildScripts"]["enable"],
+        json!(false),
+        "{reply}"
+    );
+    assert_eq!(ra["procMacro"]["enable"], json!(false), "{reply}");
+    assert_eq!(ra["checkOnSave"], json!(false), "{reply}");
 }
