@@ -104,6 +104,32 @@ fn opens_a_window(files: &[(PathBuf, String)]) -> bool {
     })
 }
 
+/// What a starter's files need that its run line does not name: a cross
+/// compiler from a CMake toolchain file, or an SDK found through
+/// `$ENV{...}` (Pico SDK, ESP-IDF).
+fn missing_toolchain(files: &[(PathBuf, String)]) -> Option<String> {
+    for (_, text) in files {
+        for cc in [
+            "arm-none-eabi-gcc",
+            "riscv32-esp-elf-gcc",
+            "xtensa-esp32-elf-gcc",
+        ] {
+            if text.contains(cc) && which(cc).is_none() {
+                return Some(format!("{cc} not on PATH"));
+            }
+        }
+        let mut rest = text.as_str();
+        while let Some(i) = rest.find("$ENV{") {
+            rest = &rest[i + 5..];
+            let var = rest.split('}').next().unwrap_or_default();
+            if std::env::var_os(var).is_none() {
+                return Some(format!("{var} is not set"));
+            }
+        }
+    }
+    None
+}
+
 enum Outcome {
     Ok(&'static str),
     Skipped(String),
@@ -135,7 +161,13 @@ fn run(dir: &Path, cmd: &str, offline: bool) -> Outcome {
     } else {
         Vec::new()
     };
-    for p in &programs {
+    // `cmake -G Ninja` runs ninja.
+    let generator_ninja = cmd.contains("-G Ninja") || cmd.contains("-GNinja");
+    for p in programs
+        .iter()
+        .map(String::as_str)
+        .chain(generator_ninja.then_some("ninja"))
+    {
         if which(p).is_none() {
             return Outcome::Skipped(format!("{p} not on PATH"));
         }
@@ -241,6 +273,10 @@ fn check(starters: impl Fn(&Starter, &[(PathBuf, String)]) -> bool, offline: boo
         }
         if opens_a_window(&files) {
             eprintln!("skipped  {:<34} opens a window", st.title);
+            continue;
+        }
+        if let Some(why) = missing_toolchain(&files) {
+            eprintln!("skipped  {:<34} {why}", st.title);
             continue;
         }
         let dir = match create(&spec, |_| {}) {
