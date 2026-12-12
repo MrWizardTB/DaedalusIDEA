@@ -471,7 +471,7 @@ impl AppState {
         self.effects.push(Command::DapRequest(r));
     }
 
-    fn live(&self) -> bool {
+    pub(crate) fn live(&self) -> bool {
         self.debug.session.as_ref().is_some_and(|s| {
             matches!(
                 s.status,

@@ -924,6 +924,35 @@ impl AppState {
         self.editors.iter().any(|t| t.buffer.is_dirty())
     }
 
+    /// What belongs to the project being left: its program and debug
+    /// session are stopped, tabs and popups tied to its files dropped.
+    fn leave_project(&mut self) {
+        if self.run.status == RunStatus::Running {
+            self.effects.push(Command::StopRun);
+        }
+        if self.live() {
+            self.effects
+                .push(Command::DapRequest(crate::command::DapRequest::Stop));
+        }
+        self.selected_node = None;
+        self.editors.clear();
+        self.active_editor = None;
+        self.pending_close = None;
+        self.completion = None;
+        self.intentions = None;
+        self.hover = None;
+        self.signature = None;
+        self.pending_definition = None;
+        self.usages = None;
+        self.rename = None;
+        self.rename_pending = None;
+        self.highlights = None;
+        self.refactor = None;
+        self.refactor_pending = None;
+        self.file_prompt = None;
+        self.pending_delete = None;
+    }
+
     /// Open a project directory: scan its tree and close all tabs.
     pub fn open_project(&mut self, path: &Path) -> io::Result<()> {
         let tree = ProjectTree::scan(path)?;
@@ -933,10 +962,7 @@ impl AppState {
             root: root_node.path.clone(),
         };
         self.tree = tree;
-        self.selected_node = None;
-        self.editors.clear();
-        self.active_editor = None;
-        self.pending_close = None;
+        self.leave_project();
         self.welcome = false;
         self.open_dialog = None;
         let (configs, selected, stored) = match run::load(path) {
@@ -1013,17 +1039,12 @@ impl AppState {
             );
             return;
         }
-        if self.run.status == RunStatus::Running {
-            self.effects.push(Command::StopRun);
-        }
         if self.project.root.is_some() {
             self.effects.push(Command::StopLanguageServer);
         }
+        self.leave_project();
         self.project = ProjectInfo::default();
         self.tree = ProjectTree::default();
-        self.selected_node = None;
-        self.editors.clear();
-        self.active_editor = None;
         self.run = RunState::default();
         self.problems.by_file.clear();
         self.lsp_status.clear();
@@ -1360,7 +1381,13 @@ impl AppState {
             Command::BrowseFolder(p) => self.open_dialog = Some(p),
             Command::CloseOpenDialog => self.open_dialog = None,
             Command::OpenProject(path) => {
-                if let Err(e) = self.open_project(&path) {
+                // Opening closes every tab: never drop unsaved edits.
+                if self.has_unsaved() {
+                    self.report(
+                        "Save or close modified tabs before opening another project",
+                        true,
+                    );
+                } else if let Err(e) = self.open_project(&path) {
                     self.report(format!("Cannot open {}: {e}", path.display()), true);
                 }
             }
@@ -4715,5 +4742,31 @@ mod tests {
         assert!(s.welcome_ui.entries.is_empty() && s.config.recent_projects.is_empty());
         assert_eq!(fx, vec![Command::SaveConfig]);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn opening_another_project_keeps_unsaved_tabs_and_stops_the_old_program() {
+        let a = m6_dir("leave-a");
+        let b = m6_dir("leave-b");
+        std::fs::write(a.join("notes.txt"), "draft").unwrap();
+        let mut s = AppState::default();
+        s.apply(Command::OpenProject(a.clone()));
+        s.open_file(&a.join("notes.txt"));
+        s.active_tab_mut().unwrap().buffer.insert(0, "x");
+        // Unsaved edits: refused, the tab stays.
+        s.apply(Command::OpenProject(b.clone()));
+        assert_eq!(s.project.root.as_deref(), Some(a.as_path()));
+        assert_eq!(s.editors.len(), 1);
+        assert!(s.status.error);
+        // Saved: B opens; A's program is stopped and its prompts dropped.
+        assert!(s.save_tab(0));
+        s.run.status = RunStatus::Running;
+        s.pending_delete = Some(a.join("notes.txt"));
+        let fx = s.apply(Command::OpenProject(b.clone()));
+        assert_eq!(s.project.root.as_deref(), Some(b.as_path()));
+        assert!(fx.contains(&Command::StopRun), "{fx:?}");
+        assert!(s.editors.is_empty() && s.pending_delete.is_none());
+        let _ = std::fs::remove_dir_all(a);
+        let _ = std::fs::remove_dir_all(b);
     }
 }
