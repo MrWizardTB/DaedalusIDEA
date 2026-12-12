@@ -238,11 +238,12 @@ pub fn debug_unavailable(cfg: &RunConfig) -> Option<&'static str> {
         "python" | "python3" | "py" | "uv" => Some(
             "Name the Python script to debug in the configuration (python3 main.py): modules (-m) and inline code (-c) cannot be debugged yet",
         ),
-        "sh" | "bash" | "zsh" | "fish" | "ruby" | "php" | "perl" | "lua" | "Rscript"
-        | "julia" | "dotnet" | "make" | "cmake" | "elixir" | "mix" | "erl" | "swift"
-        | "dart" | "flutter" => Some(
-            "This configuration starts an interpreter or a build tool, not a native program: Daedalus can debug native programs (gdb / lldb-dap), Python scripts (debugpy), Cargo and Go",
-        ),
+        "sh" | "bash" | "zsh" | "fish" | "ruby" | "php" | "perl" | "lua" | "Rscript" | "julia"
+        | "dotnet" | "make" | "cmake" | "elixir" | "mix" | "erl" | "swift" | "dart" | "flutter" => {
+            Some(
+                "This configuration starts an interpreter or a build tool, not a native program: Daedalus can debug native programs (gdb / lldb-dap), Python scripts (debugpy), Cargo and Go",
+            )
+        }
         _ => None,
     }
 }
@@ -365,7 +366,9 @@ pub fn debug_plan(
             ))
         }
         RunKind::Gradle | RunKind::Maven | RunKind::Npm | RunKind::LiveEdit => {
-            Err(debug_unavailable(cfg).unwrap_or("Cannot debug this configuration").to_owned())
+            Err(debug_unavailable(cfg)
+                .unwrap_or("Cannot debug this configuration")
+                .to_owned())
         }
         RunKind::Uv => unreachable!("matched above"),
     }
@@ -993,18 +996,44 @@ mod tests {
             c.command = cmd.into();
             c
         };
-        assert!(debug_unavailable(&cfg(RunKind::Gradle, "run")).unwrap().contains("JVM"));
-        assert!(debug_unavailable(&cfg(RunKind::Maven, "exec:java")).unwrap().contains("JVM"));
-        assert!(debug_unavailable(&cfg(RunKind::Npm, "start")).unwrap().contains("Node"));
+        assert!(
+            debug_unavailable(&cfg(RunKind::Gradle, "run"))
+                .unwrap()
+                .contains("JVM")
+        );
+        assert!(
+            debug_unavailable(&cfg(RunKind::Maven, "exec:java"))
+                .unwrap()
+                .contains("JVM")
+        );
+        assert!(
+            debug_unavailable(&cfg(RunKind::Npm, "start"))
+                .unwrap()
+                .contains("Node")
+        );
         // Interpreters behind a shell command were handed to gdb.
-        assert!(debug_unavailable(&cfg(RunKind::Shell, "node app.js")).unwrap().contains("Node"));
-        assert!(debug_unavailable(&cfg(RunKind::Shell, "java Main.java")).unwrap().contains("JVM"));
+        assert!(
+            debug_unavailable(&cfg(RunKind::Shell, "node app.js"))
+                .unwrap()
+                .contains("Node")
+        );
+        assert!(
+            debug_unavailable(&cfg(RunKind::Shell, "java Main.java"))
+                .unwrap()
+                .contains("JVM")
+        );
         assert!(debug_unavailable(&cfg(RunKind::Shell, "/usr/bin/kotlin x.jar")).is_some());
         assert!(debug_unavailable(&cfg(RunKind::Shell, "python3 -m app")).is_some());
         assert!(debug_unavailable(&cfg(RunKind::Shell, "ruby main.rb")).is_some());
         // Native programs and Python scripts with arguments stay debuggable.
-        assert_eq!(debug_unavailable(&cfg(RunKind::Shell, "./build/maze --size 8")), None);
-        assert_eq!(debug_unavailable(&cfg(RunKind::Shell, "python3 main.py --size 8")), None);
+        assert_eq!(
+            debug_unavailable(&cfg(RunKind::Shell, "./build/maze --size 8")),
+            None
+        );
+        assert_eq!(
+            debug_unavailable(&cfg(RunKind::Shell, "python3 main.py --size 8")),
+            None
+        );
         assert_eq!(debug_unavailable(&cfg(RunKind::Cargo, "run")), None);
     }
 
@@ -1036,7 +1065,11 @@ mod tests {
         s.run.configs = vec![c];
         let fx = s.apply(Command::Debug(DebugAction::Start));
         assert!(fx.is_empty(), "nothing runs: {fx:?}");
-        assert!(s.status.activity.contains("JVM") && s.status.error, "{}", s.status.activity);
+        assert!(
+            s.status.activity.contains("JVM") && s.status.error,
+            "{}",
+            s.status.activity
+        );
         assert!(s.debug_unavailable().is_some());
     }
 

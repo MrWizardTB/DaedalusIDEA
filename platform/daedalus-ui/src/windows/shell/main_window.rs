@@ -229,7 +229,9 @@ fn title_bar_tail(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
             // Greyed out, with the reason, when the selected configuration
             // cannot be debugged (a click still explains it in the status bar).
             let why = state.debug_unavailable();
-            let tip = why.map_or("Debug (Shift+F9)".to_owned(), |w| format!("Debug (Shift+F9)\n{w}"));
+            let tip = why.map_or("Debug (Shift+F9)".to_owned(), |w| {
+                format!("Debug (Shift+F9)\n{w}")
+            });
             let color = if why.is_some() {
                 theme::text_dim()
             } else {
