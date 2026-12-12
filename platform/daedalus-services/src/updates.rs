@@ -543,9 +543,297 @@ fn run(cmd: &mut Command) -> Result<(), String> {
     }
 }
 
+// ------------------------------------------------------------ standalone apps
+
+/// Where an [`AutoUpdate`] is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum UpdateState {
+    /// Not checked (turned off, or checked less than a day ago).
+    Idle,
+    Checking,
+    UpToDate,
+    Available(Box<UpdateInfo>),
+    /// Downloading or installing; the latest progress line.
+    Installing(String),
+    /// Installed: restart to use it (or the installer took over).
+    Installed(String),
+    Failed(String),
+}
+
+/// How often the startup check runs.
+pub const CHECK_EVERY_SECS: u64 = 24 * 60 * 60;
+
+/// Automatic updates for the apps outside the IDE shell (Pad, Workspace,
+/// API, Diff): one background check a day at startup (when allowed), an
+/// install on the user's click, then a restart. The IDEs and HUB keep their
+/// own command-driven flow; both read the same feed and install the same way.
+pub struct AutoUpdate {
+    slug: &'static str,
+    version: &'static str,
+    channel: String,
+    cache: PathBuf,
+    /// Its presence turns the startup check off (Help › Check for Updates
+    /// Automatically).
+    off_flag: Option<PathBuf>,
+    state: UpdateState,
+    dismissed: bool,
+    /// The user asked (Help › Check for Updates…): show "up to date" and
+    /// errors too.
+    manual: bool,
+    rx: Option<std::sync::mpsc::Receiver<UpdateState>>,
+    repaint: std::sync::Arc<dyn Fn() + Send + Sync>,
+}
+
+impl AutoUpdate {
+    /// `cache`: the app's cache folder (the download and the daily stamp go
+    /// there). With `enabled` false (or `DAEDALUS_NO_UPDATE_CHECK` set) it
+    /// stays idle until [`check_now`](Self::check_now).
+    pub fn start(
+        slug: &'static str,
+        version: &'static str,
+        channel: &str,
+        cache: PathBuf,
+        enabled: bool,
+        repaint: impl Fn() + Send + Sync + 'static,
+    ) -> Self {
+        let mut me = Self {
+            slug,
+            version,
+            channel: channel.to_owned(),
+            cache,
+            off_flag: None,
+            state: UpdateState::Idle,
+            dismissed: false,
+            manual: false,
+            rx: None,
+            repaint: std::sync::Arc::new(repaint),
+        };
+        let off = std::env::var_os("DAEDALUS_NO_UPDATE_CHECK").is_some();
+        if enabled && !off && me.due(now_secs()) {
+            me.check(false);
+        }
+        me
+    }
+
+    /// An app's updater: its `Dirs` give the cache and the on/off setting;
+    /// the channel follows the running version (an alpha build follows
+    /// Alpha). Checks at startup unless the user turned that off.
+    pub fn for_app(
+        slug: &'static str,
+        version: &'static str,
+        dirs: &crate::edition::Dirs,
+        repaint: impl Fn() + Send + Sync + 'static,
+    ) -> Self {
+        let flag = dirs.config.join("no-update-check");
+        let enabled = !flag.exists();
+        let mut me = Self::start(
+            slug,
+            version,
+            channel_of(version),
+            dirs.cache.clone(),
+            enabled,
+            repaint,
+        );
+        me.off_flag = Some(flag);
+        me
+    }
+
+    /// The startup check is on.
+    pub fn auto(&self) -> bool {
+        self.off_flag.as_ref().is_none_or(|f| !f.exists())
+    }
+
+    /// Turn the startup check on or off (remembered across runs).
+    pub fn set_auto(&mut self, on: bool) {
+        let Some(flag) = &self.off_flag else {
+            return;
+        };
+        if on {
+            let _ = std::fs::remove_file(flag);
+        } else {
+            if let Some(dir) = flag.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            let _ = std::fs::write(flag, "");
+        }
+    }
+
+    fn stamp(&self) -> PathBuf {
+        self.cache.join("update-check")
+    }
+
+    /// The last check was more than a day ago (or never).
+    fn due(&self, now: u64) -> bool {
+        std::fs::read_to_string(self.stamp())
+            .ok()
+            .and_then(|t| t.trim().parse::<u64>().ok())
+            .is_none_or(|last| now.saturating_sub(last) >= CHECK_EVERY_SECS)
+    }
+
+    /// Check the feed now, in the background (the user asked: the bar also
+    /// reports "up to date" and errors).
+    pub fn check_now(&mut self) {
+        self.check(true);
+    }
+
+    fn check(&mut self, manual: bool) {
+        if matches!(
+            self.state,
+            UpdateState::Checking | UpdateState::Installing(_)
+        ) {
+            return;
+        }
+        self.dismissed = false;
+        self.manual = manual;
+        let _ = std::fs::create_dir_all(&self.cache);
+        let _ = std::fs::write(self.stamp(), now_secs().to_string());
+        let (slug, version, channel) = (self.slug, self.version, self.channel.clone());
+        self.spawn(UpdateState::Checking, move |send| {
+            send(match check(slug, version, &channel) {
+                Ok(Some(info)) => UpdateState::Available(Box::new(info)),
+                Ok(None) => UpdateState::UpToDate,
+                Err(e) => UpdateState::Failed(e),
+            });
+        });
+    }
+
+    /// Download, verify and install the available update (the user clicked
+    /// Update).
+    pub fn install(&mut self) {
+        let UpdateState::Available(info) = &self.state else {
+            return;
+        };
+        let info = (**info).clone();
+        let work = self.cache.join("update").join(&info.version);
+        self.spawn(
+            UpdateState::Installing("Downloading…".into()),
+            move |send| {
+                let progress = |line: &str| send(UpdateState::Installing(line.to_owned()));
+                send(match install(&info, &work, &progress) {
+                    Ok(done) => UpdateState::Installed(done),
+                    Err(e) => UpdateState::Failed(e),
+                });
+            },
+        );
+    }
+
+    fn spawn(
+        &mut self,
+        first: UpdateState,
+        job: impl FnOnce(&dyn Fn(UpdateState)) + Send + 'static,
+    ) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.state = first;
+        self.rx = Some(rx);
+        let repaint = self.repaint.clone();
+        let started = std::thread::Builder::new()
+            .name(format!("{}-update", self.slug))
+            .spawn(move || {
+                job(&|s| {
+                    let _ = tx.send(s);
+                    repaint();
+                })
+            });
+        if let Err(e) = started {
+            self.state = UpdateState::Failed(e.to_string());
+            self.rx = None;
+        }
+    }
+
+    /// Take in news from the background job; call once a frame.
+    pub fn poll(&mut self) -> &UpdateState {
+        if let Some(rx) = &self.rx {
+            while let Ok(s) = rx.try_recv() {
+                self.state = s;
+            }
+        }
+        &self.state
+    }
+
+    pub fn state(&self) -> &UpdateState {
+        &self.state
+    }
+
+    /// Something worth a bar at the top of the window.
+    pub fn should_show(&self) -> bool {
+        !self.dismissed
+            && match self.state {
+                UpdateState::Available(_)
+                | UpdateState::Installing(_)
+                | UpdateState::Installed(_) => true,
+                UpdateState::Checking | UpdateState::UpToDate | UpdateState::Failed(_) => {
+                    self.manual
+                }
+                UpdateState::Idle => false,
+            }
+    }
+
+    /// Hide the bar until the next check.
+    pub fn dismiss(&mut self) {
+        self.dismissed = true;
+    }
+
+    /// Start the installed version (same arguments) and return; the caller
+    /// then closes its window.
+    pub fn restart(&self) -> Result<(), String> {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        Command::new(exe)
+            .args(std::env::args_os().skip(1))
+            .stdin(Stdio::null())
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Cannot restart: {e}"))
+    }
+}
+
+fn now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn auto_update_checks_at_most_once_a_day() {
+        let dir = std::env::temp_dir().join(format!("daedalus-auto-update-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        // Disabled: stays idle and writes no stamp.
+        let up = AutoUpdate::start("pad", "1.0.0", "stable", dir.clone(), false, || {});
+        assert_eq!(up.state(), &UpdateState::Idle);
+        assert!(up.due(1_000_000));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(up.stamp(), "1000000").unwrap();
+        assert!(!up.due(1_000_000 + CHECK_EVERY_SECS - 1));
+        assert!(up.due(1_000_000 + CHECK_EVERY_SECS));
+        std::fs::write(up.stamp(), "garbage").unwrap();
+        assert!(up.due(0));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn auto_update_bar_follows_state_and_dismiss() {
+        let mut up =
+            AutoUpdate::start("pad", "1.0.0", "stable", std::env::temp_dir(), false, || {});
+        assert!(!up.should_show());
+        let feed = parse_feed(FEED).unwrap();
+        let info = evaluate(&feed, "rust", "4.0.0", "linux", "stable").unwrap();
+        up.state = UpdateState::Available(Box::new(info));
+        assert!(up.should_show());
+        up.dismiss();
+        assert!(!up.should_show());
+        // Install from a non-available state does nothing.
+        up.state = UpdateState::UpToDate;
+        up.install();
+        assert_eq!(up.state(), &UpdateState::UpToDate);
+        // "Up to date" and errors show only after a manual check.
+        up.dismissed = false;
+        assert!(!up.should_show());
+        up.manual = true;
+        assert!(up.should_show());
+    }
 
     const FEED: &str = r#"{
       "schema": 1, "latest": "4.1.0",

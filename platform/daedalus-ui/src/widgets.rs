@@ -616,3 +616,80 @@ pub fn elide(ui: &Ui, text: &str, font: FontId, max_width: f32) -> String {
     }
     chars[..lo].iter().collect::<String>() + "…"
 }
+
+/// What the user chose on the [`update_bar`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UpdateAction {
+    Install,
+    Restart,
+    Dismiss,
+}
+
+/// The "update available" bar of the apps outside the IDE shell (Pad,
+/// Workspace, API, Diff). Shows nothing unless there is news; the app runs
+/// the action (the bar does no I/O).
+pub fn update_bar(
+    ui: &mut Ui,
+    state: &daedalus_core::updates::UpdateState,
+) -> Option<UpdateAction> {
+    use daedalus_core::updates::UpdateState as S;
+    let (msg, button) = match state {
+        S::Available(info) => (
+            format!(
+                "{} {} is available (you have {}).",
+                info.name, info.version, info.current
+            ),
+            Some(("Update", UpdateAction::Install)),
+        ),
+        S::Installing(line) => (line.clone(), None),
+        S::Checking => ("Checking for updates…".to_owned(), None),
+        S::UpToDate => ("You have the latest version.".to_owned(), None),
+        S::Failed(e) => (format!("Could not check for updates: {e}"), None),
+        S::Installed(done) => {
+            let restart = done.contains("Restart");
+            (
+                done.clone(),
+                restart.then_some(("Restart", UpdateAction::Restart)),
+            )
+        }
+        _ => return None,
+    };
+    let mut out = None;
+    egui::Frame::new()
+        .fill(theme::bg_card())
+        .stroke(egui::Stroke::new(1.0, theme::border()))
+        .inner_margin(egui::Margin::symmetric(12, 6))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                icons::paint(
+                    ui.painter(),
+                    egui::Rect::from_min_size(
+                        ui.cursor().min + egui::vec2(0.0, 3.0),
+                        egui::vec2(14.0, 14.0),
+                    ),
+                    Icon::Logo,
+                    if matches!(state, S::Failed(_)) {
+                        theme::error()
+                    } else {
+                        theme::info()
+                    },
+                );
+                ui.add_space(20.0);
+                ui.label(egui::RichText::new(msg).color(theme::text()));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if !matches!(state, S::Installing(_) | S::Checking)
+                        && icon_button(ui, Icon::Close, theme::icon(), "Hide until the next check")
+                            .clicked()
+                    {
+                        out = Some(UpdateAction::Dismiss);
+                    }
+                    if let Some((label, action)) = button
+                        && button_sized(ui, ButtonKind::Accent, label, None, 24.0).clicked()
+                    {
+                        out = Some(action);
+                    }
+                });
+            });
+        });
+    out
+}
