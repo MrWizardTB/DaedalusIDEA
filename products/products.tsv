@@ -13,6 +13,6 @@
 12	data	Daedalus Data	dev.daedalus.IDEA.Data	#4DB6E8	SQL,JSON,YAML,TOML,XML,Markdown	database	SQL, SQLite & MySQL, JSON, YAML
 13	lite	Daedalus Lite	dev.daedalus.IDEA.Lite	#7FB77E		website,live-edit	Lightweight editor for every language, with website release tools
 14	academy	Daedalus Academy	dev.daedalus.IDEA.Academy	#5FC9B9		academy,edu	Learn to code: a library of tutorials with examples you can run
-15	zig	Daedalus Zig	dev.daedalus.IDEA.Zig	#F7A41D	Zig,Markdown		Zig: zig build, zig test, comptime
-16	lua	Daedalus Lua	dev.daedalus.IDEA.Lua	#C8E05A	Lua,Luau,Fennel,Markdown		Lua, LuaJIT, LÖVE, Luau (Roblox/Rojo), Fennel
-17	functional	Daedalus Functional	dev.daedalus.IDEA.Functional	#E07AB0	Haskell,Elixir,OCaml,Clojure,Markdown	repl	Haskell, Elixir, OCaml, Clojure, with a REPL
+15	zig	Daedalus Zig	dev.daedalus.IDEA.Zig	#FF961A	Zig,Markdown		Zig: zig build, zig test, comptime
+16	lua	Daedalus Lua	dev.daedalus.IDEA.Lua	#3F5FBF	Lua,Luau,Fennel,Markdown		Lua, LuaJIT, LÖVE, Luau (Roblox/Rojo), Fennel
+17	functional	Daedalus Functional	dev.daedalus.IDEA.Functional	#E07ADF	Haskell,Elixir,OCaml,Clojure,Markdown	repl	Haskell, Elixir, OCaml, Clojure, with a REPL
