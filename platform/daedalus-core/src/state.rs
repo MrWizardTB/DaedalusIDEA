@@ -732,6 +732,8 @@ pub struct AppState {
     pub dialog: Option<WindowId>,
     pub search_open: bool,
     pub welcome: bool,
+    /// The startup splash (`splash_state`).
+    pub splash: crate::splash_state::SplashState,
     pub run: RunState,
     pub status: StatusInfo,
     /// Text the app layer should put on the system clipboard.
@@ -1943,6 +1945,12 @@ impl AppState {
                     self.problems.hidden.insert(sev);
                 }
             }
+            Command::SplashStart => {
+                let on = self.config.appearance.show_splash;
+                self.splash.start(on);
+            }
+            Command::SplashProgress { percent, status } => self.splash.progress(percent, status),
+            Command::SplashDone => self.splash.done(),
             Command::ToggleMinimap => {
                 self.config.editor.show_minimap = !self.config.editor.show_minimap;
                 self.effects.push(Command::SaveConfig);

@@ -40,6 +40,7 @@ pub mod psi_state;
 pub mod refactor_state;
 pub mod scratch;
 pub mod search;
+pub mod splash_state;
 pub mod state;
 pub mod text_ops;
 pub mod update_state;

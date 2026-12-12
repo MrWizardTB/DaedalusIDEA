@@ -165,6 +165,13 @@ pub static DEFS: &[SettingDef] = &[
     ),
     def!("appearance.theme", Appearance, "Theme", "Theme", Picker),
     def!(
+        "appearance.splash",
+        Appearance,
+        "Startup",
+        "Show splash screen",
+        Bool
+    ),
+    def!(
         "appearance.ui_font",
         Appearance,
         "Fonts",
@@ -389,6 +396,7 @@ impl Config {
         Some(match id {
             "appearance.zoom" => V::Int(self.appearance.zoom_percent.into()),
             "appearance.theme" => V::Text(self.appearance.theme.clone()),
+            "appearance.splash" => V::Bool(self.appearance.show_splash),
             "appearance.ui_font" => V::Text(self.appearance.ui_font.clone()),
             "appearance.editor_font" => V::Text(self.appearance.editor_font.clone()),
             "editor.line_spacing" => V::Int(self.editor.line_spacing.into()),
@@ -472,6 +480,7 @@ impl Config {
         match id {
             "appearance.zoom" => self.appearance.zoom_percent = int(&value),
             "appearance.theme" => self.appearance.theme = text(&value),
+            "appearance.splash" => self.appearance.show_splash = flag(&value),
             "appearance.ui_font" => self.appearance.ui_font = text(&value),
             "appearance.editor_font" => self.appearance.editor_font = text(&value),
             "editor.line_spacing" => self.editor.line_spacing = int(&value),

@@ -78,6 +78,8 @@ pub struct DaedalusApp {
     debugger: Option<crate::debug_adapter::DebugAdapter>,
     /// Adapter to start once the build step succeeds.
     debug_pending: Option<(daedalus_core::dap::DebugLaunch, FileBreakpoints)>,
+    /// When the startup splash went up (it hides after `splash_state::MAX_SHOWN`).
+    splash_since: Instant,
     /// The AI Assistant's request in flight (cancelled on drop).
     ai: crate::ai_jobs::AiJobs,
 }
@@ -159,6 +161,11 @@ impl DaedalusApp {
             }
             None => {}
         }
+        // The splash is up from the first frame (Appearance › Show splash
+        // screen). `DAEDALUS_NO_SPLASH=1` skips it (layout checks).
+        if std::env::var_os("DAEDALUS_NO_SPLASH").is_none() {
+            state.apply(Command::SplashStart);
+        }
         let config_base = state.config.clone();
         let theme = &state.config.appearance.theme;
         let startup_themes = if daedalus_ui::theme::BUILT_IN.iter().any(|(n, _)| n == theme) {
@@ -207,6 +214,7 @@ impl DaedalusApp {
             sampler: None,
             debugger: None,
             debug_pending: None,
+            splash_since: Instant::now(),
         }
         .with_startup_path()
     }
@@ -241,6 +249,12 @@ impl DaedalusApp {
                 self.bus
                     .push(Command::ShowWindow(daedalus_core::WindowId::Welcome));
             }
+            // Nothing to open: ready once the Welcome screen is up.
+            self.bus.push(Command::SplashProgress {
+                percent: 90,
+                status: "Ready".into(),
+            });
+            self.bus.push(Command::SplashDone);
             return;
         };
         // `DAEDALUS_RUN=1`: start the run configuration once the project is open.
@@ -248,6 +262,11 @@ impl DaedalusApp {
         // `file:line` (1-based) opens the file at that line.
         let (path, line) = split_line(std::path::PathBuf::from(arg));
         let path = path.canonicalize().unwrap_or(path);
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned());
+        self.bus.push(Command::SplashProgress {
+            percent: 35,
+            status: format!("Opening {}", name.as_deref().unwrap_or("project")),
+        });
         if path.is_file() {
             let root = daedalus_core::project::find_root(&path);
             self.bus.push(Command::OpenProject(root));
@@ -643,6 +662,21 @@ impl DaedalusApp {
         }
     }
 
+    /// Hide the splash when startup has taken `MAX_SHOWN` and nothing has
+    /// reported ready; until then, wake for that moment.
+    fn tick_splash(&mut self, ctx: &egui::Context) {
+        if !self.state.splash.visible {
+            return;
+        }
+        let left =
+            daedalus_core::splash_state::MAX_SHOWN.saturating_sub(self.splash_since.elapsed());
+        if left.is_zero() {
+            self.bus.push(Command::SplashDone);
+        } else {
+            ctx.request_repaint_after(left);
+        }
+    }
+
     fn poll_index(&mut self) {
         let Some(job) = &self.index_job else {
             return;
@@ -827,7 +861,17 @@ impl DaedalusApp {
                     .map(|p| format!("Saved {}", p.display()));
                 self.bus.push(Command::ThemeFileSaved(result));
             }
-            Command::IndexProject(root) => self.start_index(ctx, root),
+            Command::IndexProject(root) => {
+                let name = root.file_name().map(|n| n.to_string_lossy().into_owned());
+                self.start_index(ctx, root);
+                // The project is open and its first index pass has started:
+                // startup is done.
+                self.bus.push(Command::SplashProgress {
+                    percent: 85,
+                    status: format!("Indexing {}", name.as_deref().unwrap_or("project")),
+                });
+                self.bus.push(Command::SplashDone);
+            }
             Command::StartRun(cfg) => {
                 let repaint_ctx = ctx.clone();
                 if let Err(e) = self
@@ -1381,6 +1425,7 @@ impl eframe::App for DaedalusApp {
         self.apply_forced_size(&ctx);
         self.intercept_close(&ctx);
         self.poll_system();
+        self.tick_splash(&ctx);
         self.poll_index();
         self.poll_jobs(&ctx);
         self.poll_debugger();
