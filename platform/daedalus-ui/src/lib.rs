@@ -5,6 +5,7 @@ pub mod actions;
 pub mod editor_view;
 pub mod icons;
 mod icons_pack;
+mod lang_logos;
 mod plugin_glyphs;
 pub mod theme;
 pub mod widgets;
@@ -44,4 +45,6 @@ pub fn show(ui: &mut egui::Ui, state: &AppState, bus: &mut CommandBus) {
     windows::refactor_dialog::show(&ctx, state, bus);
     windows::confirm::show(&ctx, state, bus);
     windows::update::show(&ctx, state, bus);
+    // Over everything, from the first frame until startup is done.
+    windows::splash::show(&ctx, state);
 }

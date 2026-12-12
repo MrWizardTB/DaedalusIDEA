@@ -17,6 +17,9 @@ needed to run it (the packaging scripts call it with `python3 -I`).
   make-icons.py --editions            products/<slug>/icons for every row of
                                       products/products.tsv, plus
                                       platform/daedalus-ui/assets/icons/editions/<slug>.svg
+  make-icons.py --tools DIR           DIR/<slug>/ (daedalus.svg, -<n>.png, .ico)
+                                      for each tool in TOOLS (not editions:
+                                      they have no products.tsv row)
   make-icons.py ACCENT DIR [SLUG]     daedalus.svg, daedalus-<n>.png, daedalus.ico
                                       for one accent into DIR (packaging)
   make-icons.py --brand ACCENT DIR    the brand/ layout: icon.svg, icon-<n>.png,
@@ -136,6 +139,25 @@ def write_brand(out: Path, title: str = "Daedalus") -> None:
     write_ico(images, out / "icon.ico")
 
 
+# Daedalus tools outside products.tsv: slug -> (product, accent). Accents
+# come from media/brand/kit/palette.json; the 6.0 ones were picked for
+# distance from every other accent (media/brand/kit/BRAND.md).
+TOOLS = {
+    "hub": ("Daedalus HUB", "#E58BB0"),
+    "pad": ("Daedalus Pad", "#E8B04B"),
+    "api": ("Daedalus API", "#FF6A3D"),
+    "diff": ("Daedalus Diff", "#B9BC2E"),
+    "workspace": ("Daedalus Workspace", "#7D8794"),
+}
+
+
+def tools(out: Path) -> None:
+    for slug, (product, accent) in TOOLS.items():
+        set_accent(accent)
+        write_set(out / slug, title=product)
+    print(f"tool icons written to {out}/<slug>")
+
+
 def tsv_rows():
     for line in (ROOT / "products/products.tsv").read_text().splitlines():
         if not line.strip() or line.startswith("#"):
@@ -158,6 +180,8 @@ def main() -> None:
     args = sys.argv[1:]
     if args == ["--editions"]:
         return editions()
+    if args[:1] == ["--tools"] and len(args) == 2:
+        return tools(Path(args[1]))
     if args[:1] == ["--brand"] and len(args) in (3, 4):
         set_accent(args[1])
         write_brand(Path(args[2]), args[3] if len(args) == 4 else "Daedalus")

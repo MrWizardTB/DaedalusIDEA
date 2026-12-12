@@ -1118,6 +1118,16 @@ pub enum Command {
     ToolchainInstalled(Result<String, String>),
     // Misc
     ToggleMinimap,
+    /// Show the startup splash (if Appearance › Show splash screen is on);
+    /// the app applies it before the first frame.
+    SplashStart,
+    /// A startup step for the splash's progress line and status text.
+    SplashProgress {
+        percent: u8,
+        status: String,
+    },
+    /// Startup is done (or took too long): hide the splash.
+    SplashDone,
     /// The PSI stub index of a project is ready (sent by the app layer
     /// after `IndexReady`); Search Everywhere then lists its symbols.
     PsiIndexReady(Box<crate::psi_search::PsiIndexState>),

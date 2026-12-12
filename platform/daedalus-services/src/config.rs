@@ -39,6 +39,8 @@ pub struct AppearanceConfig {
     /// JetBrains Mono.
     pub ui_font: String,
     pub editor_font: String,
+    /// The startup splash (product mark, languages, progress).
+    pub show_splash: bool,
 }
 
 impl Default for AppearanceConfig {
@@ -48,6 +50,7 @@ impl Default for AppearanceConfig {
             theme: DEFAULT_THEME.into(),
             ui_font: String::new(),
             editor_font: String::new(),
+            show_splash: true,
         }
     }
 }
