@@ -16,5 +16,5 @@
 15	zig	Daedalus Zig	dev.daedalus.IDEA.Zig	#FF961A	Zig,Markdown		Zig: zig build, zig test, comptime
 16	lua	Daedalus Lua	dev.daedalus.IDEA.Lua	#3F5FBF	Lua,Luau,Fennel,Markdown		Lua, LuaJIT, LÖVE, Luau (Roblox/Rojo), Fennel
 17	functional	Daedalus Functional	dev.daedalus.IDEA.Functional	#E07ADF	Haskell,Elixir,OCaml,Clojure,Markdown	repl	Haskell, Elixir, OCaml, Clojure, with a REPL
-20	embedded	Daedalus Embedded & IoT	dev.daedalus.IDEA.Embedded	#2BA84A	C,C++,Rust,Shell Script,Markdown	embedded	Firmware in C, C++ and Rust: serial monitor, memory map, flashing for Arduino, ESP32, STM32 and Pico
+20	embedded	Daedalus Embedded & IoT	dev.daedalus.IDEA.Embedded	#2BA84A	C,C++,Rust,Shell Script,Markdown	embedded	Firmware in C, C++, Rust and Assembly: serial monitor, memory map, flashing for Arduino, ESP32, STM32 and Pico
 21	db	Daedalus DB	dev.daedalus.IDEA.DB	#2E86C1	SQL,Markdown	database	SQLite, PostgreSQL and MySQL: connections, schema tree, query console, result grid
