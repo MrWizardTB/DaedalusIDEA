@@ -9,6 +9,10 @@ license.workspace = true
 
 [dependencies]
 daedalus-lang.workspace = true
+daedalus-psi-core.workspace = true
+daedalus-psi-parser.workspace = true
+daedalus-psi-resolve.workspace = true
+daedalus-psi-inspections.workspace = true
 serde.workspace = true
 toml.workspace = true
 serde_json.workspace = true
@@ -16,6 +20,10 @@ lsp-types.workspace = true
 git2.workspace = true
 ropey.workspace = true
 rusqlite = { workspace = true, optional = true }
+
+[dev-dependencies]
+# tests/ls_matrix.rs checks every bundled grammar through daedalus-ls.
+daedalus-lang = { workspace = true, features = ["all-grammars"] }
 
 [features]
 database = ["dep:rusqlite"]
@@ -34,6 +42,19 @@ grammar-bash = ["daedalus-lang/grammar-bash"]
 grammar-md = ["daedalus-lang/grammar-md"]
 grammar-html = ["daedalus-lang/grammar-html"]
 grammar-css = ["daedalus-lang/grammar-css"]
+grammar-php = ["daedalus-lang/grammar-php"]
+grammar-csharp = ["daedalus-lang/grammar-csharp"]
+grammar-ruby = ["daedalus-lang/grammar-ruby"]
+grammar-swift = ["daedalus-lang/grammar-swift"]
+grammar-dart = ["daedalus-lang/grammar-dart"]
+grammar-sql = ["daedalus-lang/grammar-sql"]
+grammar-yaml = ["daedalus-lang/grammar-yaml"]
+grammar-lua = ["daedalus-lang/grammar-lua"]
+grammar-zig = ["daedalus-lang/grammar-zig"]
+grammar-haskell = ["daedalus-lang/grammar-haskell"]
+grammar-elixir = ["daedalus-lang/grammar-elixir"]
+grammar-ocaml = ["daedalus-lang/grammar-ocaml"]
+grammar-clojure = ["daedalus-lang/grammar-clojure"]
 all-grammars = ["daedalus-lang/all-grammars"]
 edition-web = ["daedalus-lang/edition-web"]
 edition-java = ["daedalus-lang/edition-java"]
@@ -47,9 +68,14 @@ edition-mobile = ["daedalus-lang/edition-mobile"]
 edition-devops = ["daedalus-lang/edition-devops", "database"]
 edition-php = ["daedalus-lang/edition-php", "database"]
 edition-data = ["daedalus-lang/edition-data", "database"]
+edition-zig = ["daedalus-lang/edition-zig"]
+edition-lua = ["daedalus-lang/edition-lua"]
+edition-functional = ["daedalus-lang/edition-functional"]
 # Notepad++-style: every grammar, no language-specific tool windows.
 edition-lite = ["daedalus-lang/edition-lite"]
 edition-academy = ["daedalus-lang/edition-academy"]
+edition-embedded = ["daedalus-lang/edition-embedded"]
+edition-db = ["daedalus-lang/edition-db", "database"]
 
 [lints]
 workspace = true

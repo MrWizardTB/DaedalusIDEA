@@ -233,6 +233,41 @@ const LUA: Need = need(
     false,
     ["lua5.4", "lua", "lua", "lua", "DEVCOM.Lua"],
 );
+const ZIG: Need = need(
+    "Zig",
+    &["zig"],
+    "version",
+    true,
+    ["zig", "zig", "zig", "zig", "zig.zig"],
+);
+const GHC: Need = need(
+    "GHC (Haskell)",
+    &["ghc", "stack", "cabal"],
+    "--version",
+    false,
+    ["ghc", "ghc", "ghc", "ghc", "Haskell.GHCup"],
+);
+const ELIXIR: Need = need(
+    "Elixir",
+    &["elixir"],
+    "--version",
+    false,
+    ["elixir", "elixir", "elixir", "elixir", "ElixirLang.Elixir"],
+);
+const OCAML: Need = need(
+    "OCaml",
+    &["ocaml", "opam"],
+    "-version",
+    false,
+    ["ocaml", "ocaml", "ocaml", "ocaml", ""],
+);
+const CLOJURE: Need = need(
+    "Clojure CLI",
+    &["clojure", "clj"],
+    "--version",
+    false,
+    ["clojure", "clojure", "clojure", "clojure", ""],
+);
 const DOCKER: Need = need(
     "Docker",
     &["docker"],
@@ -301,7 +336,10 @@ pub fn needs(slug: Option<&str>) -> Vec<Need> {
         Some("cs") => &[DOTNET, GIT],
         Some("cpp") => &[CC, CMAKE, GIT],
         Some("php") => &[PHP, SQLITE, MYSQL, NODE, GIT],
-        Some("scripting") => &[RUBY, LUA, PYTHON, GIT],
+        Some("scripting") => &[RUBY, PYTHON, GIT],
+        Some("zig") => &[ZIG, GIT],
+        Some("lua") => &[LUA, GIT],
+        Some("functional") => &[GHC, ELIXIR, OCAML, CLOJURE, GIT],
         Some("mobile") => &[JAVA, GRADLE, NODE, NPM, GIT],
         Some("devops") => &[DOCKER, TERRAFORM, SQLITE, PYTHON, GIT],
         Some("data") => &[SQLITE, MYSQL, PYTHON, GIT],
@@ -312,7 +350,8 @@ pub fn needs(slug: Option<&str>) -> Vec<Need> {
         Some(_) => &[GIT],
         None => &[
             RUSTC, CARGO, PYTHON, RUFF, UV, NODE, NPM, GO, JAVA, JAVAC, GRADLE, MAVEN, DOTNET, CC,
-            CMAKE, PHP, RUBY, LUA, DOCKER, TERRAFORM, SQLITE, MYSQL, GIT,
+            CMAKE, PHP, RUBY, LUA, ZIG, GHC, ELIXIR, OCAML, CLOJURE, DOCKER, TERRAFORM, SQLITE,
+            MYSQL, GIT,
         ],
     };
     let mut list = list.to_vec();

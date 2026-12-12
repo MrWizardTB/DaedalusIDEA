@@ -906,7 +906,84 @@ pub fn detect(root: &Path) -> Vec<RunConfig> {
     }
     // A Cargo.toml in a Java project is not a reason to offer Cargo there.
     out.retain(|c| c.kind.in_edition());
+    out.extend(tool_configs(root));
     out
+}
+
+/// Shell configurations for the build tools of Zig, Lua and the functional
+/// languages, from their project files: (file, language, [(name, command)]).
+/// Detected only; nothing runs until the user presses Run.
+fn tool_configs(root: &Path) -> Vec<RunConfig> {
+    use crate::Language;
+    let lang = |id: &str| {
+        Language::every()
+            .find(|l| l.extra().is_some_and(|e| e.id == id))
+            .is_some_and(crate::edition::allows)
+    };
+    let has = |f: &str| root.join(f).is_file();
+    let has_ext = |ext: &str| {
+        std::fs::read_dir(root).is_ok_and(|d| {
+            d.flatten()
+                .any(|e| e.path().extension().is_some_and(|x| x == ext))
+        })
+    };
+    let mut found: Vec<(&str, String)> = Vec::new();
+    if lang("zig") && has("build.zig") {
+        found.push(("zig build run", "zig build run".into()));
+        found.push(("zig build test", "zig build test".into()));
+        found.push(("zig build", "zig build".into()));
+    }
+    if lang("lua") && has("main.lua") {
+        if has("conf.lua") {
+            found.push(("love", "love .".into()));
+        }
+        found.push(("lua main.lua", "lua main.lua".into()));
+        found.push(("luajit main.lua", "luajit main.lua".into()));
+    }
+    if lang("elixir") && has("mix.exs") {
+        found.push(("mix run", "mix run".into()));
+        found.push(("mix test", "mix test".into()));
+    }
+    if lang("haskell") {
+        if has("stack.yaml") {
+            found.push(("stack run", "stack run".into()));
+            found.push(("stack test", "stack test".into()));
+        } else if has_ext("cabal") {
+            found.push(("cabal run", "cabal run".into()));
+            found.push(("cabal test", "cabal test".into()));
+        }
+    }
+    if lang("ocaml") && has("dune-project") {
+        let exe = std::fs::read_to_string(root.join("bin/dune"))
+            .ok()
+            .and_then(|t| {
+                let at = t.find("(name ")? + 6;
+                let rest = &t[at..];
+                Some(rest[..rest.find(')')?].trim().to_owned())
+            });
+        if let Some(exe) = exe {
+            found.push(("dune exec", format!("dune exec {exe}")));
+        }
+        found.push(("dune build", "dune build".into()));
+        found.push(("dune test", "dune test".into()));
+    }
+    if lang("clojure") && has("deps.edn") {
+        let text = std::fs::read_to_string(root.join("deps.edn")).unwrap_or_default();
+        if text.contains(":run") {
+            found.push(("clojure run", "clojure -M:run".into()));
+        }
+        if text.contains(":test") {
+            found.push(("clojure test", "clojure -X:test".into()));
+        }
+    }
+    found
+        .into_iter()
+        .map(|(name, command)| {
+            let mut c = RunConfig::new(name, RunKind::Shell);
+            c.command = command;
+            c
+        })
+        .collect()
 }
 
 /// `dev` or `start` from package.json scripts.
@@ -1486,6 +1563,44 @@ mod tests {
                 (RunKind::Uv, "maze".into())
             ]
         );
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn tool_configs_for_zig_lua_and_functional_projects() {
+        let _all = crate::edition::all_languages();
+        let d = std::env::temp_dir().join(format!("daedalus-run-tools-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("bin")).unwrap();
+        for f in [
+            "build.zig",
+            "main.lua",
+            "conf.lua",
+            "mix.exs",
+            "stack.yaml",
+            "dune-project",
+        ] {
+            std::fs::write(d.join(f), "").unwrap();
+        }
+        std::fs::write(d.join("bin/dune"), "(executable (name maze))\n").unwrap();
+        std::fs::write(d.join("deps.edn"), "{:aliases {:run {} :test {}}}").unwrap();
+        let cmds: Vec<String> = detect(&d).into_iter().map(|c| c.command).collect();
+        for want in [
+            "zig build run",
+            "zig build test",
+            "love .",
+            "lua main.lua",
+            "luajit main.lua",
+            "mix run",
+            "mix test",
+            "stack run",
+            "dune exec maze",
+            "dune test",
+            "clojure -M:run",
+            "clojure -X:test",
+        ] {
+            assert!(cmds.iter().any(|c| c == want), "{want}: {cmds:?}");
+        }
         let _ = std::fs::remove_dir_all(d);
     }
 

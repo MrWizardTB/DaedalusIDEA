@@ -297,6 +297,18 @@ mod tests {
     use crate::TextBuffer;
     use crate::state::EditorTab;
 
+    /// The education edition has no AI: every AI command is dropped.
+    #[test]
+    fn academy_drops_ai_commands() {
+        if !crate::edition::is_edu() {
+            return;
+        }
+        let mut s = with_tab("let x = 1;\n");
+        s.config.ai.enabled = true;
+        let effects = s.apply(Command::Ai(AiAction::Ask));
+        assert!(!effects.iter().any(is_ai_effect), "{effects:?}");
+    }
+
     fn is_ai_effect(c: &Command) -> bool {
         matches!(c, Command::AiRun(_))
     }
@@ -313,7 +325,7 @@ mod tests {
 
     #[test]
     fn disabled_ai_asks_nothing() {
-        // No AI in Daedalus Academy (education edition): the commands are not part of it.
+        // Daedalus Academy drops Command::Ai (Command::in_edition).
         if crate::edition::is_edu() {
             return;
         }
@@ -338,7 +350,7 @@ mod tests {
 
     #[test]
     fn a_non_local_endpoint_is_refused_in_the_state_too() {
-        // No AI in Daedalus Academy (education edition): the commands are not part of it.
+        // Daedalus Academy drops Command::Ai (Command::in_edition).
         if crate::edition::is_edu() {
             return;
         }
@@ -353,7 +365,7 @@ mod tests {
 
     #[test]
     fn enabled_ai_asks_with_bounded_context_and_streams() {
-        // No AI in Daedalus Academy (education edition): the commands are not part of it.
+        // Daedalus Academy drops Command::Ai (Command::in_edition).
         if crate::edition::is_edu() {
             return;
         }
@@ -398,7 +410,7 @@ mod tests {
 
     #[test]
     fn cancel_stops_the_request_and_ignores_late_chunks() {
-        // No AI in Daedalus Academy (education edition): the commands are not part of it.
+        // Daedalus Academy drops Command::Ai (Command::in_edition).
         if crate::edition::is_edu() {
             return;
         }
@@ -420,6 +432,10 @@ mod tests {
 
     #[test]
     fn opening_a_project_and_files_asks_no_model() {
+        // Daedalus Academy drops Command::Ai (Command::in_edition).
+        if crate::edition::is_edu() {
+            return;
+        }
         let root =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sample-project");
         let mut s = AppState::default();
@@ -439,7 +455,7 @@ mod tests {
 
     #[test]
     fn context_off_sends_only_the_selection() {
-        // No AI in Daedalus Academy (education edition): the commands are not part of it.
+        // Daedalus Academy drops Command::Ai (Command::in_edition).
         if crate::edition::is_edu() {
             return;
         }
@@ -475,7 +491,7 @@ mod tests {
 
     #[test]
     fn explain_error_sends_the_caret_lines_diagnostic() {
-        // No AI in Daedalus Academy (education edition): the commands are not part of it.
+        // Daedalus Academy drops Command::Ai (Command::in_edition).
         if crate::edition::is_edu() {
             return;
         }
@@ -516,7 +532,7 @@ mod tests {
 
     #[test]
     fn insert_puts_the_code_block_at_the_caret() {
-        // No AI in Daedalus Academy (education edition): the commands are not part of it.
+        // Daedalus Academy drops Command::Ai (Command::in_edition).
         if crate::edition::is_edu() {
             return;
         }

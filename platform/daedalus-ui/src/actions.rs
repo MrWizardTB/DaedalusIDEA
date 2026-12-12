@@ -136,6 +136,7 @@ pub fn window_shortcut(w: WindowId) -> Option<KeyboardShortcut> {
         Website => ks(or(CTRL, ALT), Key::W),
         Academy => ks(or(CTRL, ALT), Key::A),
         LocalHistory => ks(or(ALT, SHIFT), Key::H),
+        Repl => ks(or(ALT, SHIFT), Key::R),
         Ai => ks(or(CTRL, ALT), Key::I),
         Settings => ks(or(CTRL, ALT), Key::S),
         ProjectStructure => ks(or(or(CTRL, ALT), SHIFT), Key::S),
@@ -144,6 +145,9 @@ pub fn window_shortcut(w: WindowId) -> Option<KeyboardShortcut> {
         Diff => ks(CTRL, Key::D),
         NewProject => ks(or(CTRL, ALT), Key::N),
         Doctor => ks(or(or(CTRL, ALT), SHIFT), Key::D),
+        SerialMonitor => ks(or(or(CTRL, ALT), SHIFT), Key::O),
+        MemoryMap => ks(or(or(CTRL, ALT), SHIFT), Key::Y),
+        Flash => ks(or(or(CTRL, ALT), SHIFT), Key::F),
         Welcome | Usages => None,
         SearchEverywhere => ks(or(CTRL, SHIFT), Key::A),
     }
@@ -268,6 +272,7 @@ fn all_menus() -> Vec<(&'static str, Vec<MenuEntry>)> {
         MenuEntry::Separator,
         window("Run", Run, sc(Run)),
         window("Terminal", Terminal, sc(Terminal)),
+        window("REPL", Repl, sc(Repl)),
         window("Problems", Problems, sc(Problems)),
         window("Usages", Usages, sc(Usages)),
         window("Debug", Debugger, sc(Debugger)),
@@ -281,6 +286,10 @@ fn all_menus() -> Vec<(&'static str, Vec<MenuEntry>)> {
         window("Website", Website, sc(Website)),
         window("Academy", Academy, sc(Academy)),
         window("AI Assistant", Ai, sc(Ai)),
+        MenuEntry::Separator,
+        window("Serial Monitor", SerialMonitor, sc(SerialMonitor)),
+        window("Memory Map", MemoryMap, sc(MemoryMap)),
+        window("Flash", Flash, sc(Flash)),
     ];
     vec![
         (
@@ -606,6 +615,12 @@ fn all_menus() -> Vec<(&'static str, Vec<MenuEntry>)> {
             "Tools",
             vec![
                 window("Terminal", Terminal, None),
+                window("REPL", Repl, None),
+                act(
+                    "Send Selection to REPL",
+                    Command::Repl(daedalus_core::repl_state::ReplAction::SendSelection),
+                    ks(or(ALT, SHIFT), Key::Enter),
+                ),
                 window("Database", Database, None),
                 MenuEntry::Separator,
                 window("AI Assistant", Ai, None),

@@ -1,0 +1,90 @@
+# rust: builtins for Daedalus LS (completion, hover, parameter info).
+kw	as
+kw	async
+kw	await
+kw	break
+kw	const
+kw	continue
+kw	crate
+kw	dyn
+kw	else
+kw	enum
+kw	extern
+kw	false
+kw	fn
+kw	for
+kw	if
+kw	impl
+kw	in
+kw	let
+kw	loop
+kw	match
+kw	mod
+kw	move
+kw	mut
+kw	pub
+kw	ref
+kw	return
+kw	self
+kw	Self
+kw	static
+kw	struct
+kw	super
+kw	trait
+kw	true
+kw	type
+kw	unsafe
+kw	use
+kw	where
+kw	while
+fn	println!	println!("{}", value)	Prints to stdout with a newline.
+fn	print!	print!("{}", value)	Prints to stdout.
+fn	eprintln!	eprintln!("{}", value)	Prints to stderr with a newline.
+fn	format!	format!("{}", value) -> String	Formats a string.
+fn	vec!	vec![elem; n]	Creates a Vec.
+fn	panic!	panic!("message")	Panics the current thread.
+fn	assert!	assert!(condition)	Panics when false.
+fn	assert_eq!	assert_eq!(left, right)	Panics when not equal.
+fn	todo!	todo!()	Not yet implemented.
+fn	unwrap	unwrap(self) -> T	The value, or panic.
+fn	clone	clone(&self) -> Self	A copy of the value.
+fn	iter	iter(&self) -> Iter<'_, T>	An iterator over references.
+fn	collect	collect<B>(self) -> B	Collects an iterator.
+fn	map	map<B, F>(self, f: F) -> Map<Self, F>	Maps each item.
+fn	len	len(&self) -> usize	Number of elements.
+fn	push	push(&mut self, value: T)	Appends an element.
+type	i8
+type	i16
+type	i32
+type	i64
+type	i128
+type	isize
+type	u8
+type	u16
+type	u32
+type	u64
+type	u128
+type	usize
+type	f32
+type	f64
+type	bool
+type	char
+type	str
+type	String
+type	Vec
+type	Option
+type	Result
+type	Box
+type	Rc
+type	Arc
+type	HashMap
+type	HashSet
+const	Some
+const	None
+const	Ok
+const	Err
+mod	std
+mod	core
+mod	alloc
+snip	fn	fn ${1:name}(${2}) {\n    $0\n}	Function
+snip	test	#[test]\nfn ${1:name}() {\n    $0\n}	Test

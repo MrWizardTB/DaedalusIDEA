@@ -152,7 +152,7 @@ fn main() {
             "#E0A458",
             "daedalus".to_string(),
             "[]".to_string(),
-            "[\"gradle\", \"maven\", \"cargo\", \"database\", \"website\", \"live-edit\"]"
+            "[\"gradle\", \"maven\", \"cargo\", \"database\", \"website\", \"live-edit\", \"repl\", \"embedded\"]"
                 .to_string(),
         ),
     };

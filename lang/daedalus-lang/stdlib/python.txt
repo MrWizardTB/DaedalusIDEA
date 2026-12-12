@@ -1,0 +1,85 @@
+# python: builtins for Daedalus LS (completion, hover, parameter info).
+kw	False
+kw	None
+kw	True
+kw	and
+kw	as
+kw	assert
+kw	async
+kw	await
+kw	break
+kw	class
+kw	continue
+kw	def
+kw	del
+kw	elif
+kw	else
+kw	except
+kw	finally
+kw	for
+kw	from
+kw	global
+kw	if
+kw	import
+kw	in
+kw	is
+kw	lambda
+kw	nonlocal
+kw	not
+kw	or
+kw	pass
+kw	raise
+kw	return
+kw	try
+kw	while
+kw	with
+kw	yield
+kw	match
+kw	case
+fn	print	print(*objects, sep=' ', end='\n', file=None, flush=False)	Writes objects to the text stream.
+fn	len	len(s)	Number of items.
+fn	range	range(start, stop[, step])	An immutable sequence of numbers.
+fn	open	open(file, mode='r', encoding=None)	Opens a file.
+fn	input	input(prompt='')	Reads a line from input.
+fn	int	int(x=0, base=10)	An integer.
+fn	str	str(object='')	A string.
+fn	list	list(iterable=())	A list.
+fn	dict	dict(**kwargs)	A dictionary.
+fn	enumerate	enumerate(iterable, start=0)	(index, item) pairs.
+fn	zip	zip(*iterables)	Tuples of items.
+fn	sorted	sorted(iterable, *, key=None, reverse=False)	A sorted list.
+fn	isinstance	isinstance(object, classinfo)	Whether object is an instance of classinfo.
+fn	sum	sum(iterable, start=0)	Sum of items.
+fn	min	min(iterable, *, key=None)	Smallest item.
+fn	max	max(iterable, *, key=None)	Largest item.
+fn	abs	abs(x)	Absolute value.
+fn	map	map(function, iterable)	function applied to each item.
+fn	filter	filter(function, iterable)	Items for which function is true.
+type	int
+type	float
+type	str
+type	bool
+type	list
+type	dict
+type	set
+type	tuple
+type	bytes
+type	object
+type	type
+type	Exception
+type	ValueError
+type	TypeError
+type	KeyError
+mod	os
+mod	sys
+mod	re
+mod	json
+mod	math
+mod	pathlib
+mod	collections
+mod	itertools
+mod	functools
+mod	typing
+mod	dataclasses
+snip	def	def ${1:name}(${2}):\n    $0	Function
+snip	main	if __name__ == "__main__":\n    $0	Main guard

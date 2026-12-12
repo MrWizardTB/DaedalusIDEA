@@ -33,7 +33,7 @@ pub struct ExtraLanguage {
     pub home: &'static str,
     /// What to do when Install cannot do it alone.
     pub note: &'static str,
-    /// A `languages/` icon stem, or empty.
+    /// A language logo name (`rust`; the UI's `lang_logos`), or empty.
     pub badge: &'static str,
 }
 

@@ -203,10 +203,10 @@ fn badge(ui: &Ui, rect: Rect, def: &PluginDef) {
     // Shared plugins: a tile in the plugin's colour with its letters (the
     // same icon the HUB and the website draw).
     if let Probe::Shared(n) = def.probe
-        && let Some(svg) = daedalus_core::shared_plugins::get(n as usize)
+        && let Some(logo) = daedalus_core::shared_plugins::get(n as usize)
             .and_then(|p| crate::plugin_glyphs::glyph(&p.id))
     {
-        // A brand glyph on a neutral tile, as the plugin marketplace shows it.
+        // A language logo on a neutral tile, as the plugin marketplace shows it.
         ui.painter().rect_filled(rect, 9.0, theme::bg_editor());
         ui.painter().rect_stroke(
             rect,
@@ -214,7 +214,7 @@ fn badge(ui: &Ui, rect: Rect, def: &PluginDef) {
             Stroke::new(1.0, theme::border()),
             egui::StrokeKind::Inside,
         );
-        icons::paint_glyph(ui.painter(), rect.shrink(7.0), svg);
+        icons::paint_language(ui.painter(), rect.shrink(7.0), logo);
         return;
     }
     if let Probe::Shared(n) = def.probe
@@ -568,7 +568,7 @@ fn footer_text(view: &PluginsView) -> String {
         _ if view.scanning => "Scanning PATH and toolchain directories…".to_owned(),
         None => String::new(),
         Some(_) => format!(
-            "{} of {} installed · Daedalus never downloads language servers (their commands are typed into a Terminal tab for you to run); toolchains install in one click, official and SHA-256 checked",
+            "{} of {} installed · Every language is served by the built-in Daedalus LS: no language server to install; toolchains install in one click, official and SHA-256 checked",
             view.count(PluginTab::Installed),
             catalog().len()
         ),

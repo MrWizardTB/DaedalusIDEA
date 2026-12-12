@@ -387,13 +387,17 @@ fn merge(outs: Vec<StmtOutput>, statements: usize, elapsed_ms: u128) -> QueryRes
     result
 }
 
-const SCHEMA_SQL: [&str; 3] = [
+const SCHEMA_SQL: [&str; 4] = [
     "SELECT VERSION() AS v",
     "SELECT TABLE_NAME, TABLE_TYPE, IFNULL(TABLE_ROWS, '') FROM information_schema.TABLES \
      WHERE TABLE_SCHEMA = DATABASE() ORDER BY TABLE_NAME",
     "SELECT TABLE_NAME, COLUMN_NAME, COLUMN_TYPE, COLUMN_KEY, IS_NULLABLE \
      FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() \
      ORDER BY TABLE_NAME, ORDINAL_POSITION",
+    "SELECT TABLE_NAME, INDEX_NAME, \
+     GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX SEPARATOR ', '), MIN(NON_UNIQUE) \
+     FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() \
+     GROUP BY TABLE_NAME, INDEX_NAME ORDER BY TABLE_NAME, INDEX_NAME",
 ];
 
 /// Tables and views of the connection's database, with their columns.
@@ -427,8 +431,8 @@ fn schema_from(outs: &[StmtOutput]) -> Schema {
                 .map(|r| Table {
                     name: r[0].clone(),
                     view: r[1].contains("VIEW"),
-                    columns: Vec::new(),
                     rows: r[2].parse().ok(),
+                    ..Default::default()
                 })
                 .collect()
         })
@@ -441,6 +445,17 @@ fn schema_from(outs: &[StmtOutput]) -> Schema {
                     ty: r[2].clone(),
                     primary_key: r[3] == "PRI",
                     not_null: r[4] == "NO",
+                });
+            }
+        }
+    }
+    if let Some(idx) = outs.get(3) {
+        for r in idx.rows.iter().filter(|r| r.len() >= 4) {
+            if let Some(t) = tables.iter_mut().find(|t| t.name == r[0]) {
+                t.indexes.push(crate::database::Index {
+                    name: r[1].clone(),
+                    columns: r[2].clone(),
+                    unique: r[3] == "0",
                 });
             }
         }

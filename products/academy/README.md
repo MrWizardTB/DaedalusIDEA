@@ -26,7 +26,7 @@ Daedalus.
 ## Made for learning
 
 Academy is the education edition of Daedalus. It keeps what a learner needs:
-the tutorial library, a clear editor with code completion (**Daedalus Basic**,
+the tutorial library, a clear editor with code completion (**Daedalus LS**,
 the built-in language server), the Run console with input, and Problems. The
 professional tools are left out: there is no Git, debugger, profiler,
 terminal, build tools, plugins or project wizard. Help › Tutorial Library

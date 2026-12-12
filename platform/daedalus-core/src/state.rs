@@ -732,6 +732,8 @@ pub struct AppState {
     pub dialog: Option<WindowId>,
     pub search_open: bool,
     pub welcome: bool,
+    /// The startup splash (`splash_state`).
+    pub splash: crate::splash_state::SplashState,
     pub run: RunState,
     pub status: StatusInfo,
     /// Text the app layer should put on the system clipboard.
@@ -752,6 +754,8 @@ pub struct AppState {
     pub find: crate::text_ops::FindState,
     /// The Website tool window's site.
     pub website: crate::website_state::WebsiteUi,
+    /// Serial Monitor, Memory Map and Flash (Embedded edition).
+    pub embedded: crate::embedded_state::EmbeddedUi,
     /// Daedalus Academy (edition-academy only).
     #[cfg(feature = "academy")]
     pub academy: crate::academy_state::AcademyUi,
@@ -810,6 +814,8 @@ pub struct AppState {
     pub indexing: bool,
     /// Shell sessions in the Terminal tool window.
     pub terminals: TerminalsState,
+    /// The REPL tool window and its session.
+    pub repl: crate::repl_state::ReplUi,
     pub problems: ProblemsState,
     /// Language-server progress ("" when idle or no server).
     pub lsp_status: String,
@@ -1216,7 +1222,7 @@ impl AppState {
         let Some(root) = self.project.root.clone() else {
             return;
         };
-        if crate::server_registry::ordered(family, None).is_empty()
+        if crate::server_registry::ordered(family, None, false).is_empty()
             || self.servers.contains_key(&family)
         {
             return;
@@ -1414,6 +1420,11 @@ impl AppState {
                         Some(e) => draft.lsp.preferred.insert(key, e),
                         None => draft.lsp.preferred.remove(&key),
                     };
+                }
+            }
+            Command::SetUsePathServers(on) => {
+                if let Some(draft) = &mut self.settings.draft {
+                    draft.lsp.use_path_servers = on;
                 }
             }
             Command::SaveFileTemplate { old_name, template } => {
@@ -1647,9 +1658,15 @@ impl AppState {
             Command::Profiler(a) => self.profiler_action(a),
             Command::Plugin(a) => self.plugin_action(a),
             Command::Website(a) => self.website_action(a),
+            Command::Embedded(a) => self.embedded_action(a),
+            Command::SerialOpened(r) => self.serial_opened(r),
+            Command::SerialData(d) => self.serial_data(d),
+            Command::SerialClosed(e) => self.serial_closed(e),
+            Command::MemoryMapLoaded(r) => self.memory_map_loaded(*r),
             #[cfg(feature = "academy")]
             Command::Academy(a) => self.academy_action(a),
             Command::History(a) => self.history_action(a),
+            Command::Repl(a) => self.repl_action(a),
             Command::Ai(a) => return self.ai_action(a),
             Command::Intentions(a) => self.intention_action(a),
             Command::Refactor(a) => self.refactor_action(a),
@@ -1900,7 +1917,7 @@ impl AppState {
                 }
             }
             Command::TerminalOutput { id, bytes } => {
-                if let Some(t) = self.terminals.get_mut(id) {
+                if let Some(t) = self.terminal_mut(id) {
                     t.screen.feed(&bytes);
                     let reply = t.screen.take_responses();
                     if !reply.is_empty() {
@@ -1909,7 +1926,7 @@ impl AppState {
                 }
             }
             Command::TerminalResize { id, cols, rows } => {
-                if let Some(t) = self.terminals.get_mut(id) {
+                if let Some(t) = self.terminal_mut(id) {
                     t.screen.resize(cols.into(), rows.into());
                     if t.exited.is_none() {
                         return Some(Command::TerminalResize { id, cols, rows });
@@ -1917,7 +1934,7 @@ impl AppState {
                 }
             }
             Command::TerminalExited { id, message } => {
-                if let Some(t) = self.terminals.get_mut(id) {
+                if let Some(t) = self.terminal_mut(id) {
                     t.exited = Some(message);
                 }
             }
@@ -1970,6 +1987,12 @@ impl AppState {
                     self.problems.hidden.insert(sev);
                 }
             }
+            Command::SplashStart => {
+                let on = self.config.appearance.show_splash;
+                self.splash.start(on);
+            }
+            Command::SplashProgress { percent, status } => self.splash.progress(percent, status),
+            Command::SplashDone => self.splash.done(),
             Command::ToggleMinimap => {
                 self.config.editor.show_minimap = !self.config.editor.show_minimap;
                 self.effects.push(Command::SaveConfig);
@@ -2058,6 +2081,10 @@ impl AppState {
             | Command::DapRequest(_)
             | Command::ProfilerDetach
             | Command::DbRun { .. }
+            | Command::SerialOpen { .. }
+            | Command::SerialWrite(_)
+            | Command::SerialClose
+            | Command::LoadMemoryMap { .. }
             | Command::LspInsight { .. }
             | Command::WriteFileEdits(_)
             | Command::VcsCommit { .. }
@@ -2997,6 +3024,14 @@ impl AppState {
         self.refresh_lsp_status();
     }
 
+    /// A Terminal tab or the REPL's session.
+    fn terminal_mut(&mut self, id: u64) -> Option<&mut TerminalSession> {
+        match &mut self.repl.session {
+            Some(s) if s.id == id => Some(s),
+            _ => self.terminals.get_mut(id),
+        }
+    }
+
     fn new_terminal(&mut self, shell: Option<&str>, cwd: Option<PathBuf>) {
         let shell = resolve_shell(shell, &self.config.tools.shell);
         let short = Path::new(&shell)
@@ -3118,6 +3153,9 @@ impl AppState {
             WindowId::Maven => self.refresh_maven(),
             WindowId::Cargo => self.refresh_cargo(),
             WindowId::Website => self.refresh_website(),
+            WindowId::SerialMonitor => self.refresh_serial_ports(),
+            WindowId::MemoryMap => self.refresh_memory_map(),
+            WindowId::Flash => self.refresh_flash(),
             _ => {}
         }
         match w.placement() {

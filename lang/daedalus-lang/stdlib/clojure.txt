@@ -1,0 +1,65 @@
+# clojure: builtins for Daedalus LS (completion, hover, parameter info).
+kw	def
+kw	defn
+kw	defn-
+kw	defmacro
+kw	defmulti
+kw	defmethod
+kw	defonce
+kw	defrecord
+kw	deftype
+kw	defprotocol
+kw	ns
+kw	fn
+kw	let
+kw	loop
+kw	recur
+kw	if
+kw	if-let
+kw	if-not
+kw	when
+kw	when-let
+kw	when-not
+kw	cond
+kw	condp
+kw	case
+kw	do
+kw	quote
+kw	var
+kw	try
+kw	catch
+kw	finally
+kw	throw
+kw	doseq
+kw	dotimes
+kw	for
+kw	and
+kw	or
+fn	println	(println & more)	Prints followed by a newline.
+fn	prn	(prn & more)	Prints readably.
+fn	str	(str & xs)	Concatenates as a string.
+fn	map	(map f coll)	A lazy seq of f applied to each item.
+fn	filter	(filter pred coll)	Items for which pred is true.
+fn	reduce	(reduce f val coll)	Folds coll.
+fn	first	(first coll)	The first item.
+fn	rest	(rest coll)	All but the first.
+fn	conj	(conj coll x)	Adds x.
+fn	assoc	(assoc map key val)	Associates key with val.
+fn	dissoc	(dissoc map key)	Removes key.
+fn	get	(get map key)	The value for key.
+fn	count	(count coll)	Number of items.
+fn	apply	(apply f args)	Calls f with args.
+fn	atom	(atom x)	A new atom.
+fn	swap!	(swap! atom f & args)	Updates an atom.
+fn	deref	(deref ref)	The value of a ref (@ref).
+fn	range	(range end)	A lazy seq of numbers.
+fn	into	(into to from)	Adds every item of from.
+fn	inc	(inc x)	x + 1.
+const	nil
+const	true
+const	false
+mod	clojure.core
+mod	clojure.string
+mod	clojure.set
+snip	defn	(defn ${1:name}\n  "${2:doc}"\n  [${3}]\n  $0)	Function
+snip	let	(let [${1:x} ${2:value}]\n  $0)	let

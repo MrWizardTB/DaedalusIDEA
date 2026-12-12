@@ -1,0 +1,97 @@
+# dart: builtins for Daedalus LS (completion, hover, parameter info).
+kw	abstract
+kw	as
+kw	assert
+kw	async
+kw	await
+kw	break
+kw	case
+kw	catch
+kw	class
+kw	const
+kw	continue
+kw	covariant
+kw	default
+kw	deferred
+kw	do
+kw	dynamic
+kw	else
+kw	enum
+kw	export
+kw	extends
+kw	extension
+kw	external
+kw	factory
+kw	false
+kw	final
+kw	finally
+kw	for
+kw	get
+kw	if
+kw	implements
+kw	import
+kw	in
+kw	interface
+kw	is
+kw	late
+kw	library
+kw	mixin
+kw	new
+kw	null
+kw	on
+kw	operator
+kw	part
+kw	required
+kw	rethrow
+kw	return
+kw	sealed
+kw	set
+kw	show
+kw	static
+kw	super
+kw	switch
+kw	sync
+kw	this
+kw	throw
+kw	true
+kw	try
+kw	typedef
+kw	var
+kw	void
+kw	when
+kw	while
+kw	with
+kw	yield
+fn	print	void print(Object? object)	Writes the object to the console.
+fn	main	void main(List<String> args)	The program entry point.
+fn	runApp	void runApp(Widget app)	Flutter: starts the app.
+fn	setState	void setState(VoidCallback fn)	Flutter: rebuilds the widget.
+fn	map	Iterable<T> map<T>(T toElement(E e))	Transforms each element.
+fn	where	Iterable<E> where(bool test(E element))	The matching elements.
+fn	toList	List<E> toList()	A list of the elements.
+fn	forEach	void forEach(void action(E element))	Calls action on each element.
+fn	add	void add(E value)	Adds a value.
+fn	parse	int.parse(String source)	Parses an integer.
+type	int
+type	double
+type	num
+type	bool
+type	String
+type	List
+type	Map
+type	Set
+type	Future
+type	Stream
+type	Object
+type	Iterable
+type	Duration
+type	DateTime
+type	Widget
+type	StatelessWidget
+type	StatefulWidget
+type	BuildContext
+const	null
+const	true
+const	false
+snip	class	class ${1:Name} {\n  $0\n}	Class
+snip	stless	class ${1:Name} extends StatelessWidget {\n  const ${1:Name}({super.key});\n\n  @override\n  Widget build(BuildContext context) {\n    return $0;\n  }\n}	Stateless widget

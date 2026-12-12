@@ -80,19 +80,6 @@ impl Harness {
             .center()
     }
 
-    fn click_at(&mut self, p: Pos2) {
-        self.frame(vec![Event::PointerMoved(p)]);
-        for pressed in [true, false] {
-            self.frame(vec![Event::PointerButton {
-                pos: p,
-                button: PointerButton::Primary,
-                pressed,
-                modifiers: Modifiers::NONE,
-            }]);
-        }
-        self.settle();
-    }
-
     fn click_with(&mut self, label: &str, button: PointerButton) {
         let p = self.find(label);
         self.frame(vec![Event::PointerMoved(p)]);
@@ -298,11 +285,26 @@ fn settings_pages_for_servers_and_templates() {
     state.apply(Command::ShowSettingsPage(SettingsPage::LanguageServers));
     let mut h = Harness::new(state);
     assert!(
-        h.has("Language Servers") && h.has("langserver.org"),
+        h.has("Language Servers") && h.has("nothing to install"),
         "{:?}",
         h.texts
     );
-    assert!(h.has("Daedalus Basic"));
+    assert!(h.has("Daedalus LS"));
+    // External servers hide behind Advanced, off by default.
+    assert!(!h.has("langserver.org") && !h.exact("Use a server already on PATH"));
+    assert!(!h.state.config.lsp.use_path_servers);
+    h.click("Advanced");
+    h.click("Use a server already on PATH");
+    assert!(
+        h.state
+            .settings
+            .draft
+            .as_ref()
+            .unwrap()
+            .lsp
+            .use_path_servers
+    );
+    assert!(h.has("langserver.org"), "{:?}", h.texts);
     for (server, lang) in [
         ("eclipse.jdt.ls", daedalus_core::Language::Java),
         ("clangd", daedalus_core::Language::Cpp),
@@ -313,26 +315,8 @@ fn settings_pages_for_servers_and_templates() {
             assert!(!h.exact(server), "{server}");
         }
     }
-    // Choose the bundled server for the first language, then OK. The
-    // first match: later cards may be scrolled out of the dialog.
-    let first = h
-        .texts
-        .iter()
-        .find(|(_, t)| t == "Daedalus Basic")
-        .map(|(r, _)| r.center())
-        .expect("a Daedalus Basic option");
-    h.click_at(first);
-    let draft = h.state.settings.draft.as_ref().unwrap();
-    assert!(draft.lsp.preferred.values().any(|v| v == "daedalus-ls"));
     h.click("OK");
-    assert!(
-        h.state
-            .config
-            .lsp
-            .preferred
-            .values()
-            .any(|v| v == "daedalus-ls")
-    );
+    assert!(h.state.config.lsp.use_path_servers);
 
     // File and Code Templates: add one, see its preview, delete it.
     h.state

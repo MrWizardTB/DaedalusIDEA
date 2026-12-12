@@ -1,11 +1,16 @@
-//! `daedalus-ls`: the small language server bundled with every edition.
+//! `daedalus-ls`: Daedalus LS 2.0, the language server bundled with every
+//! edition and the only one used by default: nothing to install.
 //!
-//! It is the default server for each language (see
-//! [`crate::server_registry`]) and needs nothing installed or downloaded:
-//! an outline (document symbols) and folding from the tree-sitter grammar,
-//! keyword and word completion, go to definition, hover, find references
-//! and rename across the project ([`crate::ls_nav`]), and diagnostics
-//! (syntax errors from the parser, TODO / FIXME hints). It serves only this
+//! For every language of the edition: document and workspace symbols and
+//! folding (tree-sitter outline, else a lexical fallback), completion
+//! (locals in scope from PSI, the project's declarations, members after
+//! `.` / `::` of a resolved type, keywords, builtins and snippets from the
+//! compiled-in tables in `daedalus_lang::stdlib`), go to definition,
+//! references and rename (PSI scopes first, then spelling across the
+//! project, skipping same-named locals), hover with the declaration line
+//! and its doc comment, parameter info, highlights, formatting (indent
+//! rules in `daedalus_lang::format`) and diagnostics (syntax errors, PSI
+//! inspections for other clients, TODO / FIXME hints). It serves only this
 //! edition's languages; others are plain text to it.
 //!
 //! Transport: LSP over stdio, `Content-Length` framed ([`crate::lsp`]).
@@ -25,7 +30,10 @@ use crate::lsp::{Decoder, encode, path_to_uri, uri_to_path};
 use crate::outline::{self, MemberKind};
 use crate::syntax::Syntax;
 
-pub const NAME: &str = "Daedalus Basic";
+pub const NAME: &str = "Daedalus LS";
+
+use daedalus_lang::stdlib::{self, BuiltinKind};
+use daedalus_psi_core::{PsiFile, PsiKind, PsiScope};
 
 /// Largest document the server keeps (bigger ones get no features).
 const MAX_DOC: usize = 16 << 20;
@@ -42,6 +50,24 @@ const MAX_SYNTAX_ERRORS: usize = 50;
 struct Doc {
     language: Language,
     text: String,
+    /// PSI of `text`, built on first use.
+    psi: std::cell::OnceCell<Arc<PsiFile>>,
+}
+
+impl Doc {
+    fn new(language: Language, text: &str) -> Self {
+        Self {
+            language,
+            text: text.to_owned(),
+            psi: std::cell::OnceCell::new(),
+        }
+    }
+
+    fn psi(&self) -> Arc<PsiFile> {
+        self.psi
+            .get_or_init(|| Arc::new(daedalus_psi_parser::parse(self.language, &self.text)))
+            .clone()
+    }
 }
 
 /// Server state: open documents and the shutdown handshake.
@@ -54,6 +80,9 @@ pub struct Server {
     exit: Option<i32>,
     /// The project's declarations for completion: family, when, list.
     decl_cache: Option<(Language, Instant, ProjectDecls)>,
+    /// The client is the Daedalus IDE, which runs the PSI inspections
+    /// itself: they are not published twice.
+    daedalus_client: bool,
 }
 
 /// Every declaration of the project with its file's URI.
@@ -86,6 +115,10 @@ impl Server {
         let result = match method {
             "initialize" => {
                 self.workspace.set_root(root_of(&params));
+                self.daedalus_client = params
+                    .pointer("/clientInfo/name")
+                    .and_then(Value::as_str)
+                    .is_some_and(|n| n.starts_with("Daedalus"));
                 Ok(initialize_result())
             }
             "shutdown" => {
@@ -103,6 +136,7 @@ impl Server {
             "textDocument/signatureHelp" => Ok(self.signature_help(&params)),
             "textDocument/documentHighlight" => Ok(self.highlights(&params)),
             "workspace/symbol" => Ok(self.workspace_symbols(&params)),
+            "textDocument/formatting" => Ok(self.formatting(&params)),
             _ if method.starts_with("$/") || method.is_empty() => return Vec::new(),
             _ => Err((-32601, format!("{method} is not supported"))),
         };
@@ -161,14 +195,12 @@ impl Server {
         }
         let language = uri_to_path(uri).map_or(Language::PlainText, |p| Language::from_path(&p));
         let mut diags = syntax_diagnostics(language, text);
+        let doc = Doc::new(language, text);
+        if !self.daedalus_client && crate::edition::allows(language) {
+            diags.extend(inspection_diagnostics(&doc));
+        }
         diags.extend(todo_hints(text));
-        self.docs.insert(
-            uri.to_owned(),
-            Doc {
-                language,
-                text: text.to_owned(),
-            },
-        );
+        self.docs.insert(uri.to_owned(), doc);
         vec![publish(uri, diags)]
     }
 
@@ -303,7 +335,28 @@ impl Server {
         hits
     }
 
+    /// The PSI element the name under the caret resolves to in its own
+    /// file (parameters, locals, this file's declarations), as the byte
+    /// range of its name and whether it is a binding (parameter / local).
+    fn psi_target(&self, params: &Value) -> Option<(daedalus_psi_core::TextRange, bool)> {
+        let doc = self.doc(params)?;
+        let at = byte_of(&doc.text, pos(params, "line"), pos(params, "character"))?;
+        let file = doc.psi();
+        let ident = file.identifier_at(at as u32)?;
+        let t = daedalus_psi_resolve::resolve_local(&file, ident)?;
+        let binding = file.kind(t) == PsiKind::Identifier;
+        Some((file.name_range(t).unwrap_or_else(|| file.range(t)), binding))
+    }
+
     fn definition(&mut self, params: &Value) -> Value {
+        // PSI scopes first: parameters, locals and this file's declarations.
+        if let Some((r, _)) = self.psi_target(params)
+            && let Some(doc) = self.doc(params)
+        {
+            let (l, s) = pos_of(&doc.text, r.start as usize);
+            let (_, e) = pos_of(&doc.text, r.end as usize);
+            return json!([location(&Self::uri_of(params), l, s, e)]);
+        }
         if let Some((doc, word, line, start, _)) = self.word(params)
             && let Some((_, (l, c))) = ls_nav::local_scope(doc.language, &doc.text, line, start)
         {
@@ -332,7 +385,7 @@ impl Server {
             });
         }
         let Some((first_uri, d)) = self.find_decls(params).into_iter().next() else {
-            return Value::Null;
+            return self.builtin_hover(params);
         };
         let lang = self
             .doc(params)
@@ -399,7 +452,35 @@ impl Server {
         Some((word, out))
     }
 
+    /// Uses of the parameter or local under the caret, from PSI.
+    fn psi_local_hits(&self, params: &Value) -> Option<Vec<Hit>> {
+        let (r, binding) = self.psi_target(params)?;
+        if !binding {
+            return None;
+        }
+        let doc = self.doc(params)?;
+        let file = doc.psi();
+        let target = file.identifier_at(r.start)?;
+        let uri = Self::uri_of(params);
+        let hits = daedalus_psi_resolve::find_usages(&file, target)
+            .into_iter()
+            .map(|u| {
+                let (l, s) = pos_of(&doc.text, u.range.start as usize);
+                let (_, e) = pos_of(&doc.text, u.range.end as usize);
+                (uri.clone(), l, s, e)
+            })
+            .collect::<Vec<_>>();
+        (!hits.is_empty()).then_some(hits)
+    }
+
     fn references(&mut self, params: &Value) -> Value {
+        if let Some(hits) = self.psi_local_hits(params) {
+            return Value::Array(
+                hits.into_iter()
+                    .map(|(uri, l, s, e)| location(&uri, l, s, e))
+                    .collect(),
+            );
+        }
         let Some((_, hits)) = self.occurrences(params) else {
             return json!([]);
         };
@@ -437,33 +518,30 @@ impl Server {
         if !ls_nav::valid_identifier(language, &new_name) {
             return Err((-32602, format!("{new_name:?} is not a valid name")));
         }
-        // This server matches names by spelling, not by symbol: across files
-        // it cannot tell two unrelated `getName`s apart, and renaming both
-        // breaks the build. So it renames parameters and locals only (their
-        // function bounds them); anything wider needs a semantic server.
-        let Some((doc, word, line, start, _)) = self.word(params) else {
+        let Some((text, word, line, start)) = self
+            .word(params)
+            .map(|(d, w, l, s, _)| (d.text.clone(), w, l, s))
+        else {
             return Err((-32602, "nothing to rename here".to_owned()));
         };
         if intellisense::keywords(language).contains(&word.as_str()) {
             return Err((-32602, "nothing to rename here".to_owned()));
         }
-        let Some((range, _)) = ls_nav::local_scope(language, &doc.text, line, start) else {
-            return Err((
-                -32803,
-                format!(
-                    "{word} may be used in other files. The built-in server renames only \
-                     parameters and local variables; install a {} language server \
-                     (Plugins) to rename it everywhere.",
-                    language.display_name()
-                ),
-            ));
-        };
         let here = Self::uri_of(params);
-        let hits: Vec<Hit> =
-            ls_nav::code_occurrences(language, &doc.text, &word, MAX_HITS, Some(range))
+        // A parameter or local: PSI's uses, else its function's spelling.
+        let local = ls_nav::local_scope(language, &text, line, start).map(|(range, _)| {
+            ls_nav::code_occurrences(language, &text, &word, MAX_HITS, Some(range))
                 .into_iter()
                 .map(|(l, s, e)| (here.clone(), l, s, e))
-                .collect();
+                .collect::<Vec<Hit>>()
+        });
+        let hits: Vec<Hit> = match self.psi_local_hits(params).or(local) {
+            Some(h) => h,
+            // A wider name: every use by spelling across the project,
+            // skipping same-named parameters and locals of other functions
+            // (heuristic, like the IDE's rename preview).
+            None => self.spelling_hits(language, &word),
+        };
         if hits.len() >= MAX_HITS {
             return Err((-32603, "too many occurrences to rename safely".to_owned()));
         }
@@ -481,6 +559,96 @@ impl Server {
             }
         }
         Ok(json!({"changes": changes}))
+    }
+
+    /// Every use of `word` by spelling in the family's files, without the
+    /// same-named parameters and locals of functions.
+    fn spelling_hits(&mut self, language: Language, word: &str) -> Vec<Hit> {
+        let mut out = Vec::new();
+        for (uri, lang, text, _) in self.sources(language.server_family()) {
+            if !text.contains(word) {
+                continue;
+            }
+            let left = MAX_HITS - out.len();
+            for (l, s, e) in ls_nav::code_occurrences(lang, &text, word, left, None) {
+                if ls_nav::local_scope(lang, &text, l, s).is_none() {
+                    out.push((uri.clone(), l, s, e));
+                }
+            }
+            if out.len() >= MAX_HITS {
+                break;
+            }
+        }
+        out
+    }
+
+    /// Hover for a standard-library or builtin name.
+    fn builtin_hover(&self, params: &Value) -> Value {
+        let Some((doc, word, ..)) = self.word(params) else {
+            return Value::Null;
+        };
+        let Some(b) = builtin_at(doc, &word, params) else {
+            return Value::Null;
+        };
+        let lang = doc.language.display_name().to_lowercase();
+        let sig = if b.signature.is_empty() {
+            b.name.to_owned()
+        } else {
+            b.signature.clone()
+        };
+        let what = match b.kind {
+            BuiltinKind::Keyword => "keyword",
+            BuiltinKind::Function => "builtin function",
+            BuiltinKind::Type => "builtin type",
+            BuiltinKind::Constant => "builtin constant",
+            BuiltinKind::Module => "standard module",
+            BuiltinKind::Snippet => "snippet",
+        };
+        let docs = if b.doc.is_empty() {
+            String::new()
+        } else {
+            format!("{}\n\n", b.doc)
+        };
+        json!({
+            "contents": {
+                "kind": "markdown",
+                "value": format!("```{lang}\n{sig}\n```\n\n{docs}{what}"),
+            }
+        })
+    }
+
+    /// Reformat File: the indent rules of `daedalus_lang::format`, as one
+    /// edit of the whole document (none when nothing changes).
+    fn formatting(&self, params: &Value) -> Value {
+        let Some(doc) = self.doc(params) else {
+            return Value::Null;
+        };
+        if !crate::edition::allows(doc.language) {
+            return json!([]);
+        }
+        let size = params
+            .pointer("/options/tabSize")
+            .and_then(Value::as_u64)
+            .unwrap_or(4)
+            .clamp(1, 16) as usize;
+        let spaces = params
+            .pointer("/options/insertSpaces")
+            .and_then(Value::as_bool)
+            .unwrap_or(true);
+        let unit = if spaces {
+            " ".repeat(size)
+        } else {
+            "\t".to_owned()
+        };
+        let new = daedalus_lang::format::reindent(doc.language, &doc.text, &unit);
+        if new == doc.text {
+            return json!([]);
+        }
+        let (l, c) = pos_of(&doc.text, doc.text.len());
+        json!([{
+            "range": {"start": {"line": 0, "character": 0}, "end": {"line": l, "character": c}},
+            "newText": new,
+        }])
     }
 
     /// Parameter info: the declaration of the function whose call the
@@ -514,6 +682,19 @@ impl Server {
             }
         }
         found.sort();
+        if found.is_empty()
+            && let Some(b) = stdlib::find(language, &name)
+                .or_else(|| {
+                    // `Enum.map(` / `table.insert(`: the qualified entry.
+                    stdlib::table(language).iter().find(|b| {
+                        b.kind == BuiltinKind::Function
+                            && b.name.rsplit(['.', ':']).next() == Some(name.as_str())
+                    })
+                })
+                .filter(|b| b.signature.contains('('))
+        {
+            found.push((true, b.signature.clone()));
+        }
         let Some((_, label)) = found.into_iter().next() else {
             return Value::Null;
         };
@@ -703,7 +884,37 @@ impl Server {
                 "sortText": format!("{sort}{}", d.name),
             })
         };
+        if member && let Some(class) = self.receiver_type(params, &receiver, line, &decls) {
+            // `maze.` where `maze` is a `Maze`, or `Maze::`: its members.
+            for m in self.class_members(language, &class) {
+                if m.name.starts_with(typed.as_str()) && seen.insert(m.name.clone()) {
+                    let kind = if m.kind == MemberKind::Field { 5 } else { 2 };
+                    items.push(json!({
+                        "label": m.name,
+                        "kind": kind,
+                        "detail": m.detail,
+                        "sortText": format!("0{}", m.name),
+                    }));
+                }
+            }
+            if !items.is_empty() {
+                return json!({"isIncomplete": false, "items": items});
+            }
+        }
         if member {
+            // Qualified builtins: `table.` → insert, remove, …
+            for b in stdlib::table(language) {
+                if let Some(rest) = b
+                    .name
+                    .strip_prefix(receiver.as_str())
+                    .and_then(|r| r.strip_prefix(['.', ':']))
+                    && !receiver.is_empty()
+                    && rest.starts_with(typed.as_str())
+                    && seen.insert(rest.to_owned())
+                {
+                    items.push(builtin_item(b, rest, "2"));
+                }
+            }
             // `self.` / `this.`: the class the caret is in comes first.
             if matches!(receiver.as_str(), "self" | "this" | "Self" | "super") {
                 let members = self.members(params);
@@ -757,6 +968,30 @@ impl Server {
                 break;
             }
         }
+        // Parameters and locals visible at the caret (PSI scopes).
+        if let Some(doc) = self.doc(params)
+            && let Some(at) = byte_of(&doc.text, line, character)
+        {
+            let file = doc.psi();
+            let at = at as u32;
+            for scope in PsiScope::at(&file, at).chain() {
+                for b in scope.bindings() {
+                    let Some(name) = file.name(b) else { continue };
+                    if file.range(b).end <= at.saturating_sub(typed.len() as u32)
+                        && name.starts_with(typed.as_str())
+                        && name != typed
+                        && seen.insert(name.to_owned())
+                    {
+                        items.push(json!({
+                            "label": name,
+                            "kind": 6,
+                            "detail": "local",
+                            "sortText": format!("0{name}"),
+                        }));
+                    }
+                }
+            }
+        }
         let local = intellisense::local_items(
             language,
             &text,
@@ -784,8 +1019,169 @@ impl Server {
                 }));
             }
         }
+        // Builtins and snippets of the language (compiled-in tables).
+        if !typed.is_empty() {
+            for b in stdlib::table(language) {
+                if items.len() >= 400 {
+                    break;
+                }
+                let label = b.name;
+                if !label.starts_with(typed.as_str()) {
+                    continue;
+                }
+                let key = if b.kind == BuiltinKind::Snippet {
+                    format!("snippet {label}")
+                } else {
+                    label.to_owned()
+                };
+                if seen.insert(key) {
+                    let sort = if b.kind == BuiltinKind::Snippet {
+                        "4"
+                    } else {
+                        "3"
+                    };
+                    items.push(builtin_item(b, label, sort));
+                }
+            }
+        }
         json!({"isIncomplete": false, "items": items})
     }
+
+    /// The class `receiver` (before `.` / `::`) stands for: itself when it
+    /// is a class of the project, else the project class named on the line
+    /// that declares it (`let m = Maze::new()`, `Maze m = new Maze()`,
+    /// `m: Maze`). `None` when it cannot be resolved.
+    fn receiver_type(
+        &self,
+        params: &Value,
+        receiver: &str,
+        line: usize,
+        decls: &ProjectDecls,
+    ) -> Option<String> {
+        if receiver.is_empty() || matches!(receiver, "self" | "this" | "Self" | "super") {
+            return None;
+        }
+        let is_class = |n: &str| {
+            decls
+                .iter()
+                .any(|(_, d)| d.kind == MemberKind::Class && d.name == n)
+        };
+        if is_class(receiver) {
+            return Some(receiver.to_owned());
+        }
+        let doc = self.doc(params)?;
+        // Where the receiver is bound: its local declaration, else the
+        // nearest earlier line that assigns it.
+        let col = doc
+            .text
+            .lines()
+            .nth(line)
+            .and_then(|l| ls_nav::find_word(l, receiver))
+            .map(|b| utf16_len(&doc.text.lines().nth(line).unwrap_or("")[..b]));
+        let decl_line = col
+            .and_then(|c| ls_nav::local_scope(doc.language, &doc.text, line, c))
+            .map(|(_, (l, _))| l)
+            .or_else(|| {
+                let lines: Vec<&str> = doc.text.lines().collect();
+                (0..line.min(lines.len())).rev().find(|&i| {
+                    ls_nav::find_word(lines[i], receiver).is_some()
+                        && (lines[i].contains('=') || lines[i].contains(':'))
+                })
+            })?;
+        let text = doc.text.lines().nth(decl_line)?;
+        let after = &text[ls_nav::find_word(text, receiver).map_or(0, |b| b + receiver.len())..];
+        let before = &text[..ls_nav::find_word(text, receiver).unwrap_or(0)];
+        // Type written after the name (`m: Maze`, `m = Maze.new`), then before it.
+        let words = |s: &str| -> Vec<String> {
+            s.split(|c: char| !intellisense::is_ident_char(c))
+                .filter(|w| !w.is_empty())
+                .map(str::to_owned)
+                .collect()
+        };
+        words(after)
+            .into_iter()
+            .chain(words(before).into_iter().rev())
+            .find(|w| is_class(w))
+    }
+
+    /// The members one level inside the project class `class`.
+    fn class_members(&mut self, language: Language, class: &str) -> Vec<outline::Member> {
+        for (_, lang, text, decls) in self.sources(language.server_family()) {
+            if !decls
+                .iter()
+                .any(|d| d.kind == MemberKind::Class && d.name == class)
+            {
+                continue;
+            }
+            let mut buffer = TextBuffer::from_text(&text);
+            let Some(syntax) = Syntax::new(lang, &mut buffer) else {
+                continue;
+            };
+            let members = outline::members(lang, &syntax, buffer.rope());
+            let Some(c) = members
+                .iter()
+                .find(|m| m.kind == MemberKind::Class && m.name == class)
+            else {
+                continue;
+            };
+            let (depth, from, to) = (c.depth, c.line, c.end_line);
+            let mut out: Vec<outline::Member> = members
+                .iter()
+                .filter(|m| {
+                    m.depth == depth + 1
+                        && m.line >= from
+                        && m.end_line <= to
+                        && m.kind != MemberKind::Class
+                })
+                .cloned()
+                .collect();
+            // Rust and Go: methods live in `impl Maze` blocks of the file.
+            for imp in members
+                .iter()
+                .filter(|m| m.kind == MemberKind::Class && m.name == class && m.line != from)
+            {
+                out.extend(
+                    members
+                        .iter()
+                        .filter(|m| {
+                            m.depth == imp.depth + 1
+                                && m.line > imp.line
+                                && m.end_line <= imp.end_line
+                                && m.kind != MemberKind::Class
+                        })
+                        .cloned(),
+                );
+            }
+            return out;
+        }
+        Vec::new()
+    }
+}
+
+/// A completion item for a builtin (`label` may be the unqualified part).
+fn builtin_item(b: &stdlib::Builtin, label: &str, sort: &str) -> Value {
+    let kind = match b.kind {
+        BuiltinKind::Keyword => 14,
+        BuiltinKind::Function => 3,
+        BuiltinKind::Type => 7,
+        BuiltinKind::Constant => 21,
+        BuiltinKind::Module => 9,
+        BuiltinKind::Snippet => 15,
+    };
+    let mut item = json!({
+        "label": label,
+        "kind": kind,
+        "detail": if b.kind == BuiltinKind::Snippet { b.doc } else { b.signature.as_str() },
+        "sortText": format!("{sort}{label}"),
+    });
+    if !b.doc.is_empty() && b.kind != BuiltinKind::Snippet {
+        item["documentation"] = json!(b.doc);
+    }
+    if b.kind == BuiltinKind::Snippet {
+        item["insertText"] = json!(b.signature);
+        item["insertTextFormat"] = json!(2);
+    }
+    item
 }
 
 fn initialize_result() -> Value {
@@ -802,6 +1198,7 @@ fn initialize_result() -> Value {
             "signatureHelpProvider": {"triggerCharacters": ["(", ","]},
             "documentHighlightProvider": true,
             "workspaceSymbolProvider": true,
+            "documentFormattingProvider": true,
         },
         "serverInfo": {"name": NAME, "version": env!("CARGO_PKG_VERSION")},
     })
@@ -826,6 +1223,96 @@ fn location(uri: &str, line: usize, start: usize, end: usize) -> Value {
         "uri": uri,
         "range": {"start": {"line": line, "character": start}, "end": {"line": line, "character": end}},
     })
+}
+
+/// A position field of a request (`line` / `character`).
+fn pos(params: &Value, key: &str) -> usize {
+    params
+        .pointer(&format!("/position/{key}"))
+        .and_then(Value::as_u64)
+        .unwrap_or(0) as usize
+}
+
+/// Byte offset of (`line`, UTF-16 `character`) in `text`.
+fn byte_of(text: &str, line: usize, character: usize) -> Option<usize> {
+    let mut start = 0;
+    for _ in 0..line {
+        start += text[start..].find('\n')? + 1;
+    }
+    let l = &text[start..text[start..].find('\n').map_or(text.len(), |e| start + e)];
+    let mut units = 0;
+    for (i, c) in l.char_indices() {
+        if units >= character {
+            return Some(start + i);
+        }
+        units += c.len_utf16();
+    }
+    Some(start + l.len())
+}
+
+/// (line, UTF-16 column) of byte offset `byte` in `text`.
+fn pos_of(text: &str, byte: usize) -> (usize, usize) {
+    let byte = (0..=byte.min(text.len()))
+        .rev()
+        .find(|b| text.is_char_boundary(*b))
+        .unwrap_or(0);
+    let head = &text[..byte];
+    let line = head.matches('\n').count();
+    let start = head.rfind('\n').map_or(0, |i| i + 1);
+    (line, utf16_len(&head[start..]))
+}
+
+/// The builtin named `word` (or the qualified one ending in it, such as
+/// `table.insert` for `insert` after `table.`).
+fn builtin_at(doc: &Doc, word: &str, params: &Value) -> Option<&'static stdlib::Builtin> {
+    if let Some(b) = stdlib::find(doc.language, word) {
+        return Some(b);
+    }
+    let line = doc.text.lines().nth(pos(params, "line"))?;
+    let end = byte_of(line, 0, pos(params, "character")).unwrap_or(line.len());
+    let tail = &line[end..];
+    let word_end = end
+        + tail
+            .find(|c: char| !intellisense::is_ident_char(c))
+            .unwrap_or(tail.len());
+    let head = &line[..word_end];
+    let start = head
+        .char_indices()
+        .rev()
+        .take_while(|(_, c)| intellisense::is_ident_char(*c) || *c == '.' || *c == ':' || *c == '@')
+        .last()
+        .map_or(word_end, |(i, _)| i);
+    let qualified = &line[start..word_end];
+    stdlib::find(doc.language, qualified)
+}
+
+/// PSI inspections (unused variables, unreachable code, …) as LSP
+/// diagnostics with source `daedalus`.
+fn inspection_diagnostics(doc: &Doc) -> Vec<Value> {
+    if doc.text.len() > 2 << 20 {
+        return Vec::new();
+    }
+    let file = doc.psi();
+    daedalus_psi_inspections::run(&file, &doc.text)
+        .into_iter()
+        .take(200)
+        .map(|p| {
+            let (sl, sc) = pos_of(&doc.text, p.range.start as usize);
+            let (el, ec) = pos_of(&doc.text, p.range.end as usize);
+            let severity = match p.severity {
+                daedalus_psi_inspections::Severity::Error => 1,
+                daedalus_psi_inspections::Severity::Warning => 2,
+                daedalus_psi_inspections::Severity::Info => 3,
+            };
+            json!({
+                "range": {"start": {"line": sl, "character": sc}, "end": {"line": el, "character": ec}},
+                "severity": severity,
+                "source": "daedalus",
+                "code": p.inspection,
+                "message": p.message,
+            })
+        })
+        .collect()
 }
 
 /// Parser errors as LSP errors (severity 1).
@@ -1194,16 +1681,16 @@ mod tests {
 
         let mut params = pos.clone();
         params["newName"] = json!("dig");
-        // A name used across files: refused with a reason, nothing edited
-        // (spelling-based matching would also rename unrelated `carve`s).
+        // A name used across files: renamed by spelling in every file
+        // (same-named locals of other functions are skipped).
         let out = &s.handle(&req(5, "textDocument/rename", params.clone()))[0];
-        assert!(out["result"].is_null(), "{out}");
+        let changes = &out["result"]["changes"];
         assert!(
-            out["error"]["message"]
-                .as_str()
-                .is_some_and(|m| m.contains("language server")),
+            changes[&a_uri].is_array() && changes[&b_uri].is_array(),
             "{out}"
         );
+        let in_b = changes[&b_uri].as_array().unwrap().len();
+        assert_eq!(in_b, b_text.matches("carve").count(), "{out}");
         // Not a name, or a keyword: refused.
         params["newName"] = json!("not valid");
         assert!(s.handle(&req(6, "textDocument/rename", params.clone()))[0]["error"].is_object());

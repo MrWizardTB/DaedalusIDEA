@@ -1,0 +1,77 @@
+# javascript: builtins for Daedalus LS (completion, hover, parameter info).
+kw	async
+kw	await
+kw	break
+kw	case
+kw	catch
+kw	class
+kw	const
+kw	continue
+kw	debugger
+kw	default
+kw	delete
+kw	do
+kw	else
+kw	export
+kw	extends
+kw	false
+kw	finally
+kw	for
+kw	function
+kw	if
+kw	import
+kw	in
+kw	instanceof
+kw	let
+kw	new
+kw	null
+kw	return
+kw	super
+kw	switch
+kw	this
+kw	throw
+kw	true
+kw	try
+kw	typeof
+kw	undefined
+kw	var
+kw	void
+kw	while
+kw	with
+kw	yield
+kw	of
+fn	console.log	console.log(...data)	Writes to the console.
+fn	console.error	console.error(...data)	Writes an error.
+fn	parseInt	parseInt(string, radix)	Parses an integer.
+fn	parseFloat	parseFloat(string)	Parses a number.
+fn	setTimeout	setTimeout(handler, timeout)	Runs handler later.
+fn	setInterval	setInterval(handler, timeout)	Runs handler repeatedly.
+fn	fetch	fetch(input, init)	Fetches a resource.
+fn	JSON.stringify	JSON.stringify(value)	A JSON string.
+fn	JSON.parse	JSON.parse(text)	Parses JSON.
+fn	map	map(callbackfn)	A new array of results.
+fn	filter	filter(predicate)	The matching elements.
+fn	reduce	reduce(callbackfn, initialValue)	Folds the array.
+fn	forEach	forEach(callbackfn)	Calls a function per element.
+fn	push	push(...items)	Appends elements.
+type	Array
+type	Object
+type	String
+type	Number
+type	Boolean
+type	Map
+type	Set
+type	Promise
+type	Date
+type	RegExp
+type	Error
+type	Math
+type	JSON
+const	undefined
+const	null
+const	true
+const	false
+const	NaN
+const	Infinity
+snip	fn	function ${1:name}(${2}) {\n  $0\n}	Function
+snip	af	(${1}) => {\n  $0\n}	Arrow function

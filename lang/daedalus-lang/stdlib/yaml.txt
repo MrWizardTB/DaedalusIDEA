@@ -1,0 +1,22 @@
+# yaml: builtins for Daedalus LS (completion, hover, parameter info).
+kw	true
+kw	false
+kw	null
+kw	yes
+kw	no
+kw	on
+kw	off
+type	!!str
+type	!!int
+type	!!float
+type	!!bool
+type	!!map
+type	!!seq
+type	!!null
+type	!!binary
+type	!!timestamp
+const	~
+const	.inf
+const	.nan
+snip	map	${1:key}:\n  ${2:child}: ${3:value}	Mapping
+snip	seq	${1:key}:\n  - ${2:item}	Sequence

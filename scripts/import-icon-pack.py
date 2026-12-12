@@ -4,9 +4,10 @@
 - Single-colour action icons replace the tinted `ui/` icons: their one colour
   becomes `currentColor`, so tinting (text colour, green Run, red errors…)
   and every theme keep working.
-- Full-colour icons (every `lang-*` badge, code symbols, browser/live view,
-  status) go to `pack/` as light/dark pairs, and `src/icons_pack.rs` is
+- Full-colour icons (code symbols, browser/live view, status) go to `pack/` as light/dark pairs, and `src/icons_pack.rs` is
   regenerated with the table `pair(name)` that `icons.rs` paints from.
+- The pack's `lang-*` badges are not imported: language logos come from the
+  Daedalus language logo pack (scripts/import-language-logos.py).
 
 Usage: scripts/import-icon-pack.py <icons dir>
        (e.g. ~/Desktop/daedalus-iconspack/icons)
@@ -31,7 +32,7 @@ MONO = {
     "terminal": "terminal", "test-root": "test-folder", "copy": "copy",
     "stop": "stop", "rerun": "rerun",
 }
-# Full-colour, kept as light/dark pairs in pack/ (plus every lang-*).
+# Full-colour, kept as light/dark pairs in pack/.
 COLOUR = ["class", "method", "field", "enum", "interface", "variable",
           "live-view", "browser", "error", "warning", "info", "success",
           "config-file", "text-file", "markdown-file", "excluded-folder", "resources-root"]
@@ -61,8 +62,7 @@ def main(src: Path) -> None:
     if pack.exists():
         shutil.rmtree(pack)
     pack.mkdir()
-    names = sorted({f.stem for f in src.glob("lang-*.svg") if not f.stem.endswith("_dark")})
-    names += COLOUR
+    names = list(COLOUR)
     for name in names:
         for suffix in ("", "_dark"):
             f = src / f"{name}{suffix}.svg"
@@ -81,7 +81,7 @@ macro_rules! p {{
     }};
 }}
 
-/// Every pair's name (`lang-rust`, `class`, `live-view`…).
+/// Every pair's name (`class`, `live-view`…).
 #[cfg(test)]
 pub(crate) const NAMES: &[&str] = &[
 {chr(10).join(f'    "{n}",' for n in names)}

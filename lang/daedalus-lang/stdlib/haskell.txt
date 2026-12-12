@@ -1,0 +1,82 @@
+# haskell: builtins for Daedalus LS (completion, hover, parameter info).
+kw	case
+kw	class
+kw	data
+kw	default
+kw	deriving
+kw	do
+kw	else
+kw	family
+kw	forall
+kw	foreign
+kw	hiding
+kw	if
+kw	import
+kw	in
+kw	infix
+kw	infixl
+kw	infixr
+kw	instance
+kw	let
+kw	mdo
+kw	module
+kw	newtype
+kw	of
+kw	proc
+kw	qualified
+kw	rec
+kw	then
+kw	type
+kw	where
+fn	putStrLn	putStrLn :: String -> IO ()	Writes a line to standard output.
+fn	print	print :: Show a => a -> IO ()	Writes show of a value.
+fn	getLine	getLine :: IO String	Reads a line.
+fn	map	map :: (a -> b) -> [a] -> [b]	Applies a function to each element.
+fn	filter	filter :: (a -> Bool) -> [a] -> [a]	The elements that satisfy the predicate.
+fn	foldr	foldr :: (a -> b -> b) -> b -> t a -> b	Right fold.
+fn	foldl	foldl :: (b -> a -> b) -> b -> t a -> b	Left fold.
+fn	length	length :: t a -> Int	Number of elements.
+fn	show	show :: Show a => a -> String	A string for a value.
+fn	read	read :: Read a => String -> a	Parses a value.
+fn	return	return :: Monad m => a -> m a	Wraps a value.
+fn	pure	pure :: Applicative f => a -> f a	Wraps a value.
+fn	fmap	fmap :: Functor f => (a -> b) -> f a -> f b	Maps over a functor.
+fn	head	head :: [a] -> a	The first element.
+fn	tail	tail :: [a] -> [a]	All but the first.
+fn	zip	zip :: [a] -> [b] -> [(a, b)]	Pairs elements.
+fn	concat	concat :: t [a] -> [a]	Joins lists.
+fn	mapM_	mapM_ :: (a -> m b) -> t a -> m ()	Runs an action per element.
+fn	maybe	maybe :: b -> (a -> b) -> Maybe a -> b	Case analysis for Maybe.
+fn	error	error :: String -> a	Stops with a message.
+type	Int
+type	Integer
+type	Double
+type	Float
+type	Bool
+type	Char
+type	String
+type	Maybe
+type	Either
+type	IO
+type	Ordering
+type	Show
+type	Eq
+type	Ord
+type	Num
+type	Functor
+type	Applicative
+type	Monad
+type	Foldable
+type	Traversable
+const	True
+const	False
+const	Nothing
+const	Just
+const	Left
+const	Right
+const	LT
+const	EQ
+const	GT
+const	otherwise
+snip	main	main :: IO ()\nmain = do\n  $0	main
+snip	data	data ${1:Name} = ${1:Name}\n  { ${2:field} :: ${3:Int}\n  }	Record

@@ -39,6 +39,8 @@ pub struct AppearanceConfig {
     /// JetBrains Mono.
     pub ui_font: String,
     pub editor_font: String,
+    /// The startup splash (product mark, languages, progress).
+    pub show_splash: bool,
 }
 
 impl Default for AppearanceConfig {
@@ -48,6 +50,7 @@ impl Default for AppearanceConfig {
             theme: DEFAULT_THEME.into(),
             ui_font: String::new(),
             editor_font: String::new(),
+            show_splash: true,
         }
     }
 }
@@ -228,6 +231,9 @@ pub struct LspConfig {
     /// Language (display name) → server program tried first:
     /// `"Python" = "pylsp"`. Missing languages use the built-in order.
     pub preferred: std::collections::BTreeMap<String, String>,
+    /// Settings › Language Servers › Advanced: "Use a server already on
+    /// PATH". Off: Daedalus LS serves everything and `preferred` is unused.
+    pub use_path_servers: bool,
 }
 
 impl LspConfig {
@@ -244,6 +250,10 @@ impl LspConfig {
 #[serde(default)]
 pub struct DatabaseConfig {
     pub mysql: Vec<crate::mysql::MySqlConn>,
+    /// PostgreSQL connections (a password variable name, never a password).
+    pub postgres: Vec<crate::postgres::PgConn>,
+    /// SQLite files opened by hand (outside the project).
+    pub sqlite: Vec<PathBuf>,
 }
 
 /// File › New Project choices remembered for next time.

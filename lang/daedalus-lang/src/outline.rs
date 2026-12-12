@@ -119,6 +119,242 @@ fn kind_of(lang: Language, kind: &str) -> Option<MemberKind> {
     })
 }
 
+/// The declaration `node` makes, with its name node.
+fn decl_of<'a>(lang: Language, node: Node<'a>, rope: &Rope) -> Option<(MemberKind, Node<'a>)> {
+    match crate::syntax::extra_grammar_id(lang) {
+        Some(id) if id != "php" => extra_decl(id, node, rope),
+        _ => Some((kind_of(lang, node.kind())?, name_node(node)?)),
+    }
+}
+
+/// The `n`th named child of `node` of kind `kind`.
+fn child_of_kind<'a>(node: Node<'a>, kind: &str) -> Option<Node<'a>> {
+    let mut c = node.walk();
+    node.named_children(&mut c).find(|n| n.kind() == kind)
+}
+
+/// Declarations of the grammars bundled for server-only languages
+/// (Daedalus LS 2.0): C#, Ruby, Swift, Dart, SQL, YAML, Lua, Zig, Haskell,
+/// Elixir, OCaml and Clojure. Elixir and Clojure declare with calls
+/// (`def carve(x)`, `(defn carve [x])`), so their head word decides.
+fn extra_decl<'a>(id: &str, node: Node<'a>, rope: &Rope) -> Option<(MemberKind, Node<'a>)> {
+    use MemberKind::*;
+    let k = node.kind();
+    let named = |kind| Some((kind, name_node(node)?));
+    match id {
+        "csharp" => match k {
+            "class_declaration"
+            | "struct_declaration"
+            | "interface_declaration"
+            | "enum_declaration"
+            | "record_declaration"
+            | "namespace_declaration"
+            | "file_scoped_namespace_declaration" => named(Class),
+            "method_declaration"
+            | "constructor_declaration"
+            | "destructor_declaration"
+            | "local_function_statement"
+            | "operator_declaration" => named(Function),
+            "field_declaration"
+            | "property_declaration"
+            | "enum_member_declaration"
+            | "event_declaration" => named(Field),
+            _ => None,
+        },
+        "ruby" => match k {
+            "class" | "module" => named(Class),
+            "method" | "singleton_method" => named(Function),
+            _ => None,
+        },
+        "swift" => match k {
+            "class_declaration" | "protocol_declaration" | "typealias_declaration" => named(Class),
+            "function_declaration" | "protocol_function_declaration" | "init_declaration" => {
+                named(Function)
+            }
+            "property_declaration" | "protocol_property_declaration" | "enum_entry" => {
+                let n = node.child_by_field_name("name")?;
+                let n = child_of_kind(n, "simple_identifier").unwrap_or(n);
+                Some((Field, n))
+            }
+            _ => None,
+        },
+        "dart" => match k {
+            "class_declaration"
+            | "enum_declaration"
+            | "mixin_declaration"
+            | "extension_declaration"
+            | "extension_type_declaration" => named(Class),
+            "method_declaration"
+            | "function_signature"
+            | "getter_signature"
+            | "setter_signature"
+            | "constructor_signature"
+            | "factory_constructor_signature" => named(Function),
+            "initialized_identifier" | "static_final_declaration" | "enum_constant" => named(Field),
+            _ => None,
+        },
+        "sql" => match k {
+            "create_table" | "create_view" | "create_materialized_view" | "create_type" => {
+                let r = child_of_kind(node, "object_reference")?;
+                Some((Class, r.child_by_field_name("name").unwrap_or(r)))
+            }
+            "create_function" | "create_procedure" => {
+                let r = child_of_kind(node, "object_reference")?;
+                Some((Function, r.child_by_field_name("name").unwrap_or(r)))
+            }
+            "column_definition" => named(Field),
+            _ => None,
+        },
+        "yaml" => match k {
+            "block_mapping_pair" | "flow_pair" => Some((Field, node.child_by_field_name("key")?)),
+            _ => None,
+        },
+        "lua" => match k {
+            "function_declaration" => {
+                let n = node.child_by_field_name("name")?;
+                // `function M.run()` / `function M:run()`: the last part.
+                let n = n
+                    .child_by_field_name("field")
+                    .or_else(|| n.child_by_field_name("method"))
+                    .unwrap_or(n);
+                Some((Function, n))
+            }
+            "variable_declaration" => {
+                let list = child_of_kind(node, "assignment_statement")
+                    .and_then(|a| child_of_kind(a, "variable_list"))
+                    .or_else(|| child_of_kind(node, "variable_list"))?;
+                Some((Field, child_of_kind(list, "identifier")?))
+            }
+            _ => None,
+        },
+        "zig" => match k {
+            "function_declaration" | "test_declaration" => named(Function),
+            "container_field" => named(Field),
+            "variable_declaration" => {
+                let name = child_of_kind(node, "identifier")?;
+                let container = [
+                    "struct_declaration",
+                    "enum_declaration",
+                    "union_declaration",
+                    "opaque_declaration",
+                    "error_set_declaration",
+                ]
+                .iter()
+                .any(|c| child_of_kind(node, c).is_some());
+                Some((if container { Class } else { Field }, name))
+            }
+            _ => None,
+        },
+        "haskell" => match k {
+            "data_type" | "newtype" | "class" | "type_synonym" | "type_family" => named(Class),
+            // `carve :: Int -> Int` declares; its equations below do not
+            // (so hover shows the type and the doc above it).
+            "signature" | "function" | "bind"
+                if !node.parent().is_some_and(|p| {
+                    matches!(
+                        p.kind(),
+                        "declarations" | "class_declarations" | "instance_declarations"
+                    )
+                }) =>
+            {
+                None
+            }
+            "signature" => named(Function),
+            "function" | "bind" => {
+                let name = node.child_by_field_name("name")?;
+                let mut prev = node.prev_named_sibling();
+                while let Some(p) = prev {
+                    match p.kind() {
+                        "signature" => {
+                            let same = p
+                                .child_by_field_name("name")
+                                .is_some_and(|n| text(rope, n) == text(rope, name));
+                            return (!same).then_some((Function, name));
+                        }
+                        "function" | "bind" => prev = p.prev_named_sibling(),
+                        _ => break,
+                    }
+                }
+                Some((Function, name))
+            }
+            "field" => {
+                let n = node.child_by_field_name("name")?;
+                Some((Field, child_of_kind(n, "variable").unwrap_or(n)))
+            }
+            _ => None,
+        },
+        "elixir" => {
+            if k != "call" {
+                return None;
+            }
+            let head = text(rope, node.child_by_field_name("target")?);
+            let kind = match head.as_str() {
+                "defmodule" | "defprotocol" | "defimpl" | "defstruct" | "defexception" => Class,
+                "def" | "defp" | "defmacro" | "defmacrop" | "defguard" | "defguardp"
+                | "defdelegate" => Function,
+                _ => return None,
+            };
+            let args = child_of_kind(node, "arguments")?;
+            let mut first = args.named_child(0)?;
+            // `def carve(x) when …`: the call left of `when`.
+            if first.kind() == "binary_operator" {
+                first = first.child_by_field_name("left")?;
+            }
+            let name = match first.kind() {
+                "call" => first.child_by_field_name("target")?,
+                _ => first,
+            };
+            Some((kind, name))
+        }
+        "ocaml" => match k {
+            "type_binding" | "module_binding" | "class_binding" | "module_type_definition" => {
+                let n = node.child_by_field_name("name").or_else(|| {
+                    let mut c = node.walk();
+                    node.named_children(&mut c)
+                        .find(|n| n.kind().ends_with("_name") || n.kind() == "type_constructor")
+                })?;
+                Some((Class, n))
+            }
+            "let_binding" => {
+                let n = node.child_by_field_name("pattern")?;
+                if n.kind() != "value_name" {
+                    return None;
+                }
+                let fun = child_of_kind(node, "parameter").is_some()
+                    || node.child_by_field_name("body").is_some_and(|b| {
+                        b.kind() == "fun_expression" || b.kind() == "function_expression"
+                    });
+                Some((if fun { Function } else { Field }, n))
+            }
+            "external" | "value_specification" => {
+                Some((Function, child_of_kind(node, "value_name")?))
+            }
+            _ => None,
+        },
+        "clojure" => {
+            if k != "list_lit" {
+                return None;
+            }
+            let mut c = node.walk();
+            let mut syms = node
+                .children_by_field_name("value", &mut c)
+                .filter(|n| n.kind() == "sym_lit");
+            let head = syms.next()?;
+            let kind = match text(rope, head).as_str() {
+                "ns" | "defrecord" | "deftype" | "defprotocol" | "definterface" | "defstruct" => {
+                    Class
+                }
+                "defn" | "defn-" | "defmacro" | "defmulti" | "defmethod" => Function,
+                "def" | "defonce" => Field,
+                _ => return None,
+            };
+            let name = syms.next()?;
+            Some((kind, name.child_by_field_name("name").unwrap_or(name)))
+        }
+        _ => None,
+    }
+}
+
 fn text(rope: &Rope, n: Node<'_>) -> String {
     let r = n.byte_range();
     if r.end > rope.len_bytes() {
@@ -249,6 +485,7 @@ const MODIFIERS: &[&str] = &[
     "func",
     "def",
     "function",
+    "local",
 ];
 
 fn strip_modifiers(s: &str) -> String {
@@ -269,6 +506,18 @@ fn describe(
     let start = name.start_byte().saturating_sub(node.start_byte());
     let start = start.min(full.len());
     let (before, from_name) = full.split_at(start);
+    // Bundled server-only grammars: the header is the name's line
+    // (`def carve(depth) do`, `function carve(depth)`).
+    let from_name = if crate::syntax::extra_grammar_id(lang).is_some_and(|i| i != "php") {
+        from_name
+            .lines()
+            .next()
+            .unwrap_or("")
+            .trim_end()
+            .trim_end_matches(" do")
+    } else {
+        from_name
+    };
     let name_text = text(rope, name);
     match kind {
         MemberKind::Class => {
@@ -333,9 +582,8 @@ pub fn members(lang: Language, syntax: &Syntax, rope: &Rope) -> Vec<Member> {
     let mut stack: Vec<(Node<'_>, usize)> = vec![(tree.root_node(), 0)];
     while let Some((node, depth)) = stack.pop() {
         let mut child_depth = depth;
-        if let Some(kind) = kind_of(lang, node.kind())
-            && let Some(name) = name_node(node)
-        {
+        let decl = decl_of(lang, node, rope);
+        if let Some((kind, name)) = decl {
             let name_text = text(rope, name);
             // `struct x;` mentions a type; only bodies declare one (C/C++).
             let c_forward = matches!(
@@ -357,7 +605,9 @@ pub fn members(lang: Language, syntax: &Syntax, rope: &Rope) -> Vec<Member> {
             }
         }
         // Fields and locals inside function bodies are not members.
-        if kind_of(lang, node.kind()) == Some(MemberKind::Function) {
+        if decl.is_some_and(|(k, _)| k == MemberKind::Function)
+            || kind_of(lang, node.kind()) == Some(MemberKind::Function)
+        {
             continue;
         }
         let mut c = node.walk();

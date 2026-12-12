@@ -15,7 +15,7 @@ the languages, highlighting and tools of Data.
 - XML
 - Markdown
 
-Every language is served by **Daedalus Basic**, the built-in language server:
+Every language is served by **Daedalus LS**, the built-in language server:
 outline, completion with signatures, go to definition, hover with doc
 comments, Find Usages, Rename Symbol (scope-aware), parameter info and
 syntax errors. A server you installed yourself is used when it only reads

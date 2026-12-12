@@ -10,9 +10,9 @@ pub use daedalus_lang::{
     lexical, ls_nav, more_languages, outline, project, servers, shared_plugins, starters, syntax,
 };
 pub use daedalus_services::{
-    build, config, dap, database, dev_tools, doctor, live_edit, ls_server, lsp, mysql, new_project,
-    ordered_console, passive_vfs, run, server_registry, settings, structure, supervisor, terminal,
-    themes, toolchains, updates, vcs, website, welcome,
+    build, config, dap, database, dev_tools, doctor, embedded, live_edit, ls_server, lsp, mysql,
+    new_project, ordered_console, passive_vfs, postgres, run, server_registry, settings, structure,
+    supervisor, terminal, themes, toolchains, updates, vcs, website, welcome,
 };
 
 #[cfg(feature = "academy")]
@@ -27,6 +27,7 @@ pub mod command;
 pub mod db_ui;
 pub mod debug_state;
 pub mod doctor_state;
+pub mod embedded_state;
 pub mod git_ui;
 pub mod gradle;
 pub mod history_state;
@@ -38,8 +39,10 @@ pub mod profiler;
 pub mod psi_search;
 pub mod psi_state;
 pub mod refactor_state;
+pub mod repl_state;
 pub mod scratch;
 pub mod search;
+pub mod splash_state;
 pub mod state;
 pub mod text_ops;
 pub mod update_state;
