@@ -98,7 +98,7 @@ pub struct PluginDef {
     pub install: &'static str,
     /// What to do when there is no install command (or in addition to it).
     pub note: &'static str,
-    /// Badge: a `languages/` icon stem, or empty for the plugin icon.
+    /// Badge: a language logo name (`rust`, `csharp`; the UI's `lang_logos`), or empty for the plugin icon.
     pub badge: &'static str,
 }
 
