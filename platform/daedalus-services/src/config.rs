@@ -244,6 +244,10 @@ impl LspConfig {
 #[serde(default)]
 pub struct DatabaseConfig {
     pub mysql: Vec<crate::mysql::MySqlConn>,
+    /// PostgreSQL connections (a password variable name, never a password).
+    pub postgres: Vec<crate::postgres::PgConn>,
+    /// SQLite files opened by hand (outside the project).
+    pub sqlite: Vec<PathBuf>,
 }
 
 /// File › New Project choices remembered for next time.

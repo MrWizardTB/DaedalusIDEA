@@ -61,6 +61,8 @@ pub struct DaedalusApp {
     /// Commands sent back by one-off background jobs (project creation,
     /// SDK probing).
     jobs_tx: Sender<Command>,
+    /// The Serial Monitor's open port.
+    serial: Option<crate::serial::SerialHandle>,
     jobs_rx: Receiver<Command>,
     /// Large files read and parsed in the background (`Command::LoadFile`).
     loaded_tx: Sender<LoadedFile>,
@@ -205,6 +207,7 @@ impl DaedalusApp {
             vcs_inflight: false,
             vcs_again: None,
             sampler: None,
+            serial: None,
             debugger: None,
             debug_pending: None,
         }
@@ -1137,6 +1140,43 @@ impl DaedalusApp {
                 });
                 if let Err(e) = started {
                     self.bus.push(Command::GradleTasksLoaded(Err(e)));
+                }
+            }
+            Command::SerialOpen { port, baud } => {
+                self.serial = None;
+                match crate::serial::SerialHandle::start(
+                    port,
+                    baud,
+                    self.jobs_tx.clone(),
+                    ctx.clone(),
+                ) {
+                    Ok(h) => self.serial = Some(h),
+                    Err(e) => self.bus.push(Command::SerialOpened(Err(e))),
+                }
+            }
+            Command::SerialWrite(bytes) => {
+                let r = match &self.serial {
+                    Some(h) => h.write(&bytes),
+                    None => Err("The port is not open".into()),
+                };
+                if let Err(e) = r {
+                    self.state.report(format!("Serial: {e}"), true);
+                }
+            }
+            Command::SerialClose => {
+                // Dropping the handle stops the reader, which reports
+                // SerialClosed; with no handle, report it here.
+                if self.serial.take().is_none() {
+                    self.bus.push(Command::SerialClosed(None));
+                }
+            }
+            Command::LoadMemoryMap { file, map } => {
+                let started = self.spawn_job(ctx, "memory-map", move |send| {
+                    let r = daedalus_core::embedded::load_report(&file, map.as_deref());
+                    send(Command::MemoryMapLoaded(Box::new(r)));
+                });
+                if let Err(e) = started {
+                    self.bus.push(Command::MemoryMapLoaded(Box::new(Err(e))));
                 }
             }
             Command::DbLoad(target) => {

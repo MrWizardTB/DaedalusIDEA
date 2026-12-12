@@ -137,6 +137,8 @@ pub fn show(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
             // The lesson sits beside the code: wide enough for theory.
             WindowId::Academy => ("right_tool_academy", 520.0),
             WindowId::Ai => ("right_tool_ai", 420.0),
+            WindowId::MemoryMap => ("right_tool_memory_map", 460.0),
+            WindowId::Flash => ("right_tool_flash", 400.0),
             _ => ("right_tool", 380.0),
         };
         Panel::right(id)
@@ -153,6 +155,8 @@ pub fn show(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
                 #[cfg(feature = "academy")]
                 WindowId::Academy => windows::academy::show(ui, state, bus),
                 WindowId::Ai => windows::ai::show(ui, state, bus),
+                WindowId::MemoryMap => windows::embedded::memory_map(ui, state, bus),
+                WindowId::Flash => windows::embedded::flash(ui, state, bus),
                 _ => {}
             });
     }
@@ -384,6 +388,8 @@ fn right_strip(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
             WindowId::Website,
             WindowId::Academy,
             WindowId::Ai,
+            WindowId::MemoryMap,
+            WindowId::Flash,
         ]
         .into_iter()
         .filter(|w| state.tool_window_relevant(*w))
@@ -816,6 +822,7 @@ fn bottom_tool(ui: &mut Ui, state: &AppState, bus: &mut CommandBus, active: Wind
         WindowId::Problems,
         WindowId::Terminal,
         WindowId::Profiler,
+        WindowId::SerialMonitor,
     ];
     tabs.retain(|w| w.in_edition());
     if !tabs.contains(&active) {
@@ -930,6 +937,7 @@ fn bottom_tool(ui: &mut Ui, state: &AppState, bus: &mut CommandBus, active: Wind
         WindowId::Problems => windows::problems::body(ui, state, bus),
         WindowId::Usages => windows::usages::body(ui, state, bus),
         WindowId::LocalHistory => windows::local_history::body(ui, state, bus),
+        WindowId::SerialMonitor => windows::embedded::serial_monitor(ui, state, bus),
         WindowId::Profiler => windows::profiler::body(ui, state, bus),
         WindowId::Debugger => windows::debugger::body(ui, state, bus),
         _ => {}

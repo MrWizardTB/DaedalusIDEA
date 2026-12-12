@@ -60,6 +60,13 @@ pub enum WindowId {
     /// Which tools this edition needs, which are installed, how to get the
     /// rest (dialog; every edition).
     Doctor,
+    /// Embedded: read and write a serial port (bottom).
+    SerialMonitor,
+    /// Embedded: FLASH / RAM use of a firmware image (right).
+    MemoryMap,
+    /// Embedded: flash a board with arduino-cli, esptool, st-flash,
+    /// probe-rs or picotool (right).
+    Flash,
 }
 
 /// Where a window is shown.
@@ -115,6 +122,7 @@ impl WindowId {
             Self::Database if !cfg!(feature = "database") => return false,
             Self::Database => "database",
             Self::Website => "website",
+            Self::SerialMonitor | Self::MemoryMap | Self::Flash => "embedded",
             // Compiled in only with the `academy` feature (edition-academy).
             Self::Academy if !cfg!(feature = "academy") => return false,
             Self::Academy => "academy",
@@ -123,7 +131,7 @@ impl WindowId {
         crate::edition::tool_window_mounted(key)
     }
 
-    pub const ALL: [Self; 27] = [
+    pub const ALL: [Self; 30] = [
         Self::Welcome,
         Self::NewProject,
         Self::Settings,
@@ -151,6 +159,9 @@ impl WindowId {
         Self::LocalHistory,
         Self::Ai,
         Self::Doctor,
+        Self::SerialMonitor,
+        Self::MemoryMap,
+        Self::Flash,
     ];
 
     pub fn title(self) -> &'static str {
@@ -182,6 +193,9 @@ impl WindowId {
             Self::LocalHistory => "Local History",
             Self::Ai => "AI Assistant",
             Self::Doctor => "Doctor",
+            Self::SerialMonitor => "Serial Monitor",
+            Self::MemoryMap => "Memory Map",
+            Self::Flash => "Flash",
         }
     }
 
@@ -205,14 +219,17 @@ impl WindowId {
             | Self::Debugger
             | Self::Profiler
             | Self::Usages
-            | Self::LocalHistory => Placement::Bottom,
+            | Self::LocalHistory
+            | Self::SerialMonitor => Placement::Bottom,
             Self::Gradle
             | Self::Maven
             | Self::Cargo
             | Self::Database
             | Self::Website
             | Self::Academy
-            | Self::Ai => Placement::Right,
+            | Self::Ai
+            | Self::MemoryMap
+            | Self::Flash => Placement::Right,
         }
     }
 
@@ -239,7 +256,10 @@ impl WindowId {
             | Self::Academy
             | Self::LocalHistory
             | Self::Ai
-            | Self::Doctor => 8,
+            | Self::Doctor
+            | Self::SerialMonitor
+            | Self::MemoryMap
+            | Self::Flash => 8,
         }
     }
 }
@@ -379,12 +399,39 @@ pub enum DbAction {
     AddMySql,
     /// Forget a saved MySQL connection.
     RemoveMySql(crate::mysql::MySqlConn),
+    /// Show or hide the New PostgreSQL connection form.
+    TogglePostgresForm,
+    SetPostgresForm(crate::postgres::PgConn),
+    /// Add the form's connection, save it (without password) and open it.
+    AddPostgres,
+    RemovePostgres(crate::postgres::PgConn),
+    /// Show or hide the Open SQLite file form.
+    ToggleSqliteForm,
+    SetSqliteForm(String),
+    AddSqlite,
+    /// Forget a SQLite file added by hand.
+    RemoveSqlite(std::path::PathBuf),
+    /// Session password for the open MySQL / PostgreSQL connection.
+    SetPassword(String),
     Refresh,
+    /// Open or close a tree node (`Table::key()` or `schema:<name>`).
     ToggleTable(String),
     SetSql(String),
     /// Double-click a table: SELECT * FROM it.
-    QueryTable(String),
+    QueryTable {
+        schema: String,
+        name: String,
+    },
+    /// Run the whole console.
     Run,
+    /// Ctrl+Enter: run the statement at this char offset of the console.
+    RunAt(usize),
+    /// Sort the result grid by a column (again: descending).
+    Sort(usize),
+    ToggleHistory,
+    /// Put a history entry back into the console.
+    UseHistory(usize),
+    ClearHistory,
 }
 
 /// Structure tool window controls.
@@ -781,6 +828,30 @@ pub enum Command {
     Plugin(PluginAction),
     /// Website tool window.
     Website(crate::website_state::WebsiteAction),
+    /// Serial Monitor, Memory Map and Flash (Embedded edition).
+    Embedded(crate::embedded_state::EmbeddedAction),
+    /// Configure and open a serial port; the app reads it on a thread
+    /// (effect for the app layer).
+    SerialOpen {
+        port: String,
+        baud: u32,
+    },
+    /// `Ok(port)` once open.
+    SerialOpened(Result<String, String>),
+    /// Bytes read from the open port.
+    SerialData(Vec<u8>),
+    /// Write to the open port (effect for the app layer).
+    SerialWrite(Vec<u8>),
+    /// Close the port (effect for the app layer).
+    SerialClose,
+    /// The port closed: by the user (`None`) or an error.
+    SerialClosed(Option<String>),
+    /// Read sections of an ELF or linker map (effect for the app layer).
+    LoadMemoryMap {
+        file: PathBuf,
+        map: Option<PathBuf>,
+    },
+    MemoryMapLoaded(Box<Result<crate::embedded::MemReport, String>>),
     /// Daedalus Academy (edition-academy only).
     #[cfg(feature = "academy")]
     Academy(crate::academy_state::AcademyAction),

@@ -1,7 +1,9 @@
-//! Databases for the Database tool window: SQLite files in the project
-//! (rusqlite, SQLite compiled in) and MySQL / MariaDB servers (through
-//! their command-line client, see [`crate::mysql`]): finding them, reading
-//! the schema, and running SQL with a row limit.
+//! Databases for the Database tool window: SQLite files (rusqlite, SQLite
+//! compiled in), MySQL / MariaDB servers (their command-line client, see
+//! [`crate::mysql`]) and PostgreSQL (`psql`, see [`crate::postgres`]):
+//! finding them, reading the schema, and running SQL with a row limit.
+//! Also the console's helpers: the statement at the caret, sorting, and
+//! copying results as CSV or Markdown.
 
 use std::path::{Path, PathBuf};
 #[cfg(feature = "database")]
@@ -23,12 +25,34 @@ pub struct Column {
     pub not_null: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Index {
+    pub name: String,
+    /// `a, b` in key order.
+    pub columns: String,
+    pub unique: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Table {
+    /// Namespace (PostgreSQL schema); empty for SQLite and MySQL.
+    pub schema: String,
     pub name: String,
     pub view: bool,
     pub columns: Vec<Column>,
+    pub indexes: Vec<Index>,
     pub rows: Option<u64>,
+}
+
+impl Table {
+    /// `schema.name`, or `name` without a schema (tree and expand keys).
+    pub fn key(&self) -> String {
+        if self.schema.is_empty() {
+            self.name.clone()
+        } else {
+            format!("{}.{}", self.schema, self.name)
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -55,6 +79,7 @@ pub struct QueryResult {
 pub enum DbTarget {
     Sqlite(PathBuf),
     MySql(crate::mysql::MySqlConn),
+    Postgres(crate::postgres::PgConn),
 }
 
 impl DbTarget {
@@ -64,25 +89,45 @@ impl DbTarget {
         match self {
             Self::Sqlite(p) => p.strip_prefix(root).unwrap_or(p).display().to_string(),
             Self::MySql(c) => c.label(),
+            Self::Postgres(c) => c.label(),
+        }
+    }
+
+    /// Engine name for the connection list.
+    pub fn engine(&self) -> &'static str {
+        match self {
+            Self::Sqlite(_) => "SQLite",
+            Self::MySql(_) => "MySQL",
+            Self::Postgres(_) => "PostgreSQL",
         }
     }
 
     /// `SELECT * FROM <table> LIMIT 100;`, quoted for this engine.
-    pub fn select_all(&self, table: &str) -> String {
+    pub fn select_all(&self, schema: &str, table: &str) -> String {
         match self {
             Self::Sqlite(_) => format!(
                 "SELECT * FROM \"{}\" LIMIT 100;",
                 table.replace('"', "\"\"")
             ),
             Self::MySql(_) => crate::mysql::select_all(table),
+            Self::Postgres(_) => crate::postgres::select_all(schema, table),
         }
     }
 }
 
-/// SQLite files under `root`, then the `.env` connection and `saved` ones.
-pub fn targets(root: &Path, saved: &[crate::mysql::MySqlConn]) -> Vec<DbTarget> {
-    let mut out: Vec<DbTarget> = find(root).into_iter().map(DbTarget::Sqlite).collect();
-    let env = crate::mysql::from_env(root);
+/// SQLite files under `root` and the ones added by hand, then the `.env`
+/// connection and the saved MySQL and PostgreSQL ones.
+pub fn targets(root: Option<&Path>, cfg: &crate::config::DatabaseConfig) -> Vec<DbTarget> {
+    let mut out: Vec<DbTarget> = root
+        .map(find)
+        .unwrap_or_default()
+        .into_iter()
+        .chain(cfg.sqlite.iter().filter(|p| p.is_file()).cloned())
+        .map(DbTarget::Sqlite)
+        .collect();
+    out.dedup();
+    let saved = &cfg.mysql;
+    let env = root.and_then(crate::mysql::from_env);
     if let Some(c) = &env {
         out.push(DbTarget::MySql(c.clone()));
     }
@@ -91,6 +136,7 @@ pub fn targets(root: &Path, saved: &[crate::mysql::MySqlConn]) -> Vec<DbTarget> 
             out.push(DbTarget::MySql(c.clone()));
         }
     }
+    out.extend(cfg.postgres.iter().cloned().map(DbTarget::Postgres));
     out
 }
 
@@ -98,6 +144,7 @@ pub fn schema(target: &DbTarget) -> Result<Schema, String> {
     match target {
         DbTarget::Sqlite(p) => sqlite_schema(p),
         DbTarget::MySql(c) => crate::mysql::schema(c),
+        DbTarget::Postgres(c) => crate::postgres::schema(c),
     }
 }
 
@@ -105,6 +152,7 @@ pub fn run(target: &DbTarget, sql: &str) -> Result<QueryResult, String> {
     match target {
         DbTarget::Sqlite(p) => sqlite_run(p, sql),
         DbTarget::MySql(c) => crate::mysql::run(c, sql),
+        DbTarget::Postgres(c) => crate::postgres::run(c, sql),
     }
 }
 
@@ -216,10 +264,35 @@ pub fn sqlite_schema(path: &Path) -> Result<Schema, String> {
                 .map(|n| n as u64)
             })
             .flatten();
+        let mut indexes = Vec::new();
+        if let Ok(mut il) = conn.prepare(&format!("pragma index_list({})", quote_ident(&name))) {
+            let list: Vec<(String, bool)> = il
+                .query_map([], |r| {
+                    Ok((r.get::<_, String>(1)?, r.get::<_, i64>(2)? != 0))
+                })
+                .map(|m| m.flatten().collect())
+                .unwrap_or_default();
+            for (iname, unique) in list {
+                let cols: Vec<String> = conn
+                    .prepare(&format!("pragma index_info({})", quote_ident(&iname)))
+                    .and_then(|mut s| {
+                        s.query_map([], |r| r.get::<_, Option<String>>(2))
+                            .map(|m| m.flatten().flatten().collect())
+                    })
+                    .unwrap_or_default();
+                indexes.push(Index {
+                    name: iname,
+                    columns: cols.join(", "),
+                    unique,
+                });
+            }
+        }
         tables.push(Table {
+            schema: String::new(),
             name,
             view: kind == "view",
             columns,
+            indexes,
             rows,
         });
     }
@@ -227,6 +300,136 @@ pub fn sqlite_schema(path: &Path) -> Result<Schema, String> {
         tables,
         version: format!("SQLite {version}"),
     })
+}
+
+/// Char ranges of the statements in `sql` (trimmed, without the `;`),
+/// split at `;` outside quotes and `--` comments.
+pub fn statement_ranges(sql: &str) -> Vec<std::ops::Range<usize>> {
+    let chars: Vec<char> = sql.chars().collect();
+    let mut out = Vec::new();
+    let mut start = 0;
+    let mut quote: Option<char> = None;
+    let mut i = 0;
+    let push = |s: usize, e: usize, out: &mut Vec<std::ops::Range<usize>>| {
+        let mut s = s;
+        let mut e = e;
+        while s < e && chars[s].is_whitespace() {
+            s += 1;
+        }
+        while e > s && chars[e - 1].is_whitespace() {
+            e -= 1;
+        }
+        if s < e {
+            out.push(s..e);
+        }
+    };
+    while i < chars.len() {
+        let c = chars[i];
+        match quote {
+            Some(q) if c == q => quote = None,
+            Some(_) => {}
+            None if matches!(c, '\'' | '"' | '`') => quote = Some(c),
+            None if c == '-' && chars.get(i + 1) == Some(&'-') => {
+                while i < chars.len() && chars[i] != '\n' {
+                    i += 1;
+                }
+                continue;
+            }
+            None if c == ';' => {
+                push(start, i, &mut out);
+                start = i + 1;
+            }
+            None => {}
+        }
+        i += 1;
+    }
+    push(start, chars.len(), &mut out);
+    // A statement that is only a comment is no statement.
+    out.retain(|r| {
+        chars[r.clone()]
+            .iter()
+            .collect::<String>()
+            .lines()
+            .any(|l| !l.trim().is_empty() && !l.trim_start().starts_with("--"))
+    });
+    out
+}
+
+/// The statement under the caret (`caret` in chars), as Ctrl+Enter runs
+/// it: the one containing it, else the nearest one before it.
+pub fn statement_at(sql: &str, caret: usize) -> Option<String> {
+    let ranges = statement_ranges(sql);
+    let pick = ranges
+        .iter()
+        .find(|r| caret >= r.start && caret <= r.end)
+        .or_else(|| ranges.iter().rev().find(|r| r.end <= caret))
+        .or_else(|| ranges.first())?;
+    Some(sql.chars().skip(pick.start).take(pick.len()).collect())
+}
+
+/// Sort rows by column `col`: numbers by value, NULL last, text without case.
+pub fn sort_rows(rows: &mut [Vec<String>], col: usize, descending: bool) {
+    use std::cmp::Ordering;
+    let key = |r: &Vec<String>| r.get(col).cloned().unwrap_or_default();
+    rows.sort_by(|a, b| {
+        let (x, y) = (key(a), key(b));
+        let ord = match (x == "NULL", y == "NULL") {
+            (true, true) => return Ordering::Equal,
+            (true, false) => return Ordering::Greater,
+            (false, true) => return Ordering::Less,
+            _ => match (x.parse::<f64>(), y.parse::<f64>()) {
+                (Ok(a), Ok(b)) => a.partial_cmp(&b).unwrap_or(Ordering::Equal),
+                _ => x.to_lowercase().cmp(&y.to_lowercase()),
+            },
+        };
+        if descending { ord.reverse() } else { ord }
+    });
+}
+
+/// RFC 4180 CSV: fields with `,` `"` or line breaks are quoted.
+pub fn to_csv(r: &QueryResult) -> String {
+    let field = |s: &str| {
+        if s.contains([',', '"', '\n', '\r']) {
+            format!("\"{}\"", s.replace('"', "\"\""))
+        } else {
+            s.to_owned()
+        }
+    };
+    let line = |cells: &[String]| cells.iter().map(|c| field(c)).collect::<Vec<_>>().join(",");
+    let mut out = line(&r.columns);
+    out.push('\n');
+    for row in &r.rows {
+        out.push_str(&line(row));
+        out.push('\n');
+    }
+    out
+}
+
+/// A Markdown pipe table (`|` escaped, line breaks as `<br>`).
+pub fn to_markdown(r: &QueryResult) -> String {
+    let cell = |s: &str| {
+        s.replace('|', "\\|")
+            .replace("\r\n", "<br>")
+            .replace('\n', "<br>")
+    };
+    let line = |cells: &[String]| {
+        format!(
+            "| {} |",
+            cells
+                .iter()
+                .map(|c| cell(c))
+                .collect::<Vec<_>>()
+                .join(" | ")
+        )
+    };
+    let mut out = line(&r.columns);
+    out.push('\n');
+    out.push_str(&format!("|{}\n", " --- |".repeat(r.columns.len())));
+    for row in &r.rows {
+        out.push_str(&line(row));
+        out.push('\n');
+    }
+    out
 }
 
 /// Split SQL into statements at `;` outside quotes and comments.
@@ -427,5 +630,62 @@ mod tests {
             ["select ';'", "select 2"]
         );
         let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+#[cfg(test)]
+mod console_tests {
+    use super::*;
+
+    #[test]
+    fn statement_at_the_caret() {
+        let sql = "select 1;\n-- note; not a split\nselect ';' as x;\n\nupdate t set a = 2";
+        assert_eq!(statement_at(sql, 3).as_deref(), Some("select 1"));
+        // On the `;` itself, and in the comment line before the second.
+        assert_eq!(statement_at(sql, 8).as_deref(), Some("select 1"));
+        let second = sql.find("select '").unwrap();
+        assert_eq!(
+            statement_at(sql, second + 4).as_deref(),
+            Some("-- note; not a split\nselect ';' as x")
+        );
+        // In the blank line after it: the statement before.
+        let blank = sql.find("\n\n").unwrap() + 1;
+        assert_eq!(
+            statement_at(sql, blank).as_deref(),
+            Some("-- note; not a split\nselect ';' as x")
+        );
+        let end = sql.chars().count();
+        assert_eq!(
+            statement_at(sql, end).as_deref(),
+            Some("update t set a = 2")
+        );
+        assert_eq!(statement_at("  ;  -- only\n", 1), None);
+        assert_eq!(statement_ranges("a;b;;c").len(), 3);
+    }
+
+    #[test]
+    fn sorting_and_export() {
+        let mut rows: Vec<Vec<String>> = [["10", "b"], ["9", "A"], ["NULL", "c"], ["100", "a"]]
+            .iter()
+            .map(|r| r.iter().map(|s| s.to_string()).collect())
+            .collect();
+        sort_rows(&mut rows, 0, false);
+        let col: Vec<&str> = rows.iter().map(|r| r[0].as_str()).collect();
+        assert_eq!(col, ["9", "10", "100", "NULL"], "numeric, NULL last");
+        sort_rows(&mut rows, 1, true);
+        assert_eq!(rows[0][1], "c");
+        let r = QueryResult {
+            columns: vec!["id".into(), "note".into()],
+            rows: vec![
+                vec!["1".into(), "a,\"b\"".into()],
+                vec!["2".into(), "x|y\nz".into()],
+            ],
+            ..Default::default()
+        };
+        assert_eq!(to_csv(&r), "id,note\n1,\"a,\"\"b\"\"\"\n2,\"x|y\nz\"\n");
+        assert_eq!(
+            to_markdown(&r),
+            "| id | note |\n| --- | --- |\n| 1 | a,\"b\" |\n| 2 | x\\|y<br>z |\n"
+        );
     }
 }

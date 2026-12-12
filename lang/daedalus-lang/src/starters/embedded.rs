@@ -62,7 +62,10 @@ void loop() {
 "##,
             ),
             ("include/README", "Project headers go here.\n"),
-            ("lib/README", "Private libraries go here (one folder each).\n"),
+            (
+                "lib/README",
+                "Private libraries go here (one folder each).\n",
+            ),
         ],
         tests: &[(
             "test/test_blink/test_main.cpp",
