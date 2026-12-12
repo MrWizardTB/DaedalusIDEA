@@ -251,7 +251,6 @@ pub fn debug_unavailable(cfg: &RunConfig) -> Option<&'static str> {
         _ => Some(
             "This configuration starts a tool from PATH, not a program built in the project: Daedalus debugs native programs by path (./build/app), Python scripts (debugpy), and Cargo and Go configurations",
         ),
-        _ => None,
     }
 }
 
