@@ -6,6 +6,7 @@ pub mod ai;
 pub mod database;
 pub mod debugger;
 pub mod doctor;
+pub mod embedded;
 pub mod plugins;
 pub mod profiler;
 pub mod repl;

@@ -126,6 +126,7 @@ const REACT_INDEX: &str = r##"<!doctype html>
 
 /// Every starter, in the order the wizard shows them.
 mod dotnet;
+mod embedded;
 mod go;
 mod jvm;
 mod mobile;
@@ -153,6 +154,13 @@ pub static STARTERS: std::sync::LazyLock<Vec<&'static Starter>> = std::sync::Laz
         ops::STARTERS,
         php::STARTERS,
         v6_editions::STARTERS,
+        // Firmware starters are C, C++ and Rust, but belong to the Embedded
+        // edition (and the all-languages build), not to cpp or rust.
+        if crate::edition::has_capability("embedded") {
+            embedded::STARTERS
+        } else {
+            &[]
+        },
     ]
     .into_iter()
     .flatten()

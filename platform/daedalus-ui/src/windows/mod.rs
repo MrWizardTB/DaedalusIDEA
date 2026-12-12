@@ -17,6 +17,6 @@ pub use shell::{confirm, file_prompt, main_window, modal, splash, update, welcom
 #[cfg(feature = "academy")]
 pub use tools::academy;
 pub use tools::{
-    ai, database, debugger, doctor, plugins, profiler, repl, settings, terminal, website,
+    ai, database, debugger, doctor, embedded, plugins, profiler, repl, settings, terminal, website,
 };
 pub use vcs::version_control;

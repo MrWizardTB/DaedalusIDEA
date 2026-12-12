@@ -754,6 +754,8 @@ pub struct AppState {
     pub find: crate::text_ops::FindState,
     /// The Website tool window's site.
     pub website: crate::website_state::WebsiteUi,
+    /// Serial Monitor, Memory Map and Flash (Embedded edition).
+    pub embedded: crate::embedded_state::EmbeddedUi,
     /// Daedalus Academy (edition-academy only).
     #[cfg(feature = "academy")]
     pub academy: crate::academy_state::AcademyUi,
@@ -1629,6 +1631,11 @@ impl AppState {
             Command::Profiler(a) => self.profiler_action(a),
             Command::Plugin(a) => self.plugin_action(a),
             Command::Website(a) => self.website_action(a),
+            Command::Embedded(a) => self.embedded_action(a),
+            Command::SerialOpened(r) => self.serial_opened(r),
+            Command::SerialData(d) => self.serial_data(d),
+            Command::SerialClosed(e) => self.serial_closed(e),
+            Command::MemoryMapLoaded(r) => self.memory_map_loaded(*r),
             #[cfg(feature = "academy")]
             Command::Academy(a) => self.academy_action(a),
             Command::History(a) => self.history_action(a),
@@ -2047,6 +2054,10 @@ impl AppState {
             | Command::DapRequest(_)
             | Command::ProfilerDetach
             | Command::DbRun { .. }
+            | Command::SerialOpen { .. }
+            | Command::SerialWrite(_)
+            | Command::SerialClose
+            | Command::LoadMemoryMap { .. }
             | Command::LspInsight { .. }
             | Command::WriteFileEdits(_)
             | Command::VcsCommit { .. }
@@ -3112,6 +3123,9 @@ impl AppState {
             WindowId::Maven => self.refresh_maven(),
             WindowId::Cargo => self.refresh_cargo(),
             WindowId::Website => self.refresh_website(),
+            WindowId::SerialMonitor => self.refresh_serial_ports(),
+            WindowId::MemoryMap => self.refresh_memory_map(),
+            WindowId::Flash => self.refresh_flash(),
             _ => {}
         }
         match w.placement() {

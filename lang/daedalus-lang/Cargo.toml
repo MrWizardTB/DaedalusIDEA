@@ -95,6 +95,8 @@ edition-functional = ["grammar-haskell", "grammar-elixir", "grammar-ocaml", "gra
 # Notepad++-style: every grammar, no language-specific tool windows.
 edition-lite = ["all-grammars"]
 edition-academy = ["all-grammars"]
+edition-embedded = ["grammar-c", "grammar-cpp", "grammar-rust", "grammar-bash", "grammar-md"]
+edition-db = ["grammar-md"]
 
 
 [lints]

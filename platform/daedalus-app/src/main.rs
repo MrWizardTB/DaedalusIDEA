@@ -14,6 +14,7 @@ mod live_edit_sync;
 mod lsp_supervisor;
 mod processes;
 mod profiler;
+mod serial;
 mod shift_shift;
 mod sysinfo;
 
