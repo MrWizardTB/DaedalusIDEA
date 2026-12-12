@@ -1,0 +1,8 @@
+# A maze.
+maze:
+  width: 10
+# Dig a tunnel.
+carve:
+  depth: 2
+run:
+  uses: carve
