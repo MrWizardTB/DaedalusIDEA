@@ -5,7 +5,7 @@
 use daedalus_core::profiler::{ProfileMode, ProfileState};
 use daedalus_core::state::RunStatus;
 use daedalus_core::{AppState, Command, CommandBus, ProfilerAction};
-use egui::{Align2, Color32, Rect, ScrollArea, Sense, Shape, Stroke, Ui, pos2, vec2};
+use egui::{Align2, Rect, ScrollArea, Sense, Shape, Stroke, Ui, pos2, vec2};
 
 use crate::theme;
 use crate::widgets::{self, ButtonKind};
@@ -185,7 +185,8 @@ fn cpu_chart(ui: &Ui, r: Rect, p: &ProfileState) {
         ];
         painter.add(Shape::convex_polygon(
             quad,
-            Color32::from_rgba_unmultiplied(0xE0, 0xA4, 0x58, 40),
+            // The area under the accent line, in the edition's accent.
+            theme::accent_tint(40),
             Stroke::NONE,
         ));
     }

@@ -293,6 +293,10 @@ fn right_column(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
             theme::semibold(18.0),
             theme::text_emphasis(),
         );
+        // Nothing to search before the first project.
+        if state.welcome_ui.entries.is_empty() {
+            return;
+        }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let (changed, resp) = widgets::text_input_sized(
                 ui,
@@ -514,10 +518,13 @@ fn project_row(
     let x = avatar.right() + 14.0;
     let clip = Rect::from_min_max(pos2(x, rect.top()), pos2(text_right, rect.bottom()));
     let tp = p.with_clip_rect(clip.intersect(p.clip_rect()));
+    // Long names and paths end in "…" (the full path is the tooltip).
+    let room = (text_right - x).max(0.0);
+    let name = crate::widgets::elide(ui, &e.name, theme::semibold(13.0), room);
     tp.text(
         pos2(x, rect.center().y - 9.0),
         Align2::LEFT_CENTER,
-        &e.name,
+        name,
         theme::semibold(13.0),
         if e.missing {
             theme::text_secondary()
@@ -526,6 +533,7 @@ fn project_row(
         },
     );
     let sub = format!("{} · {}", daedalus_core::project::tilde(&e.path), e.detail);
+    let sub = crate::widgets::elide(ui, &sub, theme::ui_font(12.0), room);
     tp.text(
         pos2(x, rect.center().y + 9.0),
         Align2::LEFT_CENTER,

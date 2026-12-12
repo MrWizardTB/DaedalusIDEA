@@ -325,9 +325,9 @@ fn results(
                     r.center(),
                     Align2::CENTER_CENTER,
                     if st.query.trim().is_empty() {
-                        "Nothing to show yet"
+                        "Type to search files, symbols, actions and settings".to_owned()
                     } else {
-                        "Nothing found"
+                        format!("Nothing matches “{}”", st.query.trim())
                     },
                     theme::ui_font(13.0),
                     theme::text_dim(),
