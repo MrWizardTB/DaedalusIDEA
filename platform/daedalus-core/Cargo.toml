@@ -64,6 +64,8 @@ edition-data = ["daedalus-services/edition-data", "database"]
 # Notepad++-style: every grammar, no language-specific tool windows.
 edition-lite = ["daedalus-services/edition-lite"]
 edition-academy = ["daedalus-services/edition-academy", "academy"]
+edition-embedded = ["daedalus-services/edition-embedded"]
+edition-db = ["daedalus-services/edition-db", "database"]
 
 [lints]
 workspace = true

@@ -51,6 +51,8 @@ edition-data = ["daedalus-core/edition-data"]
 edition-lite = ["daedalus-core/edition-lite"]
 # Tutorial library: every grammar plus the Academy (the other editions never link it).
 edition-academy = ["daedalus-core/edition-academy", "daedalus-ui/academy"]
+edition-embedded = ["daedalus-core/edition-embedded"]
+edition-db = ["daedalus-core/edition-db"]
 
 [lints]
 workspace = true

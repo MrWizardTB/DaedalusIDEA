@@ -447,8 +447,13 @@ mod tests {
             .count();
         assert_eq!(EDITIONS.len(), rows);
         assert!(EDITIONS.len() >= 11);
+        // Ids are unique and ascending, not contiguous: editions added in
+        // parallel take ids from separate ranges (embedded and db start at 20).
         for (i, a) in EDITIONS.iter().enumerate() {
-            assert_eq!(a.id as usize, i + 1);
+            assert!(a.id > 0, "{}: id 0 is the all-languages build", a.slug);
+            if i > 0 {
+                assert!(a.id > EDITIONS[i - 1].id, "{}: ids must ascend", a.slug);
+            }
             for b in &EDITIONS[i + 1..] {
                 assert_ne!(a.slug, b.slug);
                 assert_ne!(a.app_id, b.app_id);
