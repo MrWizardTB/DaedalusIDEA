@@ -8,6 +8,8 @@
 //! - ```` ```python run ```` : an example with a **Try it** button;
 //! - ```` ```output ```` right after it: what the example prints (the
 //!   tests run every example that has one and compare);
+//! - `![alt](images/x.svg)` on its own line: a figure, an SVG from the
+//!   tutorial's `images/` folder ([`asset`]);
 //! - ```` ```quiz ````: questions, each `? prompt`, then options (`- wrong`,
 //!   `* right`, exactly one right) and an optional `> explanation`, with a
 //!   blank line between questions.
@@ -28,7 +30,7 @@ pub struct Tutorial {
     pub title: String,
     /// The language its examples are written in by default (`python`, …).
     pub language: String,
-    /// Shelf on the library home: Programming, Web, Databases.
+    /// Shelf on the library home: one of [`CATEGORIES`].
     pub category: String,
     pub summary: String,
     /// Beginner, Intermediate, Advanced.
@@ -53,7 +55,13 @@ impl Tutorial {
 }
 
 /// The shelves of the library home, in order.
-pub const CATEGORIES: &[&str] = &["Programming", "Web", "Databases"];
+pub const CATEGORIES: &[&str] = &[
+    "Programming",
+    "Web",
+    "Databases",
+    "Computer Science",
+    "Tools",
+];
 
 /// Every built-in tutorial, in shelf order (only the `tutorial.toml` files
 /// are parsed; chapters are read when opened).
@@ -90,12 +98,21 @@ const ORDER: &[&str] = &[
     "python",
     "rust",
     "c",
+    "cpp",
     "java",
     "go",
+    "csharp",
+    "kotlin",
+    "php",
     "html",
     "css",
     "javascript",
+    "typescript",
     "sql",
+    "dsa",
+    "regex",
+    "bash",
+    "git",
 ];
 
 /// A chapter's Markdown source.
@@ -105,6 +122,15 @@ pub fn chapter_source(tutorial: &str, chapter: &str) -> Option<&'static str> {
         .iter()
         .find(|(f, r, _)| *f == tutorial && *r == rel)
         .and_then(|(_, _, b)| std::str::from_utf8(b).ok())
+}
+
+/// Another file of a tutorial (a figure), by its path in the tutorial
+/// folder (`images/stack.svg`).
+pub fn asset(tutorial: &str, rel: &str) -> Option<&'static [u8]> {
+    builtin::FILES
+        .iter()
+        .find(|(f, r, _)| *f == tutorial && *r == rel)
+        .map(|(_, _, b)| *b)
 }
 
 /// A runnable example.
@@ -280,6 +306,38 @@ pub fn runner(lang: &str) -> Option<Runner> {
                 &[cc, "-std=c11", "-Wall", "{file}", "-o", "{exe}", "-lm"],
                 &["{exe}"],
             ]),
+        },
+        "cpp" | "c++" => Runner::Process {
+            file: "main.cpp",
+            steps: steps(&[
+                &["c++", "-std=c++20", "-Wall", "{file}", "-o", "{exe}"],
+                &["{exe}"],
+            ]),
+        },
+        // .NET 10+: `dotnet run file.cs` runs one file.
+        "csharp" | "cs" => Runner::Process {
+            file: "Program.cs",
+            steps: steps(&[&["dotnet", "run", "{file}"]]),
+        },
+        "kotlin" | "kt" => Runner::Process {
+            file: "main.kt",
+            steps: steps(&[
+                &["kotlinc", "{file}", "-include-runtime", "-d", "main.jar"],
+                &["java", "-jar", "main.jar"],
+            ]),
+        },
+        "php" => Runner::Process {
+            file: "main.php",
+            steps: steps(&[&["php", "{file}"]]),
+        },
+        // Node 23.6+ strips the type annotations itself.
+        "typescript" | "ts" => Runner::Process {
+            file: "main.ts",
+            steps: steps(&[&["node", "{file}"]]),
+        },
+        "bash" | "sh" => Runner::Process {
+            file: "main.sh",
+            steps: steps(&[&["bash", "{file}"]]),
         },
         "sql" => Runner::Sql,
         "html" | "css" => Runner::Page,

@@ -610,6 +610,40 @@ pub fn rasterize(bytes: &[u8], px: u32) -> Option<ColorImage> {
     ))
 }
 
+/// Render a figure (any aspect ratio) `width_px` wide; returns the image
+/// and nothing for SVG that does not parse. Colours are kept as drawn.
+pub fn rasterize_figure(bytes: &[u8], width_px: u32) -> Option<ColorImage> {
+    let opt = resvg::usvg::Options {
+        font_family: "JetBrains Mono".into(),
+        fontdb: fontdb(),
+        ..Default::default()
+    };
+    let tree = resvg::usvg::Tree::from_data(bytes, &opt).ok()?;
+    let s = tree.size();
+    let scale = width_px as f32 / s.width();
+    let height_px = (s.height() * scale).ceil().max(1.0) as u32;
+    let mut pixmap = resvg::tiny_skia::Pixmap::new(width_px.max(1), height_px)?;
+    resvg::render(
+        &tree,
+        resvg::tiny_skia::Transform::from_scale(scale, scale),
+        &mut pixmap.as_mut(),
+    );
+    Some(ColorImage::from_rgba_premultiplied(
+        [pixmap.width() as usize, pixmap.height() as usize],
+        pixmap.data(),
+    ))
+}
+
+/// A figure's natural size in points (its SVG width × height).
+pub fn figure_size(bytes: &[u8]) -> Option<(f32, f32)> {
+    let opt = resvg::usvg::Options {
+        fontdb: fontdb(),
+        ..Default::default()
+    };
+    let tree = resvg::usvg::Tree::from_data(bytes, &opt).ok()?;
+    Some((tree.size().width(), tree.size().height()))
+}
+
 // ---- painter-drawn shapes ---------------------------------------------------------
 
 /// Maps the 24×24 SVG viewBox into `rect`.

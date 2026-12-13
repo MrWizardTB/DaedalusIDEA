@@ -37,6 +37,17 @@ fn every_tutorial_is_complete() {
                 c.id
             );
             for p in &pieces {
+                if let Piece::Text(crate::markdown::Block::Image { src, .. }) = p {
+                    let svg = library::asset(&t.id, src)
+                        .unwrap_or_else(|| panic!("{}/{}: no figure {src}", t.id, c.id));
+                    let svg = std::str::from_utf8(svg).unwrap();
+                    assert!(
+                        src.ends_with(".svg") && svg.contains("<svg") && svg.contains("viewBox"),
+                        "{}/{}: {src} is not an SVG with a viewBox",
+                        t.id,
+                        c.id
+                    );
+                }
                 if let Piece::Example(_, e) = p {
                     examples += 1;
                     assert!(

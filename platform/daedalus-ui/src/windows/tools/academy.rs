@@ -51,6 +51,15 @@ fn badge(t: &Tutorial) -> (&'static str, Color32) {
         "css" => ("{}", Color32::from_rgb(0x2f, 0x6f, 0xd0)),
         "javascript" => ("JS", Color32::from_rgb(0xb8, 0x9a, 0x10)),
         "sql" => ("DB", Color32::from_rgb(0x3d, 0x8b, 0x5a)),
+        "cpp" => ("C++", Color32::from_rgb(0x00, 0x59, 0x9c)),
+        "csharp" => ("C#", Color32::from_rgb(0x68, 0x21, 0x7a)),
+        "kotlin" => ("Kt", Color32::from_rgb(0x7f, 0x52, 0xff)),
+        "php" => ("PHP", Color32::from_rgb(0x4f, 0x5b, 0x93)),
+        "typescript" => ("TS", Color32::from_rgb(0x31, 0x78, 0xc6)),
+        "dsa" => ("DS", Color32::from_rgb(0x2e, 0x7d, 0x6b)),
+        "regex" => (".*", Color32::from_rgb(0xa1, 0x4a, 0x8c)),
+        "bash" => ("$_", Color32::from_rgb(0x2b, 0x2f, 0x36)),
+        "git" => ("Git", Color32::from_rgb(0xe0, 0x4e, 0x39)),
         _ => ("•", theme::accent()),
     }
 }
@@ -681,14 +690,14 @@ fn chapter_page(ui: &mut Ui, t: &Tutorial, r: &Reading, wide: bool, bus: &mut Co
         page_nav(ui, t, r, bus);
         ui.add_space(14.0);
     }
-    pieces(ui, r, bus);
+    pieces(ui, &t.id, r, bus);
     ui.add_space(22.0);
     widgets::hairline(ui);
     ui.add_space(14.0);
     page_nav(ui, t, r, bus);
 }
 
-fn pieces(ui: &mut Ui, r: &Reading, bus: &mut CommandBus) {
+fn pieces(ui: &mut Ui, tutorial: &str, r: &Reading, bus: &mut CommandBus) {
     ui.spacing_mut().item_spacing.y = 8.0;
     for (i, piece) in r.pieces.iter().enumerate() {
         let hl = r.highlights.get(i).map(Vec::as_slice).unwrap_or_default();
@@ -697,6 +706,7 @@ fn pieces(ui: &mut Ui, r: &Reading, bus: &mut CommandBus) {
                 let lang = lang.split_whitespace().next().unwrap_or("");
                 code_box(ui, ("code", i), lang, text, hl, None, bus);
             }
+            Piece::Text(Block::Image { alt, src }) => figure(ui, tutorial, src, alt),
             Piece::Text(b) => block(ui, b),
             Piece::Example(n, e) => example(ui, i, *n, e, hl, bus),
             Piece::Quiz(qs) => quiz(ui, qs, r, bus),
@@ -713,6 +723,11 @@ fn language_label(lang: &str) -> &str {
         "java" => "Java",
         "c" => "C",
         "sql" => "SQL",
+        "cpp" | "c++" => "C++",
+        "csharp" | "cs" => "C#",
+        "kotlin" | "kt" => "Kotlin",
+        "php" => "PHP",
+        "typescript" | "ts" => "TypeScript",
         "html" => "HTML",
         "css" => "CSS",
         "bash" | "sh" | "shell" => "Terminal",
@@ -1128,7 +1143,66 @@ fn block(ui: &mut Ui, b: &Block) {
             );
         }
         Block::Rule => widgets::hairline(ui),
+        // Figures need their tutorial: drawn by `pieces`.
+        Block::Image { .. } => {}
     }
+}
+
+/// Rasterized figures by (SVG bytes address, pixel width).
+#[derive(Clone, Default)]
+struct FigureCache(std::collections::HashMap<(usize, u32), Option<egui::TextureHandle>>);
+
+/// A tutorial figure: its SVG, at most its natural width, with the alt text
+/// as caption (and as the screen-reader name).
+fn figure(ui: &mut Ui, tutorial: &str, src: &str, alt: &str) {
+    let Some(bytes) = daedalus_core::academy::library::asset(tutorial, src) else {
+        wrapped(
+            ui,
+            format!("[missing figure: {src}]"),
+            theme::ui_font(12.5),
+            theme::text_dim(),
+        );
+        return;
+    };
+    let Some((w, h)) = icons::figure_size(bytes) else {
+        return;
+    };
+    ui.add_space(6.0);
+    let width = w.min(ui.available_width()).max(1.0);
+    let size = vec2(width, h * width / w);
+    let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, alt));
+    let ctx = ui.ctx().clone();
+    let px = (width * ctx.pixels_per_point()).round().clamp(1.0, 4096.0) as u32;
+    let key = (bytes.as_ptr() as usize, px);
+    let id = egui::Id::unique("academy_figure_cache");
+    let cached = ctx.data(|d| {
+        d.get_temp::<FigureCache>(id)
+            .and_then(|c| c.0.get(&key).cloned())
+    });
+    let tex = cached.unwrap_or_else(|| {
+        let tex = icons::rasterize_figure(bytes, px).map(|img| {
+            ctx.load_texture(
+                format!("figure:{tutorial}/{src}@{px}"),
+                img,
+                egui::TextureOptions::LINEAR,
+            )
+        });
+        ctx.data_mut(|d| {
+            d.get_temp_mut_or_default::<FigureCache>(id)
+                .0
+                .insert(key, tex.clone())
+        });
+        tex
+    });
+    if let Some(tex) = tex {
+        let uv = Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+        ui.painter().image(tex.id(), rect, uv, Color32::WHITE);
+    }
+    if !alt.is_empty() {
+        wrapped(ui, alt, theme::ui_font(12.5), theme::text_secondary());
+    }
+    ui.add_space(6.0);
 }
 
 fn table(ui: &mut Ui, header: &[Vec<Span>], rows: &[Vec<Vec<Span>>]) {

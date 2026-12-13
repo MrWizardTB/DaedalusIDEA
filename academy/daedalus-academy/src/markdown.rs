@@ -29,6 +29,12 @@ pub enum Block {
     /// `$$ … $$` as LaTeX source.
     Math(String),
     Rule,
+    /// `![alt](src)` alone on a line: a figure (`src` is relative to the
+    /// tutorial folder, e.g. `images/stack.svg`).
+    Image {
+        alt: String,
+        src: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -56,6 +62,12 @@ pub fn parse(src: &str) -> Vec<Block> {
         let t = line.trim();
         if t.is_empty() {
             flush(&mut para, &mut out);
+        } else if let Some((alt, src)) = image(t) {
+            flush(&mut para, &mut out);
+            out.push(Block::Image {
+                alt: alt.to_owned(),
+                src: src.to_owned(),
+            });
         } else if let Some(fence) = t.strip_prefix("```").or_else(|| t.strip_prefix("~~~")) {
             flush(&mut para, &mut out);
             let marker = &t[..3];
@@ -161,6 +173,13 @@ pub fn parse(src: &str) -> Vec<Block> {
 }
 
 /// The cells of a `| a | b |` row (`\|` is a literal bar).
+/// `![alt](src)` filling the whole line.
+fn image(t: &str) -> Option<(&str, &str)> {
+    let rest = t.strip_prefix("![")?.strip_suffix(')')?;
+    let (alt, src) = rest.split_once("](")?;
+    (!src.is_empty() && !src.contains(char::is_whitespace)).then_some((alt, src))
+}
+
 fn cells(row: &str) -> Vec<String> {
     let inner = row.trim().trim_start_matches('|');
     let inner = inner.strip_suffix('|').unwrap_or(inner);
@@ -299,6 +318,19 @@ mod tests {
         );
         assert_eq!(b[6], Block::Math("a^2 + b^2".into()));
         assert_eq!(b[7], Block::Rule);
+    }
+
+    #[test]
+    fn images() {
+        let b = parse("Text\n![A stack](images/stack.svg)\n\nnot ![inline](x.svg) here");
+        assert_eq!(
+            b[1],
+            Block::Image {
+                alt: "A stack".into(),
+                src: "images/stack.svg".into()
+            }
+        );
+        assert!(matches!(&b[2], Block::Paragraph(_)));
     }
 
     #[test]
