@@ -1,0 +1,111 @@
+id = "c"
+title = "C Tutorial"
+language = "c"
+category = "Programming"
+level = "Beginner"
+summary = "C from hello world to pointers, structs and the heap: how memory really works, with pictures, examples you can run and a quiz on every page."
+
+[[chapter]]
+id = "overview"
+title = "C Overview"
+section = "Getting Started"
+
+[[chapter]]
+id = "setup"
+title = "Compiling and Running C"
+section = "Getting Started"
+
+[[chapter]]
+id = "syntax"
+title = "Program Structure"
+section = "Getting Started"
+
+[[chapter]]
+id = "variables"
+title = "Variables and Types"
+section = "The Basics"
+
+[[chapter]]
+id = "operators"
+title = "Operators"
+section = "The Basics"
+
+[[chapter]]
+id = "printf"
+title = "Formatted Output"
+section = "The Basics"
+
+[[chapter]]
+id = "if-else"
+title = "Conditions"
+section = "Control Flow"
+
+[[chapter]]
+id = "switch"
+title = "switch"
+section = "Control Flow"
+
+[[chapter]]
+id = "loops"
+title = "Loops"
+section = "Control Flow"
+
+[[chapter]]
+id = "functions"
+title = "Functions"
+section = "Functions"
+
+[[chapter]]
+id = "scope"
+title = "Scope and Storage"
+section = "Functions"
+
+[[chapter]]
+id = "recursion"
+title = "Recursion"
+section = "Functions"
+
+[[chapter]]
+id = "arrays"
+title = "Arrays"
+section = "Data"
+
+[[chapter]]
+id = "strings"
+title = "Strings"
+section = "Data"
+
+[[chapter]]
+id = "pointers"
+title = "Pointers"
+section = "Pointers and Memory"
+
+[[chapter]]
+id = "pointer-arithmetic"
+title = "Pointers and Arrays"
+section = "Pointers and Memory"
+
+[[chapter]]
+id = "dynamic-memory"
+title = "Dynamic Memory"
+section = "Pointers and Memory"
+
+[[chapter]]
+id = "structs"
+title = "Structures"
+section = "Data Types"
+
+[[chapter]]
+id = "enums-unions"
+title = "Enums, Unions and typedef"
+section = "Data Types"
+
+[[chapter]]
+id = "files"
+title = "Files"
+section = "Going Further"
+
+[[chapter]]
+id = "preprocessor"
+title = "The Preprocessor"
+section = "Going Further"
