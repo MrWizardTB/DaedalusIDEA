@@ -1,0 +1,86 @@
+id = "dsa"
+title = "Data Structures and Algorithms"
+language = "python"
+category = "Computer Science"
+level = "Intermediate"
+summary = "How programs organise data and solve problems efficiently: Big-O, arrays, lists, stacks, queues, hash tables, sorting, searching, trees, heaps, graphs, shortest paths, dynamic programming and greedy algorithms, in Python."
+
+[[chapter]]
+id = "complexity"
+title = "Big-O and Complexity"
+section = "Foundations"
+
+[[chapter]]
+id = "arrays"
+title = "Arrays and Dynamic Arrays"
+section = "Foundations"
+
+[[chapter]]
+id = "linked-lists"
+title = "Linked Lists"
+section = "Foundations"
+
+[[chapter]]
+id = "stacks-queues"
+title = "Stacks and Queues"
+section = "Foundations"
+
+[[chapter]]
+id = "hash-tables"
+title = "Hash Tables"
+section = "Foundations"
+
+[[chapter]]
+id = "recursion"
+title = "Recursion"
+section = "Algorithms"
+
+[[chapter]]
+id = "simple-sorts"
+title = "Simple Sorting"
+section = "Algorithms"
+
+[[chapter]]
+id = "fast-sorts"
+title = "Merge Sort and Quicksort"
+section = "Algorithms"
+
+[[chapter]]
+id = "binary-search"
+title = "Binary Search"
+section = "Algorithms"
+
+[[chapter]]
+id = "trees"
+title = "Trees and Traversal"
+section = "Trees and Graphs"
+
+[[chapter]]
+id = "bst"
+title = "Binary Search Trees"
+section = "Trees and Graphs"
+
+[[chapter]]
+id = "heaps"
+title = "Heaps and Priority Queues"
+section = "Trees and Graphs"
+
+[[chapter]]
+id = "graphs"
+title = "Graphs, BFS and DFS"
+section = "Trees and Graphs"
+
+[[chapter]]
+id = "shortest-paths"
+title = "Shortest Paths"
+section = "Trees and Graphs"
+
+[[chapter]]
+id = "dynamic-programming"
+title = "Dynamic Programming"
+section = "Techniques"
+
+[[chapter]]
+id = "greedy"
+title = "Greedy Algorithms"
+section = "Techniques"

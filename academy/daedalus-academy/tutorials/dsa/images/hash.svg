@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="260" viewBox="0 0 660 260">
+  <rect x="0" y="0" width="660" height="260" rx="14" fill="#0b1120"/>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold" xml:space="preserve">Keys hash to buckets</text>
+  <rect x="40" y="50" width="110" height="32" rx="6" fill="#151f33" stroke="#ece6d8" stroke-width="1.5"/>
+  <text x="95.0" y="70.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">apple</text>
+  <rect x="40" y="90" width="110" height="32" rx="6" fill="#151f33" stroke="#ece6d8" stroke-width="1.5"/>
+  <text x="95.0" y="110.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">banana</text>
+  <rect x="40" y="130" width="110" height="32" rx="6" fill="#151f33" stroke="#ece6d8" stroke-width="1.5"/>
+  <text x="95.0" y="150.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">cherry</text>
+  <rect x="40" y="170" width="110" height="32" rx="6" fill="#151f33" stroke="#ece6d8" stroke-width="1.5"/>
+  <text x="95.0" y="190.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">date</text>
+  <rect x="40" y="210" width="110" height="32" rx="6" fill="#151f33" stroke="#ece6d8" stroke-width="1.5"/>
+  <text x="95.0" y="230.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">fig</text>
+  <rect x="330" y="40" width="60" height="24" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="360.0" y="55.85" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">0</text>
+  <rect x="330" y="66" width="60" height="24" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="360.0" y="81.85" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">1</text>
+  <rect x="330" y="92" width="60" height="24" rx="0" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
+  <text x="360.0" y="107.85" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">2</text>
+  <rect x="330" y="118" width="60" height="24" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="360.0" y="133.85" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">3</text>
+  <rect x="330" y="144" width="60" height="24" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="360.0" y="159.85" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">4</text>
+  <rect x="330" y="170" width="60" height="24" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="360.0" y="185.85" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">5</text>
+  <rect x="330" y="196" width="60" height="24" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="360.0" y="211.85" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">6</text>
+  <rect x="330" y="222" width="60" height="24" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="360.0" y="237.85" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">7</text>
+  <path d="M152,66 L326,104" fill="none" stroke="#e8b04b" stroke-width="2"/>
+  <path d="M326,104 L317.2,106.1 L318.9,98.4 Z" fill="#e8b04b"/>
+  <path d="M152,106 L326,130" fill="none" stroke="#4f9bd9" stroke-width="2"/>
+  <path d="M326,130 L317.4,132.8 L318.5,125.0 Z" fill="#4f9bd9"/>
+  <path d="M152,146 L326,234" fill="none" stroke="#4f9bd9" stroke-width="2"/>
+  <path d="M326,234 L317.0,233.8 L320.5,226.8 Z" fill="#4f9bd9"/>
+  <path d="M152,186 L326,104" fill="none" stroke="#e8b04b" stroke-width="2"/>
+  <path d="M326,104 L320.3,111.0 L317.0,103.9 Z" fill="#e8b04b"/>
+  <path d="M152,226 L326,156" fill="none" stroke="#4f9bd9" stroke-width="2"/>
+  <path d="M326,156 L319.9,162.7 L317.0,155.4 Z" fill="#4f9bd9"/>
+  <text x="400" y="96" font-family="JetBrains Mono" font-size="11" fill="#e8b04b" text-anchor="start" font-weight="normal" xml:space="preserve">← apple, date: a collision</text>
+  <text x="400" y="120" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">  chained in one bucket</text>
+</svg>

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="280" viewBox="0 0 660 280">
+  <rect x="0" y="0" width="660" height="280" rx="14" fill="#0b1120"/>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold" xml:space="preserve">Searching a BST for 35</text>
+  <line x1="315.4726498479928" y1="66.70493083938796" x2="214.52735015200722" y2="113.29506916061204" stroke="#e8b04b" stroke-width="1.5"/>
+  <line x1="344.5273501520072" y1="66.70493083938796" x2="445.4726498479928" y2="113.29506916061204" stroke="#2a3854" stroke-width="1.5"/>
+  <line x1="187.85189436215526" y1="130.4126619752955" x2="142.14810563784474" y2="169.5873380247045" stroke="#2a3854" stroke-width="1.5"/>
+  <line x1="212.14810563784474" y1="130.4126619752955" x2="257.85189436215524" y2="169.5873380247045" stroke="#e8b04b" stroke-width="1.5"/>
+  <line x1="448.68629150101526" y1="131.31370849898477" x2="411.31370849898474" y2="168.68629150101523" stroke="#2a3854" stroke-width="1.5"/>
+  <line x1="472.14810563784476" y1="130.4126619752955" x2="517.8518943621552" y2="169.5873380247045" stroke="#2a3854" stroke-width="1.5"/>
+  <line x1="261.1247968603963" y1="193.3128047094055" x2="238.87520313960366" y2="226.6871952905945" stroke="#e8b04b" stroke-width="1.5"/>
+  <circle cx="330" cy="60" r="16" fill="#151f33" stroke="#e8b04b" stroke-width="2"/>
+  <text x="330" y="64" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">50</text>
+  <circle cx="200" cy="120" r="16" fill="#151f33" stroke="#e8b04b" stroke-width="2"/>
+  <text x="200" y="124" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">30</text>
+  <circle cx="460" cy="120" r="16" fill="#151f33" stroke="#4f9bd9" stroke-width="2"/>
+  <text x="460" y="124" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">70</text>
+  <circle cx="130" cy="180" r="16" fill="#151f33" stroke="#4f9bd9" stroke-width="2"/>
+  <text x="130" y="184" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">20</text>
+  <circle cx="270" cy="180" r="16" fill="#151f33" stroke="#e8b04b" stroke-width="2"/>
+  <text x="270" y="184" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">40</text>
+  <circle cx="400" cy="180" r="16" fill="#151f33" stroke="#4f9bd9" stroke-width="2"/>
+  <text x="400" y="184" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">60</text>
+  <circle cx="530" cy="180" r="16" fill="#151f33" stroke="#4f9bd9" stroke-width="2"/>
+  <text x="530" y="184" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">80</text>
+  <circle cx="230" cy="240" r="16" fill="#151f33" stroke="#e8b04b" stroke-width="2"/>
+  <text x="230" y="244" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">35</text>
+  <text x="400" y="236" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">35: left of 50, right of 30,</text>
+  <text x="400" y="252" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">left of 40: found in 4 steps</text>
+</svg>
