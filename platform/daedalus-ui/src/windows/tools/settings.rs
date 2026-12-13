@@ -186,9 +186,14 @@ fn page_content(
             }
         }
         SettingsPage::Build => {
+            let subs: Vec<&str> = SettingsPage::ALL
+                .into_iter()
+                .filter(|p| p.parent() == Some(SettingsPage::Build) && p.in_edition())
+                .map(SettingsPage::title)
+                .collect();
             widgets::text(
                 ui,
-                "Choose a sub-page: Compiler or Gradle.",
+                format!("Choose a sub-page: {}.", subs.join(", ")),
                 theme::ui_font(13.0),
                 theme::text(),
             );

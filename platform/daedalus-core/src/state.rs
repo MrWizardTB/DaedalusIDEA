@@ -1346,7 +1346,10 @@ impl AppState {
                 target: Target::File(root.join(rel)),
             });
         }
-        for d in settings_reg::DEFS.iter().filter(|d| d.page.in_edition()) {
+        for d in settings_reg::DEFS
+            .iter()
+            .filter(|d| d.page.in_edition() && settings_reg::def_in_edition(d.id))
+        {
             let crumb = d.page.breadcrumb();
             let trail = if crumb.is_empty() {
                 d.page.title().to_owned()

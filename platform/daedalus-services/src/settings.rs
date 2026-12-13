@@ -385,7 +385,22 @@ pub fn def(id: &str) -> Option<&'static SettingDef> {
 }
 
 pub fn page_defs(page: SettingsPage) -> impl Iterator<Item = &'static SettingDef> {
-    DEFS.iter().filter(move |d| d.page == page)
+    DEFS.iter()
+        .filter(move |d| d.page == page && def_in_edition(d.id))
+}
+
+/// Settings for one build tool show only in editions that can open its
+/// projects: the Gradle/Maven choice for Java and Kotlin, cargo arguments
+/// for Rust.
+pub fn def_in_edition(id: &str) -> bool {
+    use crate::Language::{Java, Kotlin, Rust};
+    if id == "build.tool" || id.starts_with("gradle.") {
+        crate::edition::allows_any(&[Java, Kotlin])
+    } else if id == "build.cargo_args" {
+        crate::edition::allows(Rust)
+    } else {
+        true
+    }
 }
 
 fn tool_index(t: BuildTool) -> usize {
