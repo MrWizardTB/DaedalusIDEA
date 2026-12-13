@@ -61,6 +61,12 @@ impl SettingsPage {
     /// Whether the page exists in this edition: the education edition
     /// keeps appearance, keys, editor, toolchains and tools only.
     pub fn in_edition(self) -> bool {
+        // Gradle settings only where Gradle projects can be opened.
+        if self == Self::Gradle
+            && !crate::edition::allows_any(&[crate::Language::Java, crate::Language::Kotlin])
+        {
+            return false;
+        }
         !(crate::edition::is_edu()
             && matches!(
                 self,

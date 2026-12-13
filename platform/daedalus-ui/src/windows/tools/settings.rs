@@ -51,6 +51,8 @@ pub fn show(ctx: &egui::Context, state: &AppState, bus: &mut CommandBus) {
             ScrollArea::vertical()
                 .auto_shrink(false)
                 .show(&mut content_ui, |ui| {
+                    // A page never widens the dialog: long rows wrap or elide.
+                    ui.set_max_width(ui.available_width());
                     page_content(ui, page, draft, &filter, state, bus)
                 });
         },

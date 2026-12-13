@@ -293,15 +293,19 @@ pub fn corner(r: u8) -> CornerRadius {
 /// Returns the response; `clicked()` means "toggle".
 pub fn checkbox(ui: &mut Ui, on: bool, label: &str) -> Response {
     let font = theme::ui_font(13.0);
+    // The label wraps inside the space left, so a long one never runs past
+    // a narrow tool window's edge.
+    let wrap = (ui.available_width() - 22.0).max(60.0);
     let galley = ui
         .painter()
-        .layout_no_wrap(label.into(), font, theme::text_emphasis());
+        .layout(label.into(), font, theme::text_emphasis(), wrap);
     let size = vec2(14.0 + 8.0 + galley.size().x, galley.size().y.max(20.0));
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
     if ui.is_rect_visible(rect) {
         let p = ui.painter();
+        let first_line = galley.rows.first().map_or(20.0, |r| r.height()).max(20.0);
         let bx = egui::Rect::from_min_size(
-            egui::pos2(rect.left(), rect.center().y - 7.0),
+            egui::pos2(rect.left(), rect.top() + first_line / 2.0 - 7.0),
             vec2(14.0, 14.0),
         );
         if on {
@@ -320,8 +324,13 @@ pub fn checkbox(ui: &mut Ui, on: bool, label: &str) -> Response {
             };
             p.rect_stroke(bx, 3.0, Stroke::new(1.0, stroke), StrokeKind::Inside);
         }
+        let top = if galley.rows.len() > 1 {
+            rect.top()
+        } else {
+            rect.center().y - galley.size().y / 2.0
+        };
         p.galley(
-            egui::pos2(bx.right() + 8.0, rect.center().y - galley.size().y / 2.0),
+            egui::pos2(bx.right() + 8.0, top),
             galley,
             theme::text_emphasis(),
         );
