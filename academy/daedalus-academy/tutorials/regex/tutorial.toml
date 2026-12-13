@@ -1,0 +1,61 @@
+id = "regex"
+title = "Regular Expressions"
+language = "python"
+category = "Tools"
+level = "Intermediate"
+summary = "Search and transform text with regular expressions: character classes, quantifiers, anchors, groups, lookaround and flags, then real patterns for logs, dates and validation."
+
+[[chapter]]
+id = "overview"
+title = "What Regular Expressions Are"
+section = "Basics"
+
+[[chapter]]
+id = "characters"
+title = "Literals and Character Classes"
+section = "Basics"
+
+[[chapter]]
+id = "quantifiers"
+title = "Quantifiers"
+section = "Basics"
+
+[[chapter]]
+id = "anchors"
+title = "Anchors and Word Boundaries"
+section = "Basics"
+
+[[chapter]]
+id = "groups"
+title = "Groups and Captures"
+section = "Building Patterns"
+
+[[chapter]]
+id = "alternation"
+title = "Alternation and Backreferences"
+section = "Building Patterns"
+
+[[chapter]]
+id = "lookaround"
+title = "Lookahead and Lookbehind"
+section = "Building Patterns"
+
+[[chapter]]
+id = "flags"
+title = "Flags and Verbose Patterns"
+section = "Building Patterns"
+
+[[chapter]]
+id = "python-re"
+title = "Regex in Python"
+section = "Using Regex"
+
+[[chapter]]
+id = "practical"
+title = "Practical Patterns"
+section = "Using Regex"
+
+[[chapter]]
+id = "pitfalls"
+title = "Pitfalls and Performance"
+section = "Using Regex"
