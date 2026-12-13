@@ -178,9 +178,8 @@ fn run(dir: &Path, cmd: &str, offline: bool) -> Outcome {
     // Database clients, kubectl and Docker talk to a server, cluster or
     // daemon: having the program is not enough (CI machines have the
     // clients but nothing running), so these only run by hand.
-    if let Some(n) = programs
-        .iter()
-        .map(String::as_str)
+    if let Some(n) = std::iter::once(prog.as_str())
+        .chain(programs.iter().map(String::as_str))
         .find(|p| SERVER_CLIENTS.contains(p))
     {
         return Outcome::Skipped(format!("{n} needs a running server"));
