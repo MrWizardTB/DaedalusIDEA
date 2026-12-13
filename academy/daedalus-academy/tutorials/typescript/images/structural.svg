@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="220" viewBox="0 0 640 220">
+  <rect x="0" y="0" width="640" height="220" rx="14" fill="#0b1120"/>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold" xml:space="preserve">Structural typing</text>
+  <rect x="30" y="60" width="240" height="90" rx="6" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
+  <text x="46" y="82" font-family="JetBrains Mono" font-size="11" fill="#e8b04b" text-anchor="start" font-weight="normal" xml:space="preserve">type wanted</text>
+  <text x="46" y="108" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="start" font-weight="normal" xml:space="preserve">name: string</text>
+  <text x="46" y="130" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="start" font-weight="normal" xml:space="preserve">age: number</text>
+  <rect x="370" y="50" width="240" height="110" rx="6" fill="#151f33" stroke="#3fb68b" stroke-width="1.5"/>
+  <text x="386" y="72" font-family="JetBrains Mono" font-size="11" fill="#3fb68b" text-anchor="start" font-weight="normal" xml:space="preserve">the value ada</text>
+  <text x="386" y="98" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="start" font-weight="normal" xml:space="preserve">name: "Ada"</text>
+  <text x="386" y="120" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="start" font-weight="normal" xml:space="preserve">age: 36</text>
+  <text x="386" y="142" font-family="JetBrains Mono" font-size="12" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">field: "maths"</text>
+  <path d="M366,105 L274,105" fill="none" stroke="#3fb68b" stroke-width="2"/>
+  <path d="M274,105 L282.1,101.1 L282.1,108.9 Z" fill="#3fb68b"/>
+  <text x="320.0" y="99.0" font-family="JetBrains Mono" font-size="11" fill="#3fb68b" text-anchor="middle" font-weight="normal" xml:space="preserve">fits</text>
+  <text x="30" y="200" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">it has every required property; extra ones do not matter</text>
+</svg>

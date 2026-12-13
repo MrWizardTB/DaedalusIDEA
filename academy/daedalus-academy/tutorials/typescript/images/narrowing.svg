@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="200" viewBox="0 0 660 200">
+  <rect x="0" y="0" width="660" height="200" rx="14" fill="#0b1120"/>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold" xml:space="preserve">Narrowing string | number | boolean | null</text>
+  <rect x="20" y="70" width="150" height="50" rx="6" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="95.0" y="92.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">value</text>
+  <text x="95.0" y="109.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">any of the 4 types</text>
+  <rect x="200" y="70" width="105" height="50" rx="6" fill="#151f33" stroke="#e86f51" stroke-width="1.5"/>
+  <text x="252.5" y="99.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">null</text>
+  <text x="210.0 216.0 222.0 228.0 234.0 240.0 246.0 252.0 258.0 264.0 270.0 276.0 282.0 288.0" y="140" font-family="JetBrains Mono" font-size="10" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">value === null</text>
+  <path d="M172,95 L198,95" fill="none" stroke="#e8b04b" stroke-width="2"/>
+  <path d="M198,95 L189.9,98.9 L189.9,91.1 Z" fill="#e8b04b"/>
+  <rect x="315" y="70" width="105" height="50" rx="6" fill="#151f33" stroke="#3fb68b" stroke-width="1.5"/>
+  <text x="367.5" y="99.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">string</text>
+  <text x="367" y="140" font-family="JetBrains Mono" font-size="10" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">typeof string</text>
+  <path d="M305,95 L313,95" fill="none" stroke="#e8b04b" stroke-width="2"/>
+  <path d="M313,95 L304.9,98.9 L304.9,91.1 Z" fill="#e8b04b"/>
+  <rect x="430" y="70" width="105" height="50" rx="6" fill="#151f33" stroke="#3fb68b" stroke-width="1.5"/>
+  <text x="482.5" y="99.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">number</text>
+  <text x="482" y="140" font-family="JetBrains Mono" font-size="10" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">typeof number</text>
+  <path d="M420,95 L428,95" fill="none" stroke="#e8b04b" stroke-width="2"/>
+  <path d="M428,95 L419.9,98.9 L419.9,91.1 Z" fill="#e8b04b"/>
+  <rect x="545" y="70" width="105" height="50" rx="6" fill="#151f33" stroke="#3fb68b" stroke-width="1.5"/>
+  <text x="597.5" y="99.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">boolean</text>
+  <text x="597" y="140" font-family="JetBrains Mono" font-size="10" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">what is left</text>
+  <path d="M535,95 L543,95" fill="none" stroke="#e8b04b" stroke-width="2"/>
+  <path d="M543,95 L534.9,98.9 L534.9,91.1 Z" fill="#e8b04b"/>
+  <text x="20" y="180" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">each if removes one possibility from the type</text>
+</svg>

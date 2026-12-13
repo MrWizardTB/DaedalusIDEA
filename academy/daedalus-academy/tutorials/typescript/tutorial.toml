@@ -1,0 +1,71 @@
+id = "typescript"
+title = "TypeScript Tutorial"
+language = "typescript"
+category = "Web"
+level = "Intermediate"
+summary = "TypeScript for JavaScript developers: types, unions, narrowing, interfaces, generics, utility and mapped types, and async code, with diagrams and runnable examples."
+
+[[chapter]]
+id = "overview"
+title = "TypeScript Overview"
+section = "Getting Started"
+
+[[chapter]]
+id = "basic-types"
+title = "Basic Types and Inference"
+section = "Getting Started"
+
+[[chapter]]
+id = "arrays-tuples"
+title = "Arrays, Tuples and Objects"
+section = "Getting Started"
+
+[[chapter]]
+id = "functions"
+title = "Typed Functions"
+section = "Types in Practice"
+
+[[chapter]]
+id = "unions"
+title = "Union and Literal Types"
+section = "Types in Practice"
+
+[[chapter]]
+id = "narrowing"
+title = "Narrowing"
+section = "Types in Practice"
+
+[[chapter]]
+id = "interfaces"
+title = "Interfaces and Type Aliases"
+section = "Types in Practice"
+
+[[chapter]]
+id = "classes"
+title = "Classes"
+section = "Types in Practice"
+
+[[chapter]]
+id = "generics"
+title = "Generics"
+section = "Advanced Types"
+
+[[chapter]]
+id = "utility-types"
+title = "Utility Types"
+section = "Advanced Types"
+
+[[chapter]]
+id = "keyof-mapped"
+title = "keyof, Mapped and Conditional Types"
+section = "Advanced Types"
+
+[[chapter]]
+id = "async"
+title = "Promises and async/await"
+section = "Going Further"
+
+[[chapter]]
+id = "modules-config"
+title = "Modules and tsconfig"
+section = "Going Further"
