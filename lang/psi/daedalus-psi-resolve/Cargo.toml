@@ -1,0 +1,21 @@
+[package]
+publish = false
+name = "daedalus-psi-resolve"
+description = "Name resolution on PSI: go to definition (scopes, then the stub index), find usages, container hierarchy"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+daedalus-psi-core.workspace = true
+daedalus-psi-parser.workspace = true
+daedalus-psi-index.workspace = true
+daedalus-psi-inject.workspace = true
+daedalus-lang.workspace = true
+
+[dev-dependencies]
+daedalus-lang = { workspace = true, features = ["grammar-rust", "grammar-python", "grammar-javascript"] }
+
+[lints]
+workspace = true

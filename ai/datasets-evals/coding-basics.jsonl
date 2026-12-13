@@ -1,0 +1,18 @@
+// Daedalus sample eval set: small coding questions with simple checks.
+// Original content, written for Daedalus. One JSON object per line.
+{"id": "rust-vec-sum", "lang": "rust", "prompt": "Write a Rust function `fn total(xs: &[i64]) -> i64` that returns the sum of the slice. Reply with the code only.", "checks": [{"contains": "fn total"}, {"regex": "iter\\(\\)|for "}, {"not_contains": "unsafe"}]}
+{"id": "rust-borrow-error", "lang": "rust", "prompt": "In Rust, what does error E0502 'cannot borrow `v` as mutable because it is also borrowed as immutable' mean, in two sentences?", "checks": [{"icontains": "borrow"}, {"regex": "(?i)immutabl|shared"}]}
+{"id": "rust-option-map", "lang": "rust", "prompt": "Rewrite with Option::map: `let n = match name { Some(s) => Some(s.len()), None => None };` Reply with one line of Rust.", "checks": [{"contains": ".map("}, {"contains": "len()"}]}
+{"id": "py-reverse-words", "lang": "python", "prompt": "Write a Python function reverse_words(s) that returns the words of s in reverse order, separated by single spaces.", "checks": [{"contains": "def reverse_words"}, {"regex": "split\\(|reversed\\("}]}
+{"id": "py-mutable-default", "lang": "python", "prompt": "What is wrong with `def add(item, bucket=[]): bucket.append(item); return bucket` in Python? Answer briefly.", "checks": [{"regex": "(?i)mutable|shared|same list|once"}, {"contains": "None"}]}
+{"id": "py-dict-get", "lang": "python", "prompt": "In Python, how do I read key 'port' from dict cfg and fall back to 8080 when it is missing? One line.", "checks": [{"contains": "get("}, {"contains": "8080"}]}
+{"id": "js-equality", "lang": "javascript", "prompt": "In JavaScript, why is `0 == ''` true but `0 === ''` false? Two sentences.", "checks": [{"regex": "(?i)coerc|convert"}, {"contains": "==="}]}
+{"id": "js-array-unique", "lang": "javascript", "prompt": "Give a one-line JavaScript expression that removes duplicates from the array `xs`.", "checks": [{"regex": "new Set|filter\\("}]}
+{"id": "go-error-check", "lang": "go", "prompt": "Show the idiomatic Go way to call os.ReadFile(\"cfg.toml\") and return the error to the caller.", "checks": [{"contains": "if err != nil"}, {"contains": "return"}]}
+{"id": "java-string-equals", "lang": "java", "prompt": "In Java, why should strings be compared with equals() rather than ==? Answer briefly.", "checks": [{"contains": "equals"}, {"regex": "(?i)reference|identity|same object"}]}
+{"id": "c-off-by-one", "lang": "c", "prompt": "Find the bug: `int a[10]; for (int i = 0; i <= 10; i++) a[i] = 0;`", "checks": [{"regex": "i < 10|<= ?9|out of bounds|overflow"}]}
+{"id": "sql-count-group", "lang": "sql", "prompt": "Write SQL that counts orders per customer_id in table orders, largest count first.", "checks": [{"regex": "(?i)count\\("}, {"regex": "(?i)group by"}, {"regex": "(?i)order by"}]}
+{"id": "bigo-binary-search", "lang": "", "prompt": "What is the time complexity of binary search on a sorted array of n elements? Answer with big-O notation.", "checks": [{"regex": "(?i)O\\(log ?n\\)|logarithmic"}]}
+{"id": "git-undo-commit", "lang": "shell", "prompt": "Which git command undoes the last local commit but keeps its changes in the working tree?", "checks": [{"contains": "git reset"}, {"regex": "HEAD~1|HEAD\\^|--soft|--mixed"}]}
+{"id": "regex-explain", "lang": "", "prompt": "Explain the regular expression ^\\d{3}-\\d{4}$ in one sentence.", "checks": [{"regex": "(?i)digit"}, {"regex": "3|three"}, {"regex": "4|four"}]}
+{"id": "html-label", "lang": "html", "prompt": "How do you connect a <label> to an <input id=\"email\"> in HTML so clicking the label focuses the input?", "checks": [{"contains": "for=\"email\""}]}

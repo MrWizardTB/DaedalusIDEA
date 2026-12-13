@@ -11,7 +11,9 @@
 # all-languages build with plain scripts/package-linux (not --no-build).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-TSV="$ROOT/packaging/editions.tsv"
+# Cargo writes to CARGO_TARGET_DIR when it is set (shared caches), else target/.
+TARGET="${CARGO_TARGET_DIR:-$ROOT/target}"
+TSV="$ROOT/products/products.tsv"
 slugs() { awk -F'\t' '!/^#/ && NF { print $2 }' "$TSV"; }
 
 package=0; want=()
@@ -31,7 +33,7 @@ for s in "${want[@]}"; do
     if [[ $package == 1 ]]; then
         EDITION="$s" "$ROOT/scripts/package-linux" && ok+=("$s") || failed+=("$s")
     elif "$ROOT/scripts/cargo-safe" build -q --profile dist -p daedalus-app --no-default-features --features "edition-$s"; then
-        cp "$ROOT/target/dist/daedalus" "$ROOT/target/dist/daedalus-$s"
+        cp "$TARGET/dist/daedalus" "$TARGET/dist/daedalus-$s"
         ok+=("$s")
     else
         failed+=("$s")

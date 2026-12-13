@@ -4,7 +4,7 @@ The shared platform of the Daedalus IDEs: one source tree that builds all
 thirteen of them. Each IDE is an *edition*: the same native Rust (egui) IDE
 with its own languages, tool windows, name, accent and icon, chosen at build
 time by one Cargo feature, `edition-<slug>`, from
-[packaging/editions.tsv](packaging/editions.tsv).
+[products/products.tsv](products/products.tsv).
 
 Downloads are not here: each IDE keeps its releases in its own repository,
 built from this one by [build.yml](.github/workflows/build.yml).
@@ -44,7 +44,7 @@ Needs the shared plugins next to this checkout:
 - `editions/<slug>/`: each IDE's welcome image (`hero.png`), app icons and
   README; `editions/default/` for the all-languages build. `SOURCE` records
   where they came from.
-- `packaging/editions.tsv`: the edition table (languages, tool windows, accent, app ID).
+- `products/products.tsv`: the edition table (languages, tool windows, accent, app ID).
 - `docs/v5-plan.md`, [docs/v5-platform-extraction.md](docs/v5-platform-extraction.md):
   the 5.0 plan and how the editions became one platform.
 

@@ -1,0 +1,21 @@
+[package]
+publish = false
+name = "daedalus-psi-refactor"
+description = "Refactorings on PSI: rename, extract variable, extract function; each a plan of file edits shown before it is applied"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+daedalus-psi-core.workspace = true
+daedalus-psi-parser.workspace = true
+daedalus-psi-index.workspace = true
+daedalus-psi-resolve.workspace = true
+daedalus-lang.workspace = true
+
+[dev-dependencies]
+daedalus-lang = { workspace = true, features = ["grammar-rust", "grammar-python", "grammar-javascript", "grammar-typescript", "grammar-java", "grammar-go", "grammar-kotlin"] }
+
+[lints]
+workspace = true

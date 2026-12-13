@@ -1,0 +1,86 @@
+# ruby: builtins for Daedalus LS (completion, hover, parameter info).
+kw	alias
+kw	and
+kw	begin
+kw	break
+kw	case
+kw	class
+kw	def
+kw	defined?
+kw	do
+kw	else
+kw	elsif
+kw	end
+kw	ensure
+kw	for
+kw	if
+kw	in
+kw	module
+kw	next
+kw	not
+kw	or
+kw	redo
+kw	rescue
+kw	retry
+kw	return
+kw	then
+kw	undef
+kw	unless
+kw	until
+kw	when
+kw	while
+kw	yield
+fn	puts	puts(*objects)	Writes objects, each followed by a newline.
+fn	print	print(*objects)	Writes objects.
+fn	p	p(*objects)	Writes inspect of each object.
+fn	require	require(name)	Loads a library.
+fn	require_relative	require_relative(path)	Loads a file relative to this one.
+fn	attr_accessor	attr_accessor(*names)	Defines readers and writers.
+fn	attr_reader	attr_reader(*names)	Defines readers.
+fn	attr_writer	attr_writer(*names)	Defines writers.
+fn	raise	raise(exception, message)	Raises an exception.
+fn	lambda	lambda { |args| ... }	A lambda.
+fn	proc	proc { |args| ... }	A proc.
+fn	loop	loop { ... }	Repeats the block.
+fn	each	each { |item| ... }	Calls the block for each element.
+fn	map	map { |item| ... }	A new array of the block's results.
+fn	select	select { |item| ... }	The elements for which the block is true.
+fn	reduce	reduce(initial) { |acc, item| ... }	Combines elements.
+fn	include	include(module)	Mixes a module into the class.
+fn	extend	extend(module)	Adds a module's methods to the object.
+fn	gets	gets	Reads a line from standard input.
+fn	format	format(fmt, *args)	Formats a string.
+type	Array
+type	Hash
+type	String
+type	Integer
+type	Float
+type	Symbol
+type	Proc
+type	Range
+type	Struct
+type	Object
+type	BasicObject
+type	Module
+type	Class
+type	Kernel
+type	Comparable
+type	Enumerable
+type	StandardError
+type	RuntimeError
+type	ArgumentError
+type	NilClass
+const	nil
+const	true
+const	false
+const	self
+const	super
+const	__FILE__
+const	__LINE__
+const	ARGV
+const	ENV
+const	STDIN
+const	STDOUT
+snip	def	def ${1:name}(${2})\n  $0\nend	Method
+snip	class	class ${1:Name}\n  $0\nend	Class
+snip	each	each do |${1:item}|\n  $0\nend	each block

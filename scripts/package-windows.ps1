@@ -2,7 +2,7 @@
 # on Windows with the Rust MSVC toolchain (Visual Studio Build Tools).
 #   dist\<app>-<ver>-windows-x64.zip           portable: exe + icon + README
 #   dist\<app>-<ver>-windows-x64-setup.exe     installer, when Inno Setup (iscc) is installed
-# <app> = daedalus or daedalus-<slug> (packaging\editions.tsv).
+# <app> = daedalus or daedalus-<slug> (products\products.tsv).
 # Signing (optional): $env:WINDOWS_SIGN_PFX = path to .pfx, $env:WINDOWS_SIGN_PASSWORD
 # Usage: .\scripts\package-windows.ps1 [-Edition <slug>] [-NoBuild]   ($env:EDITION works too)
 param([string]$Edition = $env:EDITION, [switch]$NoBuild)
@@ -12,9 +12,9 @@ $ErrorActionPreference = 'Stop'
 
 $Root = Split-Path -Parent $PSScriptRoot
 if ($Edition) {
-    $Row = Get-Content (Join-Path $Root 'packaging\editions.tsv') |
+    $Row = Get-Content (Join-Path $Root 'products\products.tsv') |
         Where-Object { $_ -notmatch '^#' -and ($_ -split "`t")[1] -eq $Edition } | Select-Object -First 1
-    if (-not $Row) { throw "unknown edition '$Edition' (see packaging\editions.tsv)" }
+    if (-not $Row) { throw "unknown edition '$Edition' (see products\products.tsv)" }
     $F = $Row -split "`t"
     $App = "daedalus-$Edition"; $Product = $F[2]; $AppId = $F[3]; $Accent = $F[4]
     $Bin = "daedalus-$Edition"; $Features = @('--no-default-features', '--features', "edition-$Edition")
@@ -28,23 +28,25 @@ if ($Cargo -notmatch '(?ms)^\[workspace\.package\].*?^version\s*=\s*"([^"]+)"') 
 $Version = $Matches[1]
 # Windows version fields take numbers only: 5.0.0-alpha.1 -> 5.0.0.
 $NumVersion = ($Version -split '[-+]')[0]
+# Cargo writes to CARGO_TARGET_DIR when it is set (shared caches), else target\.
+$Target = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $Root 'target' }
 $Dist = Join-Path $Root 'dist'
 New-Item -ItemType Directory -Force -Path $Dist | Out-Null
 
 if (-not $NoBuild) {
     cargo build --profile dist -p daedalus-app --target x86_64-pc-windows-msvc @Features
     if ($LASTEXITCODE -ne 0) { throw 'cargo build failed' }
-    $Built = Join-Path $Root 'target\x86_64-pc-windows-msvc\dist\daedalus.exe'
-    if ($Bin -ne 'daedalus') { Copy-Item $Built (Join-Path $Root "target\x86_64-pc-windows-msvc\dist\$Bin.exe") -Force }
+    $Built = Join-Path $Target 'x86_64-pc-windows-msvc\dist\daedalus.exe'
+    if ($Bin -ne 'daedalus') { Copy-Item $Built (Join-Path $Target "x86_64-pc-windows-msvc\dist\$Bin.exe") -Force }
 }
-$Exe = Join-Path $Root "target\x86_64-pc-windows-msvc\dist\$Bin.exe"
+$Exe = Join-Path $Target "x86_64-pc-windows-msvc\dist\$Bin.exe"
 if (-not (Test-Path $Exe)) { throw "missing $Exe (build first)" }
 
-# The edition's committed brand icon (editions/<slug>/icons); an edition
+# The edition's committed brand icon (products/<slug>/icons); an edition
 # without one gets the logo in its accent (needs Python + Pillow), the default
 # icon otherwise.
-$Ico = Join-Path $Root 'editions\default\icons\daedalus.ico'
-$Own = Join-Path $Root "editions\$Edition\icons\daedalus.ico"
+$Ico = Join-Path $Root 'products\default\icons\daedalus.ico'
+$Own = Join-Path $Root "products\$Edition\icons\daedalus.ico"
 if ($Edition -and (Test-Path $Own)) {
     $Ico = $Own
 } elseif ($Edition) {

@@ -19,7 +19,7 @@ on:
   workflow_call:
     inputs:
       edition:
-        description: A slug from packaging/editions.tsv
+        description: A slug from products/products.tsv
         type: string
         required: true
       platform_ref:

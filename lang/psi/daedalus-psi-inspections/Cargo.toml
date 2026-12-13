@@ -1,0 +1,21 @@
+[package]
+publish = false
+name = "daedalus-psi-inspections"
+description = "Inspections on PSI: problems with quick fixes (unused variables, unreachable code, empty blocks, duplicate imports, shadowing, SQL built by concatenation)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+daedalus-psi-core.workspace = true
+daedalus-psi-resolve.workspace = true
+daedalus-psi-inject.workspace = true
+daedalus-lang.workspace = true
+
+[dev-dependencies]
+daedalus-psi-parser.workspace = true
+daedalus-lang = { workspace = true, features = ["grammar-rust", "grammar-python", "grammar-javascript", "grammar-typescript", "grammar-java", "grammar-go"] }
+
+[lints]
+workspace = true

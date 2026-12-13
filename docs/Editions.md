@@ -19,11 +19,11 @@ daedalusIDEA compiles into 10 separate IDEs from one workspace. Each has its own
 Markdown is in every edition. The list is a hard boundary: a file in another edition's language opens as plain text, and no grammar, language server, debugger, runner, template or plugin of another edition is offered or compiled in.
 
 ## Source of truth
-`packaging/editions.tsv`: one row per edition (id, slug, product, app ID, accent, languages, tool windows / capabilities, summary).
+`products/products.tsv`: one row per edition (id, slug, product, app ID, accent, languages, tool windows / capabilities, summary).
 - The tool windows column also holds capabilities: `live-edit` (Web, PHP, Lite) offers the Live Edit run configuration and the Project tree's Run Live Edit; `edition::has_capability` reads it. The all-languages build has every capability.
-- `crates/daedalus-core/build.rs` turns it into constants in `daedalus_core::edition` (`EDITION_ID`, `EDITION_SLUG`, `PRODUCT_NAME`, `APP_ID`, `ACCENT_HEX`, `ACCENT_RGB`, `DEFAULT_CONFIG_DIR`/`_DATA_DIR`/`_CACHE_DIR`, `LANGUAGES`, `TOOL_WINDOWS`, `EDITIONS`).
+- `platform/daedalus-core/build.rs` turns it into constants in `daedalus_core::edition` (`EDITION_ID`, `EDITION_SLUG`, `PRODUCT_NAME`, `APP_ID`, `ACCENT_HEX`, `ACCENT_RGB`, `DEFAULT_CONFIG_DIR`/`_DATA_DIR`/`_CACHE_DIR`, `LANGUAGES`, `TOOL_WINDOWS`, `EDITIONS`).
 - The packaging scripts read the same file.
-- Adding an edition: `DaedalusIDEs/scripts/make-edition` adds the row, the `edition-<slug>` feature in all four crates, `editions/<slug>/` (README, hero, icons), the CI matrix entry and a row above, and makes the thin release repo; then draw the brand (and a badge in `scripts/make-icons.py`).
+- Adding an edition: `DaedalusIDEs/scripts/make-edition` adds the row, the `edition-<slug>` feature in all four crates, `editions/<slug>/` (README, hero, icons), the CI matrix entry and a row above, and makes the thin release repo; then run `scripts/make-icons.py --editions` (the tile in the edition's accent) and `scripts/make-brand.py <repo>/brand --slug <slug>`.
 
 ## Building
 ```

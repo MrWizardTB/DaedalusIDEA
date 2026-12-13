@@ -1,0 +1,87 @@
+[package]
+publish = false
+name = "daedalus-core"
+description = "Application state, commands and reducers for Daedalus: the only API the UI uses (re-exports the language and service layers)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+daedalus-lang.workspace = true
+daedalus-services.workspace = true
+serde.workspace = true
+toml.workspace = true
+serde_json.workspace = true
+ropey.workspace = true
+git2.workspace = true
+daedalus-history.workspace = true
+daedalus-intentions.workspace = true
+# Local AI assistant (off by default; local model servers only).
+daedalus-ai.workspace = true
+daedalus-psi-core.workspace = true
+daedalus-psi-parser.workspace = true
+daedalus-psi-index.workspace = true
+daedalus-psi-resolve.workspace = true
+daedalus-psi-inject.workspace = true
+daedalus-psi-inspections.workspace = true
+daedalus-psi-refactor.workspace = true
+# Daedalus Academy: only in the Academy edition.
+daedalus-academy = { workspace = true, optional = true }
+
+[features]
+database = ["daedalus-services/database"]
+# The Academy (the tutorial library): edition-academy only.
+academy = ["dep:daedalus-academy"]
+grammar-rust = ["daedalus-services/grammar-rust"]
+grammar-python = ["daedalus-services/grammar-python"]
+grammar-typescript = ["daedalus-services/grammar-typescript"]
+grammar-kotlin = ["daedalus-services/grammar-kotlin"]
+grammar-java = ["daedalus-services/grammar-java"]
+grammar-go = ["daedalus-services/grammar-go"]
+grammar-c = ["daedalus-services/grammar-c"]
+grammar-cpp = ["daedalus-services/grammar-cpp"]
+grammar-javascript = ["daedalus-services/grammar-javascript"]
+grammar-json = ["daedalus-services/grammar-json"]
+grammar-toml = ["daedalus-services/grammar-toml"]
+grammar-bash = ["daedalus-services/grammar-bash"]
+grammar-md = ["daedalus-services/grammar-md"]
+grammar-html = ["daedalus-services/grammar-html"]
+grammar-css = ["daedalus-services/grammar-css"]
+grammar-php = ["daedalus-services/grammar-php"]
+grammar-csharp = ["daedalus-services/grammar-csharp"]
+grammar-ruby = ["daedalus-services/grammar-ruby"]
+grammar-swift = ["daedalus-services/grammar-swift"]
+grammar-dart = ["daedalus-services/grammar-dart"]
+grammar-sql = ["daedalus-services/grammar-sql"]
+grammar-yaml = ["daedalus-services/grammar-yaml"]
+grammar-lua = ["daedalus-services/grammar-lua"]
+grammar-zig = ["daedalus-services/grammar-zig"]
+grammar-haskell = ["daedalus-services/grammar-haskell"]
+grammar-elixir = ["daedalus-services/grammar-elixir"]
+grammar-ocaml = ["daedalus-services/grammar-ocaml"]
+grammar-clojure = ["daedalus-services/grammar-clojure"]
+all-grammars = ["daedalus-services/all-grammars"]
+edition-web = ["daedalus-services/edition-web"]
+edition-java = ["daedalus-services/edition-java"]
+edition-cs = ["daedalus-services/edition-cs"]
+edition-cpp = ["daedalus-services/edition-cpp"]
+edition-rust = ["daedalus-services/edition-rust"]
+edition-python = ["daedalus-services/edition-python"]
+edition-scripting = ["daedalus-services/edition-scripting"]
+edition-go = ["daedalus-services/edition-go"]
+edition-mobile = ["daedalus-services/edition-mobile"]
+edition-devops = ["daedalus-services/edition-devops", "database"]
+edition-php = ["daedalus-services/edition-php", "database"]
+edition-data = ["daedalus-services/edition-data", "database"]
+edition-zig = ["daedalus-services/edition-zig"]
+edition-lua = ["daedalus-services/edition-lua"]
+edition-functional = ["daedalus-services/edition-functional"]
+# Notepad++-style: every grammar, no language-specific tool windows.
+edition-lite = ["daedalus-services/edition-lite"]
+edition-academy = ["daedalus-services/edition-academy", "academy"]
+edition-embedded = ["daedalus-services/edition-embedded"]
+edition-db = ["daedalus-services/edition-db", "database"]
+
+[lints]
+workspace = true

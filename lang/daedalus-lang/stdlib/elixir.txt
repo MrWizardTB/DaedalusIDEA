@@ -1,0 +1,83 @@
+# elixir: builtins for Daedalus LS (completion, hover, parameter info).
+kw	after
+kw	alias
+kw	and
+kw	case
+kw	catch
+kw	cond
+kw	def
+kw	defdelegate
+kw	defexception
+kw	defguard
+kw	defimpl
+kw	defmacro
+kw	defmacrop
+kw	defmodule
+kw	defp
+kw	defprotocol
+kw	defstruct
+kw	do
+kw	else
+kw	end
+kw	fn
+kw	for
+kw	if
+kw	import
+kw	in
+kw	not
+kw	or
+kw	quote
+kw	raise
+kw	receive
+kw	require
+kw	rescue
+kw	try
+kw	unless
+kw	unquote
+kw	use
+kw	when
+kw	with
+fn	IO.puts	IO.puts(device \\ :stdio, item)	Writes item followed by a newline.
+fn	IO.inspect	IO.inspect(item, opts \\ [])	Inspects and returns item.
+fn	Enum.map	Enum.map(enumerable, fun)	A list of fun's results.
+fn	Enum.filter	Enum.filter(enumerable, fun)	The elements for which fun is truthy.
+fn	Enum.reduce	Enum.reduce(enumerable, acc, fun)	Folds the enumerable.
+fn	Enum.each	Enum.each(enumerable, fun)	Calls fun on each element.
+fn	Map.get	Map.get(map, key, default \\ nil)	The value for key.
+fn	Map.put	Map.put(map, key, value)	Puts value under key.
+fn	String.split	String.split(string, pattern \\ " ")	Splits a string.
+fn	Kernel.length	length(list)	The length of a list.
+fn	spawn	spawn(fun)	Starts a process.
+fn	send	send(dest, message)	Sends a message.
+fn	self	self()	The current process's pid.
+fn	is_nil	is_nil(term)	Whether term is nil.
+fn	elem	elem(tuple, index)	The element at index.
+type	Atom
+type	Enum
+type	Map
+type	List
+type	String
+type	Tuple
+type	Integer
+type	Float
+type	Keyword
+type	Process
+type	Agent
+type	GenServer
+type	Supervisor
+type	Task
+type	Stream
+type	Kernel
+type	IO
+type	File
+type	Path
+type	Regex
+const	nil
+const	true
+const	false
+const	__MODULE__
+const	__ENV__
+const	__DIR__
+snip	def	def ${1:name}(${2}) do\n  $0\nend	Function
+snip	defmodule	defmodule ${1:Name} do\n  $0\nend	Module
+snip	case	case ${1:expr} do\n  ${2:pattern} -> $0\nend	Case

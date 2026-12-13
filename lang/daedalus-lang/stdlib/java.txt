@@ -1,0 +1,82 @@
+# java: builtins for Daedalus LS (completion, hover, parameter info).
+kw	abstract
+kw	assert
+kw	boolean
+kw	break
+kw	byte
+kw	case
+kw	catch
+kw	char
+kw	class
+kw	const
+kw	continue
+kw	default
+kw	do
+kw	double
+kw	else
+kw	enum
+kw	extends
+kw	final
+kw	finally
+kw	float
+kw	for
+kw	if
+kw	implements
+kw	import
+kw	instanceof
+kw	int
+kw	interface
+kw	long
+kw	native
+kw	new
+kw	package
+kw	private
+kw	protected
+kw	public
+kw	return
+kw	short
+kw	static
+kw	super
+kw	switch
+kw	synchronized
+kw	this
+kw	throw
+kw	throws
+kw	transient
+kw	try
+kw	void
+kw	volatile
+kw	while
+kw	var
+kw	record
+kw	yield
+fn	System.out.println	System.out.println(Object x)	Prints a line.
+fn	String.format	String.format(String format, Object... args)	Formats a string.
+fn	Math.max	Math.max(int a, int b)	The larger value.
+fn	Math.min	Math.min(int a, int b)	The smaller value.
+fn	Integer.parseInt	Integer.parseInt(String s)	Parses an integer.
+fn	List.of	List.of(E... elements)	An immutable list.
+fn	equals	equals(Object obj)	Whether two objects are equal.
+fn	hashCode	hashCode()	A hash code.
+fn	toString	toString()	A string for the object.
+type	String
+type	Object
+type	Integer
+type	Long
+type	Double
+type	Boolean
+type	List
+type	ArrayList
+type	Map
+type	HashMap
+type	Set
+type	HashSet
+type	Optional
+type	Exception
+type	RuntimeException
+type	StringBuilder
+const	null
+const	true
+const	false
+snip	main	public static void main(String[] args) {\n    $0\n}	main
+snip	sout	System.out.println($0);	println

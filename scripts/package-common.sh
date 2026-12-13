@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Shared by package-linux and package-macos: version, paths, edition, cargo runner.
-# EDITION=<slug> (a row of packaging/editions.tsv) packages that edition;
+# EDITION=<slug> (a row of products/products.tsv) packages that edition;
 # unset = the all-languages daedalus build.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Cargo writes to CARGO_TARGET_DIR when it is set (shared caches), else target/.
+TARGET="${CARGO_TARGET_DIR:-$ROOT/target}"
 # Single source of truth: [workspace.package] version in Cargo.toml.
 VERSION="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version *= *"\(.*\)"/\1/p' "$ROOT/Cargo.toml")"
 DIST="$ROOT/dist"
@@ -12,8 +14,8 @@ mkdir -p "$DIST"
 EDITION="${EDITION:-}"
 if [[ -n "$EDITION" ]]; then
     row="$(awk -F'\t' -v s="$EDITION" '!/^#/ && $2 == s { print $2 "|" $3 "|" $4 "|" $5 "|" $8 }' \
-        "$ROOT/packaging/editions.tsv")"
-    [[ -n "$row" ]] || { echo "unknown EDITION '$EDITION' (see packaging/editions.tsv)" >&2; exit 1; }
+        "$ROOT/products/products.tsv")"
+    [[ -n "$row" ]] || { echo "unknown EDITION '$EDITION' (see products/products.tsv)" >&2; exit 1; }
     IFS='|' read -r SLUG PRODUCT APP_ID ACCENT SUMMARY <<<"$row"
     APP="daedalus-$SLUG"        # file names
     BIN="daedalus-$SLUG"            # installed command
@@ -41,7 +43,7 @@ cargo_build() {
     else
         cargo build --profile dist -p daedalus-app ${FEATURES[@]+"${FEATURES[@]}"} "$@"
     fi
-    local dir="$ROOT/target"
+    local dir="$TARGET"
     [[ "${1:-}" == --target ]] && dir="$dir/$2"
     if [[ "$BIN" != daedalus ]]; then
         cp "$dir/dist/daedalus" "$dir/dist/$BIN"
@@ -66,7 +68,7 @@ render() {
 }
 
 # Icon set for this edition (daedalus.svg, daedalus-<n>.png, daedalus.ico):
-# its committed brand icons in editions/<slug>/icons (editions/default for the
+# its committed brand icons in products/<slug>/icons (products/default for the
 # all-languages build); an edition without them gets the generic logo in its
 # accent, written under $1, or the default set when Pillow is missing.
 # Prints the folder.

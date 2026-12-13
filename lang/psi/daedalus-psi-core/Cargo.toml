@@ -1,0 +1,13 @@
+[package]
+publish = false
+name = "daedalus-psi-core"
+description = "PSI (Program Structure Interface) data model for Daedalus: an arena of typed elements with ranges, names, scopes and queries; no parser, no I/O"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

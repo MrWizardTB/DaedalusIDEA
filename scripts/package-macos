@@ -26,11 +26,11 @@ mkdir -p "$APPDIR/Contents/MacOS" "$APPDIR/Contents/Resources"
 
 # Universal binary.
 lipo -create -output "$APPDIR/Contents/MacOS/$BIN" \
-    "$ROOT/target/aarch64-apple-darwin/dist/$BIN" \
-    "$ROOT/target/x86_64-apple-darwin/dist/$BIN"
+    "$TARGET/aarch64-apple-darwin/dist/$BIN" \
+    "$TARGET/x86_64-apple-darwin/dist/$BIN"
 lipo -create -output "$APPDIR/Contents/MacOS/$BIN-ls" \
-    "$ROOT/target/aarch64-apple-darwin/dist/$BIN-ls" \
-    "$ROOT/target/x86_64-apple-darwin/dist/$BIN-ls"
+    "$TARGET/aarch64-apple-darwin/dist/$BIN-ls" \
+    "$TARGET/x86_64-apple-darwin/dist/$BIN-ls"
 
 XML=1 render <"$ROOT/packaging/macos/Info.plist" >"$APPDIR/Contents/Info.plist"
 

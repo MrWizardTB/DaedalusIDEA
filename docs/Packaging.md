@@ -13,7 +13,7 @@ Builds use the `dist` profile (release + `codegen-units = 1` + stripped symbols)
 
 `--no-build` / `-NoBuild` repackages the last build.
 
-**Editions:** `EDITION=<slug>` (Windows: `-Edition <slug>`) packages one of the 15 editions from `packaging/editions.tsv`, with its own name, command (`daedalus-<slug>`), app ID, accent icon and installer ID, so editions install side by side. `scripts/build-editions [--package] [slugs…]` builds them one after another. See [[Editions]].
+**Editions:** `EDITION=<slug>` (Windows: `-Edition <slug>`) packages one of the 15 editions from `products/products.tsv`, with its own name, command (`daedalus-<slug>`), app ID, accent icon and installer ID, so editions install side by side. `scripts/build-editions [--package] [slugs…]` builds them one after another. See [[Editions]].
 
 ## All three at once: GitHub Actions
 `.github/workflows/release.yml` builds, tests and packages on real Linux (Ubuntu 22.04), macOS 15 and Windows machines.
@@ -27,7 +27,7 @@ Unsigned builds work, but users see warnings (macOS: right-click › Open the fi
 - **Windows:** secrets `WINDOWS_SIGN_PFX_BASE64`, `WINDOWS_SIGN_PASSWORD`.
 
 ## Files
-- `editions/<slug>/icons/` — each edition's app icon, and `editions/<slug>/hero.png` its welcome image (`editions/default/` for the all-languages build). The default icon (SVG, PNG 16–1024, `.ico`), made by `scripts/make-icons.py` from the in-app logo.
+- `editions/<slug>/icons/` — each edition's app icon, and `editions/<slug>/hero.png` its welcome image (`editions/default/` for the all-languages build). Icons (SVG, PNG 16–1024, `.ico`) are the Labyrinth Tile from the brand kit (`media/brand/kit/BRAND.md`), drawn by `scripts/make-icons.py` (Pillow only): `make-icons.py` for the default Night/Stone/Gold tile, `--editions` for every edition (tile in its accent), the 16/32 px sizes in the kit's small cut. `scripts/make-brand.py` builds a release repo's `brand/` folder (icons, logos, banner).
 - `packaging/linux/dev.daedalus.IDEA.desktop` — menu entry.
 - `packaging/macos/Info.plist` — bundle template (`@VERSION@` filled in).
 - `packaging/windows/daedalusIDEA.iss` — Inno Setup installer (per-user, optional desktop icon and PATH entry).

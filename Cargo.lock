@@ -4,9 +4,9 @@ version = 4
 
 [[package]]
 name = "ab_glyph"
-version = "0.2.32"
+version = "0.2.33"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "01c0457472c38ea5bd1c3b5ada5e368271cb550be7a4ca4a0b4634e9913f6cc2"
+checksum = "b197ad61b81eb8cd7e6feaab2e6c3bbca6c3a6f0ab37555c193658a7ff2bffe9"
 dependencies = [
  "ab_glyph_rasterizer",
  "owned_ttf_parser",
@@ -746,7 +746,7 @@ checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
 
 [[package]]
 name = "daedalus-academy"
-version = "5.0.0-beta.2"
+version = "6.0.0-alpha.1"
 dependencies = [
  "rusqlite",
  "serde",
@@ -754,9 +754,21 @@ dependencies = [
 ]
 
 [[package]]
-name = "daedalus-app"
-version = "5.0.0-beta.2"
+name = "daedalus-ai"
+version = "6.0.0-alpha.1"
 dependencies = [
+ "daedalus-psi-core",
+ "daedalus-psi-parser",
+ "daedalus-services",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "daedalus-app"
+version = "6.0.0-alpha.1"
+dependencies = [
+ "daedalus-ai",
  "daedalus-core",
  "daedalus-ui",
  "eframe",
@@ -769,12 +781,20 @@ dependencies = [
 
 [[package]]
 name = "daedalus-core"
-version = "5.0.0-beta.2"
+version = "6.0.0-alpha.1"
 dependencies = [
  "daedalus-academy",
+ "daedalus-ai",
  "daedalus-history",
  "daedalus-intentions",
  "daedalus-lang",
+ "daedalus-psi-core",
+ "daedalus-psi-index",
+ "daedalus-psi-inject",
+ "daedalus-psi-inspections",
+ "daedalus-psi-parser",
+ "daedalus-psi-refactor",
+ "daedalus-psi-resolve",
  "daedalus-services",
  "git2",
  "ropey",
@@ -785,7 +805,7 @@ dependencies = [
 
 [[package]]
 name = "daedalus-history"
-version = "5.0.0-beta.2"
+version = "6.0.0-alpha.1"
 dependencies = [
  "git2",
  "rusqlite",
@@ -793,7 +813,7 @@ dependencies = [
 
 [[package]]
 name = "daedalus-intentions"
-version = "5.0.0-beta.2"
+version = "6.0.0-alpha.1"
 dependencies = [
  "daedalus-lang",
  "ropey",
@@ -802,7 +822,7 @@ dependencies = [
 
 [[package]]
 name = "daedalus-lang"
-version = "5.0.0-beta.2"
+version = "6.0.0-alpha.1"
 dependencies = [
  "daedalus-plugins",
  "ropey",
@@ -812,20 +832,32 @@ dependencies = [
  "tree-sitter",
  "tree-sitter-bash",
  "tree-sitter-c",
+ "tree-sitter-c-sharp",
+ "tree-sitter-clojure-orchard",
  "tree-sitter-cpp",
  "tree-sitter-css",
+ "tree-sitter-dart",
+ "tree-sitter-elixir",
  "tree-sitter-go",
+ "tree-sitter-haskell",
  "tree-sitter-html",
  "tree-sitter-java",
  "tree-sitter-javascript",
  "tree-sitter-json",
  "tree-sitter-kotlin-ng",
+ "tree-sitter-lua",
  "tree-sitter-md",
+ "tree-sitter-ocaml",
  "tree-sitter-php",
  "tree-sitter-python",
+ "tree-sitter-ruby",
  "tree-sitter-rust",
+ "tree-sitter-sequel",
+ "tree-sitter-swift",
  "tree-sitter-toml-ng",
  "tree-sitter-typescript",
+ "tree-sitter-yaml",
+ "tree-sitter-zig",
 ]
 
 [[package]]
@@ -837,10 +869,80 @@ dependencies = [
 ]
 
 [[package]]
-name = "daedalus-services"
-version = "5.0.0-beta.2"
+name = "daedalus-psi-core"
+version = "6.0.0-alpha.1"
+
+[[package]]
+name = "daedalus-psi-index"
+version = "6.0.0-alpha.1"
 dependencies = [
  "daedalus-lang",
+ "daedalus-psi-core",
+ "daedalus-psi-parser",
+ "rusqlite",
+]
+
+[[package]]
+name = "daedalus-psi-inject"
+version = "6.0.0-alpha.1"
+dependencies = [
+ "daedalus-lang",
+ "daedalus-psi-core",
+ "daedalus-psi-parser",
+]
+
+[[package]]
+name = "daedalus-psi-inspections"
+version = "6.0.0-alpha.1"
+dependencies = [
+ "daedalus-lang",
+ "daedalus-psi-core",
+ "daedalus-psi-inject",
+ "daedalus-psi-parser",
+ "daedalus-psi-resolve",
+]
+
+[[package]]
+name = "daedalus-psi-parser"
+version = "6.0.0-alpha.1"
+dependencies = [
+ "daedalus-lang",
+ "daedalus-psi-core",
+ "ropey",
+ "tree-sitter",
+]
+
+[[package]]
+name = "daedalus-psi-refactor"
+version = "6.0.0-alpha.1"
+dependencies = [
+ "daedalus-lang",
+ "daedalus-psi-core",
+ "daedalus-psi-index",
+ "daedalus-psi-parser",
+ "daedalus-psi-resolve",
+]
+
+[[package]]
+name = "daedalus-psi-resolve"
+version = "6.0.0-alpha.1"
+dependencies = [
+ "daedalus-lang",
+ "daedalus-psi-core",
+ "daedalus-psi-index",
+ "daedalus-psi-inject",
+ "daedalus-psi-parser",
+]
+
+[[package]]
+name = "daedalus-services"
+version = "6.0.0-alpha.1"
+dependencies = [
+ "daedalus-lang",
+ "daedalus-psi-core",
+ "daedalus-psi-inspections",
+ "daedalus-psi-parser",
+ "daedalus-psi-resolve",
  "git2",
  "lsp-types",
  "ropey",
@@ -852,7 +954,7 @@ dependencies = [
 
 [[package]]
 name = "daedalus-ui"
-version = "5.0.0-beta.2"
+version = "6.0.0-alpha.1"
 dependencies = [
  "daedalus-core",
  "egui",
@@ -2613,9 +2715,9 @@ dependencies = [
 
 [[package]]
 name = "owned_ttf_parser"
-version = "0.25.1"
+version = "0.25.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "36820e9051aca1014ddc75770aab4d68bc1e9e632f0f5627c4086bc216fb583b"
+checksum = "9940e65afd456f5d960fb31337ddc19f3ab0d29683527145bde9b68d6a1cf17f"
 dependencies = [
  "ttf-parser",
 ]
@@ -3253,9 +3355,9 @@ checksum = "cd0b0ec5f1c1ca621c432a25813d8d60c88abe6d3e08a3eb9cf37d97a0fe3d73"
 
 [[package]]
 name = "serde"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba"
+checksum = "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9"
 dependencies = [
  "serde_core",
  "serde_derive",
@@ -3263,18 +3365,18 @@ dependencies = [
 
 [[package]]
 name = "serde_core"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48"
+checksum = "10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28"
 dependencies = [
  "serde_derive",
 ]
 
 [[package]]
 name = "serde_derive"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348"
+checksum = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3847,6 +3949,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "tree-sitter-c-sharp"
+version = "0.24.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "54b3cdb7aeae9018e60908aa18937708de29338c83ecf3701de534b23d365c30"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree-sitter-clojure-orchard"
+version = "0.2.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "61a0e0695faad3475bcddbf300c9d11a301a2df96b0873eee46ab7e64f7f65d8"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
 name = "tree-sitter-cpp"
 version = "0.23.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3867,10 +3989,40 @@ dependencies = [
 ]
 
 [[package]]
+name = "tree-sitter-dart"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "973ff905142c61200ef0bf5e226f03a5f20a9a7d3a0ae2c4c86cdb42f98b63eb"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree-sitter-elixir"
+version = "0.3.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "66dd064a762ed95bfc29857fa3cb7403bb1e5cb88112de0f6341b7e47284ba40"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
 name = "tree-sitter-go"
 version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c8560a4d2f835cc0d4d2c2e03cbd0dde2f6114b43bc491164238d333e28b16ea"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree-sitter-haskell"
+version = "0.24.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "781de30e0d1ec8e6db4ed799d36ce1cedaf4684374dada45ebe2a8ea44c3f814"
 dependencies = [
  "cc",
  "tree-sitter-language",
@@ -3933,10 +4085,30 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d0af592be68c579aa78a16846bd19422978c3c52e438523d45ff5d1bff1f9d4a"
 
 [[package]]
+name = "tree-sitter-lua"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8daaf5f4235188a58603c39760d5fa5d4b920d36a299c934adddae757f32a10c"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
 name = "tree-sitter-md"
 version = "0.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8ed661bfe3c264961425f77cd89ad2998bf5d629e71ce8bab1e5d7e940d6246e"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree-sitter-ocaml"
+version = "0.26.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "43adb10fcccbcbbce0f4adc9dab7cd55f0a5eafc2d71bd4c03fcc5d6767066e0"
 dependencies = [
  "cc",
  "tree-sitter-language",
@@ -3963,10 +4135,40 @@ dependencies = [
 ]
 
 [[package]]
+name = "tree-sitter-ruby"
+version = "0.23.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "be0484ea4ef6bb9c575b4fdabde7e31340a8d2dbc7d52b321ac83da703249f95"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
 name = "tree-sitter-rust"
 version = "0.24.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "439e577dbe07423ec2582ac62c7531120dbfccfa6e5f92406f93dd271a120e45"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree-sitter-sequel"
+version = "0.3.13"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "711e236e1ae0708f911d8413c3b5656f522416cba683ea91589aebc49eda1b5a"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree-sitter-swift"
+version = "0.7.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2688c06564afa397313e0db17d140a73e2c6a47f3884794614246167c9dd5dfd"
 dependencies = [
  "cc",
  "tree-sitter-language",
@@ -3987,6 +4189,26 @@ name = "tree-sitter-typescript"
 version = "0.23.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6c5f76ed8d947a75cc446d5fccd8b602ebf0cde64ccf2ffa434d873d7a575eff"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree-sitter-yaml"
+version = "0.7.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "53c223db85f05e34794f065454843b0668ebc15d240ada63e2b5939f43ce7c97"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree-sitter-zig"
+version = "1.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ab11fc124851b0db4dd5e55983bbd9631192e93238389dcd44521715e5d53e28"
 dependencies = [
  "cc",
  "tree-sitter-language",

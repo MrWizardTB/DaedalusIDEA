@@ -33,7 +33,7 @@ jobs:
             libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev \
             libxrandr-dev libxi-dev libgl1-mesa-dev zlib1g-dev
       - name: Format
-        run: find crates -name '*.rs' -not -path '*/fixtures/*' | xargs rustfmt --edition 2024 --check
+        run: find platform lang academy -name '*.rs' -not -path '*/fixtures/*' | xargs rustfmt --edition 2024 --check
       - name: Lints
         run: cargo clippy -q --workspace --all-targets -- -D warnings
       - name: Tests
@@ -44,7 +44,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        edition: [web, java, cs, cpp, rust, python, scripting, go, mobile, devops, php, data, lite, academy]
+        edition: [web, java, cs, cpp, rust, python, scripting, go, mobile, devops, php, data, zig, lua, functional, lite, academy]
     steps:
       - uses: actions/checkout@v4
       - name: Shared plugins (private DaedalusPlugins, next to this repo)

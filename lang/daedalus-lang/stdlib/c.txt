@@ -1,0 +1,64 @@
+# c: builtins for Daedalus LS (completion, hover, parameter info).
+kw	auto
+kw	break
+kw	case
+kw	char
+kw	const
+kw	continue
+kw	default
+kw	do
+kw	double
+kw	else
+kw	enum
+kw	extern
+kw	float
+kw	for
+kw	goto
+kw	if
+kw	inline
+kw	int
+kw	long
+kw	register
+kw	restrict
+kw	return
+kw	short
+kw	signed
+kw	sizeof
+kw	static
+kw	struct
+kw	switch
+kw	typedef
+kw	union
+kw	unsigned
+kw	void
+kw	volatile
+kw	while
+fn	printf	int printf(const char *format, ...)	Formatted output to stdout.
+fn	scanf	int scanf(const char *format, ...)	Formatted input.
+fn	malloc	void *malloc(size_t size)	Allocates memory.
+fn	free	void free(void *ptr)	Frees memory.
+fn	calloc	void *calloc(size_t n, size_t size)	Allocates zeroed memory.
+fn	realloc	void *realloc(void *ptr, size_t size)	Resizes memory.
+fn	strlen	size_t strlen(const char *s)	Length of a string.
+fn	strcmp	int strcmp(const char *a, const char *b)	Compares strings.
+fn	memcpy	void *memcpy(void *dest, const void *src, size_t n)	Copies memory.
+fn	fopen	FILE *fopen(const char *path, const char *mode)	Opens a file.
+fn	fclose	int fclose(FILE *f)	Closes a file.
+fn	puts	int puts(const char *s)	Writes a line.
+type	size_t
+type	FILE
+type	int8_t
+type	int16_t
+type	int32_t
+type	int64_t
+type	uint8_t
+type	uint16_t
+type	uint32_t
+type	uint64_t
+type	bool
+const	NULL
+const	EOF
+const	true
+const	false
+snip	main	int main(void) {\n    $0\n    return 0;\n}	main
+snip	for	for (int ${1:i} = 0; ${1:i} < ${2:n}; ${1:i}++) {\n    $0\n}	for

@@ -1,0 +1,19 @@
+[package]
+publish = false
+name = "daedalus-psi-inject"
+description = "Language injections on PSI: SQL in string literals, <script>/<style> in HTML, Vue and Svelte, HTML in PHP; host-escape offset maps and nested PSI files"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+daedalus-psi-core.workspace = true
+daedalus-psi-parser.workspace = true
+daedalus-lang.workspace = true
+
+[dev-dependencies]
+daedalus-lang = { workspace = true, features = ["grammar-rust", "grammar-python", "grammar-javascript", "grammar-typescript", "grammar-html", "grammar-css", "grammar-php"] }
+
+[lints]
+workspace = true
