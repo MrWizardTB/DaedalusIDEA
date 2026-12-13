@@ -1,0 +1,71 @@
+id = "git"
+title = "Git Version Control"
+language = "bash"
+category = "Tools"
+level = "Beginner"
+summary = "Track and share code with Git: commits, history, diffs, undoing mistakes, branches, merges and conflicts, rebase, remotes and pull requests, all practised in throwaway repositories."
+
+[[chapter]]
+id = "overview"
+title = "What Git Is"
+section = "Getting Started"
+
+[[chapter]]
+id = "first-repo"
+title = "Your First Repository"
+section = "Getting Started"
+
+[[chapter]]
+id = "staging"
+title = "Staging and Committing"
+section = "Getting Started"
+
+[[chapter]]
+id = "history"
+title = "Reading History"
+section = "Everyday Git"
+
+[[chapter]]
+id = "diff"
+title = "Seeing Changes with diff"
+section = "Everyday Git"
+
+[[chapter]]
+id = "undo"
+title = "Undoing Things"
+section = "Everyday Git"
+
+[[chapter]]
+id = "ignore-tags"
+title = "Ignoring Files and Tagging Releases"
+section = "Everyday Git"
+
+[[chapter]]
+id = "branches"
+title = "Branches"
+section = "Branching"
+
+[[chapter]]
+id = "merging"
+title = "Merging"
+section = "Branching"
+
+[[chapter]]
+id = "conflicts"
+title = "Merge Conflicts"
+section = "Branching"
+
+[[chapter]]
+id = "rebase-stash"
+title = "Rebase and Stash"
+section = "Branching"
+
+[[chapter]]
+id = "remotes"
+title = "Remotes: clone, push, pull"
+section = "Collaboration"
+
+[[chapter]]
+id = "workflow"
+title = "Pull Requests and Good Habits"
+section = "Collaboration"

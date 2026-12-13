@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="210" viewBox="0 0 660 210">
+  <rect x="0" y="0" width="660" height="210" rx="14" fill="#0b1120"/>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold" xml:space="preserve">git log walks back from HEAD</text>
+  <circle cx="80" cy="110" r="14" fill="#151f33" stroke="#4f9bd9" stroke-width="2"/>
+  <circle cx="230" cy="110" r="14" fill="#151f33" stroke="#4f9bd9" stroke-width="2"/>
+  <path d="M214,110 L96,110" fill="none" stroke="#2a3854" stroke-width="2"/>
+  <path d="M96,110 L104.1,106.1 L104.1,113.9 Z" fill="#2a3854"/>
+  <circle cx="380" cy="110" r="14" fill="#151f33" stroke="#4f9bd9" stroke-width="2"/>
+  <path d="M364,110 L246,110" fill="none" stroke="#2a3854" stroke-width="2"/>
+  <path d="M246,110 L254.1,106.1 L254.1,113.9 Z" fill="#2a3854"/>
+  <circle cx="530" cy="110" r="14" fill="#151f33" stroke="#3fb68b" stroke-width="2"/>
+  <path d="M514,110 L396,110" fill="none" stroke="#2a3854" stroke-width="2"/>
+  <path d="M396,110 L404.1,106.1 L404.1,113.9 Z" fill="#2a3854"/>
+  <text x="80" y="150" font-family="JetBrains Mono" font-size="12" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">HEAD~3</text>
+  <text x="230" y="150" font-family="JetBrains Mono" font-size="12" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">HEAD~2</text>
+  <text x="380" y="150" font-family="JetBrains Mono" font-size="12" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">HEAD~1</text>
+  <text x="530" y="150" font-family="JetBrains Mono" font-size="12" fill="#e8b04b" text-anchor="middle" font-weight="normal" xml:space="preserve">HEAD</text>
+  <text x="20" y="190" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">git log lists newest first: HEAD, HEAD~1, HEAD~2 …</text>
+</svg>

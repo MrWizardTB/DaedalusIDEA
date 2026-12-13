@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="200" viewBox="0 0 660 200">
+  <rect x="0" y="0" width="660" height="200" rx="14" fill="#0b1120"/>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold" xml:space="preserve">Commits form a chain of snapshots</text>
+  <circle cx="80" cy="100" r="14" fill="#151f33" stroke="#4f9bd9" stroke-width="2"/>
+  <text x="80" y="134" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">Add README</text>
+  <circle cx="230" cy="100" r="14" fill="#151f33" stroke="#4f9bd9" stroke-width="2"/>
+  <text x="230" y="134" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">Add recipe</text>
+  <path d="M214,100 L96,100" fill="none" stroke="#2a3854" stroke-width="2"/>
+  <path d="M96,100 L104.1,96.1 L104.1,103.9 Z" fill="#2a3854"/>
+  <circle cx="380" cy="100" r="14" fill="#151f33" stroke="#4f9bd9" stroke-width="2"/>
+  <text x="380" y="134" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">Add salt</text>
+  <path d="M364,100 L246,100" fill="none" stroke="#2a3854" stroke-width="2"/>
+  <path d="M246,100 L254.1,96.1 L254.1,103.9 Z" fill="#2a3854"/>
+  <circle cx="530" cy="100" r="14" fill="#151f33" stroke="#4f9bd9" stroke-width="2"/>
+  <text x="530" y="134" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">Fix typo</text>
+  <path d="M514,100 L396,100" fill="none" stroke="#2a3854" stroke-width="2"/>
+  <path d="M396,100 L404.1,96.1 L404.1,103.9 Z" fill="#2a3854"/>
+  <rect x="484.0" y="37" width="92.0" height="26" rx="13" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
+  <text x="530.0" y="53.85" font-family="JetBrains Mono" font-size="11" fill="#e8b04b" text-anchor="middle" font-weight="normal" xml:space="preserve">main  HEAD</text>
+  <text x="20" y="184" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">each commit points back to its parent</text>
+</svg>

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="620" height="250" viewBox="0 0 620 250">
+  <rect x="0" y="0" width="620" height="250" rx="14" fill="#0b1120"/>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold" xml:space="preserve">Reading a diff</text>
+  <text x="30" y="70" font-family="JetBrains Mono" font-size="13" fill="#4f9bd9" text-anchor="start" font-weight="normal" xml:space="preserve">@@ -1,3 +1,4 @@</text>
+  <text x="250" y="70" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">old: 3 lines from 1 · new: 4 lines from 1</text>
+  <text x="30" y="98" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="start" font-weight="normal" xml:space="preserve"> flour</text>
+  <text x="250" y="98" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">context, unchanged</text>
+  <text x="30" y="126" font-family="JetBrains Mono" font-size="13" fill="#e86f51" text-anchor="start" font-weight="normal" xml:space="preserve">-water</text>
+  <text x="250" y="126" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">removed</text>
+  <text x="30" y="154" font-family="JetBrains Mono" font-size="13" fill="#3fb68b" text-anchor="start" font-weight="normal" xml:space="preserve">+warm water</text>
+  <text x="250" y="154" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">added</text>
+  <text x="30" y="182" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="start" font-weight="normal" xml:space="preserve"> yeast</text>
+  <text x="250" y="182" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">context</text>
+  <text x="30" y="210" font-family="JetBrains Mono" font-size="13" fill="#3fb68b" text-anchor="start" font-weight="normal" xml:space="preserve">+salt</text>
+  <text x="250" y="210" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">added</text>
+</svg>

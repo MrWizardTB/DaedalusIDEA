@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="240" viewBox="0 0 680 240">
+  <rect x="0" y="0" width="680" height="240" rx="14" fill="#0b1120"/>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold" xml:space="preserve">Pick the undo for the place</text>
+  <rect x="20" y="60" width="220" height="32" rx="6" fill="#151f33" stroke="#ece6d8" stroke-width="1.5"/>
+  <text x="130.0" y="80.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">edits in a file</text>
+  <path d="M242,76 L288,76" fill="none" stroke="#ece6d8" stroke-width="2"/>
+  <path d="M288,76 L279.9,79.9 L279.9,72.1 Z" fill="#ece6d8"/>
+  <text x="300" y="81" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="start" font-weight="normal" xml:space="preserve">git restore file</text>
+  <rect x="20" y="102" width="220" height="32" rx="6" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
+  <text x="130.0" y="122.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">a staged file</text>
+  <path d="M242,118 L288,118" fill="none" stroke="#e8b04b" stroke-width="2"/>
+  <path d="M288,118 L279.9,121.9 L279.9,114.1 Z" fill="#e8b04b"/>
+  <text x="300.0 307.2 314.4 321.6 328.8 336.0 343.2 350.4 357.6 364.8 372.0 379.2 386.4 393.6 400.8 408.0 415.2 422.4 429.6 436.8 444.0 451.2 458.4 465.6 472.8" y="123" font-family="JetBrains Mono" font-size="12" fill="#e8b04b" text-anchor="start" font-weight="normal" xml:space="preserve">git restore --staged file</text>
+  <rect x="20" y="144" width="220" height="32" rx="6" fill="#151f33" stroke="#4f9bd9" stroke-width="1.5"/>
+  <text x="130.0" y="164.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">the last local commit</text>
+  <path d="M242,160 L288,160" fill="none" stroke="#4f9bd9" stroke-width="2"/>
+  <path d="M288,160 L279.9,163.9 L279.9,156.1 Z" fill="#4f9bd9"/>
+  <text x="300.0 307.2 314.4 321.6 328.8 336.0 343.2 350.4 357.6 364.8 372.0 379.2 386.4 393.6 400.8 408.0 415.2 422.4 429.6 436.8 444.0 451.2 458.4 465.6 472.8 480.0 487.2 494.4 501.6 508.8" y="165" font-family="JetBrains Mono" font-size="12" fill="#4f9bd9" text-anchor="start" font-weight="normal" xml:space="preserve">git commit --amend / git reset</text>
+  <rect x="20" y="186" width="220" height="32" rx="6" fill="#151f33" stroke="#3fb68b" stroke-width="1.5"/>
+  <text x="130.0" y="206.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">a pushed commit</text>
+  <path d="M242,202 L288,202" fill="none" stroke="#3fb68b" stroke-width="2"/>
+  <path d="M288,202 L279.9,205.9 L279.9,198.1 Z" fill="#3fb68b"/>
+  <text x="300" y="207" font-family="JetBrains Mono" font-size="12" fill="#3fb68b" text-anchor="start" font-weight="normal" xml:space="preserve">git revert commit</text>
+</svg>

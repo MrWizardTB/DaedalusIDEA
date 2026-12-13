@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="200" viewBox="0 0 700 200">
+  <rect x="0" y="0" width="700" height="200" rx="14" fill="#0b1120"/>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold" xml:space="preserve">Feature-branch workflow</text>
+  <rect x="20" y="78" width="96" height="44" rx="6" fill="#151f33" stroke="#4f9bd9" stroke-width="1.5"/>
+  <text x="68.0" y="103.85" font-family="JetBrains Mono" font-size="11" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">branch</text>
+  <rect x="133" y="78" width="96" height="44" rx="6" fill="#151f33" stroke="#4f9bd9" stroke-width="1.5"/>
+  <text x="181.0" y="103.85" font-family="JetBrains Mono" font-size="11" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">commit</text>
+  <path d="M117,100 L131,100" fill="none" stroke="#2a3854" stroke-width="2"/>
+  <path d="M131,100 L122.9,103.9 L122.9,96.1 Z" fill="#2a3854"/>
+  <rect x="246" y="78" width="96" height="44" rx="6" fill="#151f33" stroke="#3fb68b" stroke-width="1.5"/>
+  <text x="294.0" y="103.85" font-family="JetBrains Mono" font-size="11" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">push</text>
+  <path d="M230,100 L244,100" fill="none" stroke="#2a3854" stroke-width="2"/>
+  <path d="M244,100 L235.9,103.9 L235.9,96.1 Z" fill="#2a3854"/>
+  <rect x="359" y="78" width="96" height="44" rx="6" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
+  <text x="407.0" y="103.85" font-family="JetBrains Mono" font-size="11" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">pull request</text>
+  <path d="M343,100 L357,100" fill="none" stroke="#2a3854" stroke-width="2"/>
+  <path d="M357,100 L348.9,103.9 L348.9,96.1 Z" fill="#2a3854"/>
+  <rect x="472" y="78" width="96" height="44" rx="6" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
+  <text x="520.0" y="103.85" font-family="JetBrains Mono" font-size="11" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">review + CI</text>
+  <path d="M456,100 L470,100" fill="none" stroke="#2a3854" stroke-width="2"/>
+  <path d="M470,100 L461.9,103.9 L461.9,96.1 Z" fill="#2a3854"/>
+  <rect x="585" y="78" width="96" height="44" rx="6" fill="#151f33" stroke="#3fb68b" stroke-width="1.5"/>
+  <text x="633.0" y="103.85" font-family="JetBrains Mono" font-size="11" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">merge</text>
+  <path d="M569,100 L583,100" fill="none" stroke="#2a3854" stroke-width="2"/>
+  <path d="M583,100 L574.9,103.9 L574.9,96.1 Z" fill="#2a3854"/>
+  <text x="20" y="170" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">main stays releasable; each change is reviewed before it lands</text>
+</svg>
