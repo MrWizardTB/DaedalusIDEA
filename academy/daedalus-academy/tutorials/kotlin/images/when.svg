@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="240" viewBox="0 0 640 240">
+  <rect x="0" y="0" width="640" height="240" rx="14" fill="#0b1120"/>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold" xml:space="preserve">when { … }</text>
+  <rect x="40" y="56" width="160" height="30" rx="6" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="80.4 87.6 94.8 102.0 109.2 116.4 123.6 130.8 138.0 145.2 152.4" y="75.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="start" font-weight="normal" xml:space="preserve">score &gt;= 90</text>
+  <path d="M202,71 L262,71" fill="none" stroke="#2a3854" stroke-width="2"/>
+  <path d="M262,71 L253.9,74.9 L253.9,67.1 Z" fill="#2a3854"/>
+  <text x="274" y="76" font-family="JetBrains Mono" font-size="12" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">excellent</text>
+  <rect x="40" y="94" width="160" height="30" rx="6" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
+  <text x="80.4 87.6 94.8 102.0 109.2 116.4 123.6 130.8 138.0 145.2 152.4" y="113.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="start" font-weight="normal" xml:space="preserve">score &gt;= 70</text>
+  <path d="M202,109 L262,109" fill="none" stroke="#e8b04b" stroke-width="2"/>
+  <path d="M262,109 L253.9,112.9 L253.9,105.1 Z" fill="#e8b04b"/>
+  <text x="274" y="114" font-family="JetBrains Mono" font-size="12" fill="#e8b04b" text-anchor="start" font-weight="normal" xml:space="preserve">good</text>
+  <rect x="40" y="132" width="160" height="30" rx="6" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="80.4 87.6 94.8 102.0 109.2 116.4 123.6 130.8 138.0 145.2 152.4" y="151.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="start" font-weight="normal" xml:space="preserve">score &gt;= 50</text>
+  <path d="M202,147 L262,147" fill="none" stroke="#2a3854" stroke-width="2"/>
+  <path d="M262,147 L253.9,150.9 L253.9,143.1 Z" fill="#2a3854"/>
+  <text x="274" y="152" font-family="JetBrains Mono" font-size="12" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">pass</text>
+  <rect x="40" y="170" width="160" height="30" rx="6" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="120.0" y="189.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">else</text>
+  <path d="M202,185 L262,185" fill="none" stroke="#2a3854" stroke-width="2"/>
+  <path d="M262,185 L253.9,188.9 L253.9,181.1 Z" fill="#2a3854"/>
+  <text x="274" y="190" font-family="JetBrains Mono" font-size="12" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">fail</text>
+  <text x="380" y="112" font-family="JetBrains Mono" font-size="11" fill="#e8b04b" text-anchor="start" font-weight="normal" xml:space="preserve">72: the first true branch wins</text>
+</svg>

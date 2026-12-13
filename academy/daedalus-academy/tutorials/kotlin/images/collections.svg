@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="230" viewBox="0 0 660 230">
+  <rect x="0" y="0" width="660" height="230" rx="14" fill="#0b1120"/>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold" xml:space="preserve">Read-only and mutable collections</text>
+  <rect x="40" y="56" width="160" height="38" rx="6" fill="#151f33" stroke="#4f9bd9" stroke-width="1.5"/>
+  <text x="120.0" y="79.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">List</text>
+  <rect x="380" y="56" width="200" height="38" rx="6" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
+  <text x="480.0" y="79.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">MutableList</text>
+  <path d="M376,75 L204,75" fill="none" stroke="#2a3854" stroke-width="2"/>
+  <path d="M204,75 L212.1,71.1 L212.1,78.9 Z" fill="#2a3854"/>
+  <text x="290.0" y="69.0" font-family="JetBrains Mono" font-size="11" fill="#2a3854" text-anchor="middle" font-weight="normal" xml:space="preserve">extends</text>
+  <rect x="40" y="108" width="160" height="38" rx="6" fill="#151f33" stroke="#4f9bd9" stroke-width="1.5"/>
+  <text x="120.0" y="131.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">Set</text>
+  <rect x="380" y="108" width="200" height="38" rx="6" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
+  <text x="480.0" y="131.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">MutableSet</text>
+  <path d="M376,127 L204,127" fill="none" stroke="#2a3854" stroke-width="2"/>
+  <path d="M204,127 L212.1,123.1 L212.1,130.9 Z" fill="#2a3854"/>
+  <text x="290.0" y="121.0" font-family="JetBrains Mono" font-size="11" fill="#2a3854" text-anchor="middle" font-weight="normal" xml:space="preserve">extends</text>
+  <rect x="40" y="160" width="160" height="38" rx="6" fill="#151f33" stroke="#4f9bd9" stroke-width="1.5"/>
+  <text x="120.0" y="183.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">Map</text>
+  <rect x="380" y="160" width="200" height="38" rx="6" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
+  <text x="480.0" y="183.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">MutableMap</text>
+  <path d="M376,179 L204,179" fill="none" stroke="#2a3854" stroke-width="2"/>
+  <path d="M204,179 L212.1,175.1 L212.1,182.9 Z" fill="#2a3854"/>
+  <text x="290.0" y="173.0" font-family="JetBrains Mono" font-size="11" fill="#2a3854" text-anchor="middle" font-weight="normal" xml:space="preserve">extends</text>
+  <text x="40" y="216" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">listOf / setOf / mapOf          mutableListOf / … add, remove, set</text>
+</svg>

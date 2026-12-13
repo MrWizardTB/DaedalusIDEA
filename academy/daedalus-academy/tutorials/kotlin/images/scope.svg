@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="230" viewBox="0 0 660 230">
+  <rect x="0" y="0" width="660" height="230" rx="14" fill="#0b1120"/>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold" xml:space="preserve">Scope functions</text>
+  <text x="40" y="56" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">function</text>
+  <text x="220" y="56" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">object as</text>
+  <text x="380" y="56" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">returns</text>
+  <text x="40" y="84" font-family="JetBrains Mono" font-size="12" fill="#3fb68b" text-anchor="start" font-weight="normal" xml:space="preserve">apply</text>
+  <text x="220" y="84" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="start" font-weight="normal" xml:space="preserve">this</text>
+  <text x="380" y="84" font-family="JetBrains Mono" font-size="12" fill="#3fb68b" text-anchor="start" font-weight="normal" xml:space="preserve">the object</text>
+  <text x="40" y="114" font-family="JetBrains Mono" font-size="12" fill="#3fb68b" text-anchor="start" font-weight="normal" xml:space="preserve">also</text>
+  <text x="220" y="114" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="start" font-weight="normal" xml:space="preserve">it</text>
+  <text x="380" y="114" font-family="JetBrains Mono" font-size="12" fill="#3fb68b" text-anchor="start" font-weight="normal" xml:space="preserve">the object</text>
+  <text x="40" y="144" font-family="JetBrains Mono" font-size="12" fill="#4f9bd9" text-anchor="start" font-weight="normal" xml:space="preserve">let</text>
+  <text x="220" y="144" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="start" font-weight="normal" xml:space="preserve">it</text>
+  <text x="380" y="144" font-family="JetBrains Mono" font-size="12" fill="#4f9bd9" text-anchor="start" font-weight="normal" xml:space="preserve">block result</text>
+  <text x="40" y="174" font-family="JetBrains Mono" font-size="12" fill="#4f9bd9" text-anchor="start" font-weight="normal" xml:space="preserve">run</text>
+  <text x="220" y="174" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="start" font-weight="normal" xml:space="preserve">this</text>
+  <text x="380" y="174" font-family="JetBrains Mono" font-size="12" fill="#4f9bd9" text-anchor="start" font-weight="normal" xml:space="preserve">block result</text>
+  <text x="40" y="204" font-family="JetBrains Mono" font-size="12" fill="#4f9bd9" text-anchor="start" font-weight="normal" xml:space="preserve">with(x)</text>
+  <text x="220" y="204" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="start" font-weight="normal" xml:space="preserve">this</text>
+  <text x="380" y="204" font-family="JetBrains Mono" font-size="12" fill="#4f9bd9" text-anchor="start" font-weight="normal" xml:space="preserve">block result</text>
+</svg>

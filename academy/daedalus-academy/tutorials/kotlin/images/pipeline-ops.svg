@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="200" viewBox="0 0 680 200">
+  <rect x="0" y="0" width="680" height="200" rx="14" fill="#0b1120"/>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold" xml:space="preserve">numbers.filter { … }.map { … }.sum()</text>
+  <rect x="20" y="70" width="140" height="56" rx="6" fill="#151f33" stroke="#ece6d8" stroke-width="1.5"/>
+  <text x="90.0" y="95.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">numbers</text>
+  <text x="90.0" y="112.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">[5, 3, 8, 1, …]</text>
+  <rect x="184" y="70" width="140" height="56" rx="6" fill="#151f33" stroke="#4f9bd9" stroke-width="1.5"/>
+  <text x="254.0" y="95.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">filter</text>
+  <text x="217.7 224.3 230.9 237.5 244.1 250.7 257.3 263.9 270.5 277.1 283.7" y="112.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">it % 2 == 0</text>
+  <path d="M160,98 L182,98" fill="none" stroke="#2a3854" stroke-width="2"/>
+  <path d="M182,98 L173.9,101.9 L173.9,94.1 Z" fill="#2a3854"/>
+  <rect x="348" y="70" width="140" height="56" rx="6" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
+  <text x="418.0" y="95.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">map</text>
+  <text x="418.0" y="112.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">it * it</text>
+  <path d="M324,98 L346,98" fill="none" stroke="#2a3854" stroke-width="2"/>
+  <path d="M346,98 L337.9,101.9 L337.9,94.1 Z" fill="#2a3854"/>
+  <rect x="512" y="70" width="140" height="56" rx="6" fill="#151f33" stroke="#3fb68b" stroke-width="1.5"/>
+  <text x="582.0" y="95.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">sum()</text>
+  <text x="582.0" y="112.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">one value</text>
+  <path d="M488,98 L510,98" fill="none" stroke="#2a3854" stroke-width="2"/>
+  <path d="M510,98 L501.9,101.9 L501.9,94.1 Z" fill="#2a3854"/>
+  <text x="20" y="170" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">each step returns a new collection (or, with asSequence, works lazily)</text>
+</svg>

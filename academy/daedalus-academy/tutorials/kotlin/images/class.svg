@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="220" viewBox="0 0 660 220">
+  <rect x="0" y="0" width="660" height="220" rx="14" fill="#0b1120"/>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold" xml:space="preserve">class BankAccount(val owner: String, initial: Int = 0)</text>
+  <rect x="30" y="70" width="260" height="50" rx="6" fill="#151f33" stroke="#3fb68b" stroke-width="1.5"/>
+  <text x="160.0" y="92.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">val owner</text>
+  <text x="160.0" y="109.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">a property</text>
+  <rect x="330" y="70" width="280" height="50" rx="6" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
+  <text x="470.0" y="92.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">initial: Int = 0</text>
+  <text x="470.0" y="109.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">only a constructor parameter</text>
+  <text x="30" y="160" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">val/var parameters become properties; plain ones are</text>
+  <text x="30" y="180" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">visible only in initialisers and init blocks</text>
+</svg>

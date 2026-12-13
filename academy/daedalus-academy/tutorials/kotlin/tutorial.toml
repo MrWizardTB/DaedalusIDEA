@@ -1,0 +1,76 @@
+id = "kotlin"
+title = "Kotlin Tutorial"
+language = "kotlin"
+category = "Programming"
+level = "Beginner"
+summary = "Concise, safe Kotlin for the JVM and Android: types, templates, when, functions, null safety, collections and lambdas, classes, data and sealed classes, extensions, generics and error handling."
+
+[[chapter]]
+id = "overview"
+title = "Kotlin Overview"
+section = "Getting Started"
+
+[[chapter]]
+id = "basics"
+title = "Variables and Types"
+section = "Getting Started"
+
+[[chapter]]
+id = "strings"
+title = "Strings and Templates"
+section = "Getting Started"
+
+[[chapter]]
+id = "control-flow"
+title = "if, when and Loops"
+section = "Getting Started"
+
+[[chapter]]
+id = "functions"
+title = "Functions"
+section = "Getting Started"
+
+[[chapter]]
+id = "null-safety"
+title = "Null Safety"
+section = "Core Language"
+
+[[chapter]]
+id = "collections"
+title = "Collections"
+section = "Core Language"
+
+[[chapter]]
+id = "lambdas"
+title = "Lambdas and Collection Operations"
+section = "Core Language"
+
+[[chapter]]
+id = "classes"
+title = "Classes and Properties"
+section = "Object-Oriented Kotlin"
+
+[[chapter]]
+id = "data-classes"
+title = "Data, Enum and Sealed Classes"
+section = "Object-Oriented Kotlin"
+
+[[chapter]]
+id = "interfaces"
+title = "Inheritance and Interfaces"
+section = "Object-Oriented Kotlin"
+
+[[chapter]]
+id = "extensions"
+title = "Extensions and Scope Functions"
+section = "Going Further"
+
+[[chapter]]
+id = "generics"
+title = "Generics"
+section = "Going Further"
+
+[[chapter]]
+id = "errors"
+title = "Exceptions and Result"
+section = "Going Further"
