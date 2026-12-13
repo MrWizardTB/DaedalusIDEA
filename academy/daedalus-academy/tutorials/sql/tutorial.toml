@@ -1,0 +1,101 @@
+id = "sql"
+title = "SQL Tutorial"
+language = "sql"
+category = "Databases"
+level = "Beginner"
+summary = "SQL from your first SELECT to joins, grouping, keys, transactions and window functions. Every example runs on a fresh in-memory SQLite database."
+
+[[chapter]]
+id = "overview"
+title = "SQL Overview"
+section = "Getting Started"
+
+[[chapter]]
+id = "tables"
+title = "Creating Tables"
+section = "Getting Started"
+
+[[chapter]]
+id = "insert"
+title = "Inserting Rows"
+section = "Getting Started"
+
+[[chapter]]
+id = "select"
+title = "SELECT"
+section = "Querying"
+
+[[chapter]]
+id = "where"
+title = "Filtering with WHERE"
+section = "Querying"
+
+[[chapter]]
+id = "order-limit"
+title = "Sorting and Limiting"
+section = "Querying"
+
+[[chapter]]
+id = "functions"
+title = "Expressions and Functions"
+section = "Querying"
+
+[[chapter]]
+id = "null"
+title = "NULL"
+section = "Querying"
+
+[[chapter]]
+id = "aggregates"
+title = "Aggregate Functions"
+section = "Summarising"
+
+[[chapter]]
+id = "group-by"
+title = "GROUP BY and HAVING"
+section = "Summarising"
+
+[[chapter]]
+id = "joins"
+title = "INNER JOIN"
+section = "Combining Tables"
+
+[[chapter]]
+id = "outer-joins"
+title = "LEFT JOIN and Others"
+section = "Combining Tables"
+
+[[chapter]]
+id = "subqueries"
+title = "Subqueries"
+section = "Combining Tables"
+
+[[chapter]]
+id = "set-operations"
+title = "UNION, INTERSECT, EXCEPT"
+section = "Combining Tables"
+
+[[chapter]]
+id = "update-delete"
+title = "UPDATE and DELETE"
+section = "Changing Data"
+
+[[chapter]]
+id = "constraints"
+title = "Keys and Constraints"
+section = "Design"
+
+[[chapter]]
+id = "indexes-views"
+title = "Indexes and Views"
+section = "Design"
+
+[[chapter]]
+id = "transactions"
+title = "Transactions"
+section = "Design"
+
+[[chapter]]
+id = "cte-window"
+title = "CTEs and Window Functions"
+section = "Advanced"
