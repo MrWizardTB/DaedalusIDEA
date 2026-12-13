@@ -1,46 +1,46 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="640" height="230" viewBox="0 0 640 230">
   <rect x="0" y="0" width="640" height="230" rx="14" fill="#0b1120"/>
-  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold">Foreign key: orders.customer_id → customers.id</text>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold" xml:space="preserve">Foreign key: orders.customer_id → customers.id</text>
   <rect x="30" y="60" width="50" height="30" rx="0" fill="#1f2b45" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="55.0" y="79.2" font-family="JetBrains Mono" font-size="12" fill="#e8b04b" text-anchor="middle" font-weight="normal">id</text>
+  <text x="55.0" y="79.2" font-family="JetBrains Mono" font-size="12" fill="#e8b04b" text-anchor="middle" font-weight="normal" xml:space="preserve">id</text>
   <rect x="80" y="60" width="100" height="30" rx="0" fill="#1f2b45" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="130.0" y="79.2" font-family="JetBrains Mono" font-size="12" fill="#e8b04b" text-anchor="middle" font-weight="normal">name</text>
+  <text x="130.0" y="79.2" font-family="JetBrains Mono" font-size="12" fill="#e8b04b" text-anchor="middle" font-weight="normal" xml:space="preserve">name</text>
   <rect x="30" y="90" width="50" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="55.0" y="108.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">1</text>
+  <text x="55.0" y="108.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">1</text>
   <rect x="80" y="90" width="100" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="130.0" y="108.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">Ada</text>
+  <text x="130.0" y="108.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">Ada</text>
   <rect x="30" y="118" width="50" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="55.0" y="136.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">2</text>
+  <text x="55.0" y="136.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">2</text>
   <rect x="80" y="118" width="100" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="130.0" y="136.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">Alan</text>
+  <text x="130.0" y="136.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">Alan</text>
   <rect x="330" y="60" width="50" height="30" rx="0" fill="#1f2b45" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="355.0" y="79.2" font-family="JetBrains Mono" font-size="12" fill="#e8b04b" text-anchor="middle" font-weight="normal">id</text>
+  <text x="355.0" y="79.2" font-family="JetBrains Mono" font-size="12" fill="#e8b04b" text-anchor="middle" font-weight="normal" xml:space="preserve">id</text>
   <rect x="380" y="60" width="120" height="30" rx="0" fill="#1f2b45" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="440.0" y="79.2" font-family="JetBrains Mono" font-size="12" fill="#e8b04b" text-anchor="middle" font-weight="normal">customer_id</text>
+  <text x="440.0" y="79.2" font-family="JetBrains Mono" font-size="12" fill="#e8b04b" text-anchor="middle" font-weight="normal" xml:space="preserve">customer_id</text>
   <rect x="500" y="60" width="110" height="30" rx="0" fill="#1f2b45" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="555.0" y="79.2" font-family="JetBrains Mono" font-size="12" fill="#e8b04b" text-anchor="middle" font-weight="normal">item</text>
+  <text x="555.0" y="79.2" font-family="JetBrains Mono" font-size="12" fill="#e8b04b" text-anchor="middle" font-weight="normal" xml:space="preserve">item</text>
   <rect x="330" y="90" width="50" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="355.0" y="108.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">1</text>
+  <text x="355.0" y="108.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">1</text>
   <rect x="380" y="90" width="120" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="440.0" y="108.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">1</text>
+  <text x="440.0" y="108.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">1</text>
   <rect x="500" y="90" width="110" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="555.0" y="108.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">keyboard</text>
+  <text x="555.0" y="108.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">keyboard</text>
   <rect x="330" y="118" width="50" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="355.0" y="136.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">2</text>
+  <text x="355.0" y="136.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">2</text>
   <rect x="380" y="118" width="120" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="440.0" y="136.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">1</text>
+  <text x="440.0" y="136.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">1</text>
   <rect x="500" y="118" width="110" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="555.0" y="136.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">mouse</text>
+  <text x="555.0" y="136.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">mouse</text>
   <rect x="330" y="146" width="50" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="355.0" y="164.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">3</text>
+  <text x="355.0" y="164.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">3</text>
   <rect x="380" y="146" width="120" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="440.0" y="164.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">2</text>
+  <text x="440.0" y="164.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">2</text>
   <rect x="500" y="146" width="110" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="555.0" y="164.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">monitor</text>
+  <text x="555.0" y="164.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">monitor</text>
   <path d="M326,104 L184,104" fill="none" stroke="#3fb68b" stroke-width="2"/>
   <path d="M184,104 L192.1,100.1 L192.1,107.9 Z" fill="#3fb68b"/>
   <path d="M326,160 L184,132" fill="none" stroke="#3fb68b" stroke-width="2"/>
   <path d="M184,132 L192.7,129.7 L191.2,137.4 Z" fill="#3fb68b"/>
   <rect x="330" y="180" width="280" height="28" rx="0" fill="#151f33" stroke="#e86f51" stroke-width="1.5"/>
-  <text x="470.0" y="198.2" font-family="JetBrains Mono" font-size="12" fill="#e86f51" text-anchor="middle" font-weight="normal">customer_id 99 → refused</text>
+  <text x="470.0" y="198.2" font-family="JetBrains Mono" font-size="12" fill="#e86f51" text-anchor="middle" font-weight="normal" xml:space="preserve">customer_id 99 → refused</text>
 </svg>

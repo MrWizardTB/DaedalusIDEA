@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="620" height="210" viewBox="0 0 620 210">
+  <rect x="0" y="0" width="620" height="210" rx="14" fill="#0b1120"/>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold" xml:space="preserve">PHP arrays: lists and maps</text>
+  <text x="30" y="66" font-family="JetBrains Mono" font-size="12" fill="#e8b04b" text-anchor="start" font-weight="normal" xml:space="preserve">["red", "green", "blue"]</text>
+  <rect x="30" y="100" width="30" height="32" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="45.0" y="120.2" font-family="JetBrains Mono" font-size="12" fill="#4f9bd9" text-anchor="middle" font-weight="normal" xml:space="preserve">0</text>
+  <rect x="60" y="100" width="60" height="32" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="90.0" y="120.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">red</text>
+  <rect x="120" y="100" width="30" height="32" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="135.0" y="120.2" font-family="JetBrains Mono" font-size="12" fill="#4f9bd9" text-anchor="middle" font-weight="normal" xml:space="preserve">1</text>
+  <rect x="150" y="100" width="60" height="32" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="180.0" y="120.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">green</text>
+  <rect x="210" y="100" width="30" height="32" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="225.0" y="120.2" font-family="JetBrains Mono" font-size="12" fill="#4f9bd9" text-anchor="middle" font-weight="normal" xml:space="preserve">2</text>
+  <rect x="240" y="100" width="60" height="32" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="270.0" y="120.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">blue</text>
+  <text x="30" y="92" font-family="JetBrains Mono" font-size="10" fill="#4f9bd9" text-anchor="start" font-weight="normal" xml:space="preserve">keys</text>
+  <text x="330.0 337.2 344.4 351.6 358.8 366.0 373.2 380.4 387.6 394.8 402.0 409.2 416.4 423.6 430.8 438.0 445.2 452.4 459.6 466.8 474.0 481.2 488.4 495.6 502.8 510.0 517.2 524.4 531.6 538.8 546.0 553.2 560.4" y="66" font-family="JetBrains Mono" font-size="12" fill="#e8b04b" text-anchor="start" font-weight="normal" xml:space="preserve">["name" =&gt; "Ada", "born" =&gt; 1815]</text>
+  <rect x="330" y="100" width="90" height="32" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="375.0" y="120.2" font-family="JetBrains Mono" font-size="12" fill="#4f9bd9" text-anchor="middle" font-weight="normal" xml:space="preserve">name</text>
+  <rect x="420" y="100" width="90" height="32" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="465.0" y="120.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">Ada</text>
+  <rect x="330" y="140" width="90" height="32" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="375.0" y="160.2" font-family="JetBrains Mono" font-size="12" fill="#4f9bd9" text-anchor="middle" font-weight="normal" xml:space="preserve">born</text>
+  <rect x="420" y="140" width="90" height="32" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="465.0" y="160.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">1815</text>
+  <text x="30" y="196" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">same type underneath: an ordered map of key → value</text>
+</svg>

@@ -1,22 +1,22 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="660" height="210" viewBox="0 0 660 210">
   <rect x="0" y="0" width="660" height="210" rx="14" fill="#0b1120"/>
-  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold">String a = "java";  String b = new String("java");</text>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold" xml:space="preserve">String a = "java";  String b = new String("java");</text>
   <rect x="30" y="70" width="90" height="40" rx="6" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="75.0" y="94.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">a</text>
+  <text x="75.0" y="94.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">a</text>
   <rect x="30" y="140" width="90" height="40" rx="6" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="75.0" y="164.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">b</text>
+  <text x="75.0" y="164.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">b</text>
   <rect x="300" y="60" width="150" height="44" rx="6" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
-  <text x="375.0" y="79.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">"java"</text>
-  <text x="375.0" y="96.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal">object 1</text>
+  <text x="375.0" y="79.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">"java"</text>
+  <text x="375.0" y="96.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">object 1</text>
   <rect x="300" y="140" width="150" height="44" rx="6" fill="#151f33" stroke="#4f9bd9" stroke-width="1.5"/>
-  <text x="375.0" y="159.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">"java"</text>
-  <text x="375.0" y="176.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal">object 2</text>
+  <text x="375.0" y="159.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">"java"</text>
+  <text x="375.0" y="176.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">object 2</text>
   <path d="M122,90 L296,82" fill="none" stroke="#e8b04b" stroke-width="2"/>
   <path d="M296,82 L288.1,86.3 L287.7,78.5 Z" fill="#e8b04b"/>
   <path d="M122,160 L296,162" fill="none" stroke="#4f9bd9" stroke-width="2"/>
   <path d="M296,162 L287.9,165.8 L287.9,158.0 Z" fill="#4f9bd9"/>
-  <text x="470" y="100" font-family="JetBrains Mono" font-size="12" fill="#e86f51" text-anchor="start" font-weight="normal">a == b  → false</text>
-  <text x="470" y="120" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal">different objects</text>
-  <text x="470" y="160" font-family="JetBrains Mono" font-size="12" fill="#3fb68b" text-anchor="start" font-weight="normal">a.equals(b) → true</text>
-  <text x="470" y="180" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal">same characters</text>
+  <text x="470.0 477.2 484.4 491.6 498.8 506.0 513.2 520.4 527.6 534.8 542.0 549.2 556.4 563.6 570.8" y="100" font-family="JetBrains Mono" font-size="12" fill="#e86f51" text-anchor="start" font-weight="normal" xml:space="preserve">a == b  → false</text>
+  <text x="470" y="120" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">different objects</text>
+  <text x="470" y="160" font-family="JetBrains Mono" font-size="12" fill="#3fb68b" text-anchor="start" font-weight="normal" xml:space="preserve">a.equals(b) → true</text>
+  <text x="470" y="180" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">same characters</text>
 </svg>

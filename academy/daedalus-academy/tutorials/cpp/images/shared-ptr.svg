@@ -1,21 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="600" height="200" viewBox="0 0 600 200">
   <rect x="0" y="0" width="600" height="200" rx="14" fill="#0b1120"/>
-  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold">Two shared_ptrs, one object</text>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold" xml:space="preserve">Two shared_ptrs, one object</text>
   <rect x="30" y="60" width="120" height="40" rx="6" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
-  <text x="90.0" y="84.55" font-family="JetBrains Mono" font-size="13" fill="#e8b04b" text-anchor="middle" font-weight="normal">a</text>
+  <text x="90.0" y="84.55" font-family="JetBrains Mono" font-size="13" fill="#e8b04b" text-anchor="middle" font-weight="normal" xml:space="preserve">a</text>
   <rect x="30" y="120" width="120" height="40" rx="6" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
-  <text x="90.0" y="144.55" font-family="JetBrains Mono" font-size="13" fill="#e8b04b" text-anchor="middle" font-weight="normal">b = a</text>
+  <text x="90.0" y="144.55" font-family="JetBrains Mono" font-size="13" fill="#e8b04b" text-anchor="middle" font-weight="normal" xml:space="preserve">b = a</text>
   <rect x="300" y="50" width="200" height="50" rx="6" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="400.0" y="72.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">control block</text>
-  <text x="400.0" y="89.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal">owners: 2</text>
+  <text x="400.0" y="72.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">control block</text>
+  <text x="400.0" y="89.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">owners: 2</text>
   <rect x="300" y="120" width="200" height="50" rx="6" fill="#151f33" stroke="#3fb68b" stroke-width="1.5"/>
-  <text x="400.0" y="142.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">Texture</text>
-  <text x="400.0" y="159.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal">the shared object</text>
+  <text x="400.0" y="142.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">Texture</text>
+  <text x="400.0" y="159.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">the shared object</text>
   <path d="M152,80 L296,72" fill="none" stroke="#e8b04b" stroke-width="2"/>
   <path d="M296,72 L288.1,76.4 L287.7,68.5 Z" fill="#e8b04b"/>
   <path d="M152,140 L296,88" fill="none" stroke="#e8b04b" stroke-width="2"/>
   <path d="M296,88 L289.7,94.4 L287.0,87.1 Z" fill="#e8b04b"/>
   <path d="M400,102 L400,116" fill="none" stroke="#3fb68b" stroke-width="2"/>
   <path d="M400,116 L396.1,107.9 L403.9,107.9 Z" fill="#3fb68b"/>
-  <text x="30" y="190" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal">the object is deleted when owners reaches 0</text>
+  <text x="30" y="190" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">the object is deleted when owners reaches 0</text>
 </svg>

@@ -1,30 +1,30 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="680" height="230" viewBox="0 0 680 230">
   <rect x="0" y="0" width="680" height="230" rx="14" fill="#0b1120"/>
-  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold">Write once, run anywhere</text>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold" xml:space="preserve">Write once, run anywhere</text>
   <rect x="20" y="90" width="120" height="52" rx="6" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
-  <text x="80.0" y="113.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">Main.java</text>
-  <text x="80.0" y="130.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal">source</text>
+  <text x="80.0" y="113.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">Main.java</text>
+  <text x="80.0" y="130.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">source</text>
   <rect x="190" y="90" width="110" height="52" rx="6" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="245.0" y="113.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">javac</text>
-  <text x="245.0" y="130.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal">compiler</text>
+  <text x="245.0" y="113.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">javac</text>
+  <text x="245.0" y="130.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">compiler</text>
   <rect x="350" y="90" width="120" height="52" rx="6" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
-  <text x="410.0" y="113.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">Main.class</text>
-  <text x="410.0" y="130.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal">bytecode</text>
+  <text x="410.0" y="113.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">Main.class</text>
+  <text x="410.0" y="130.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">bytecode</text>
   <path d="M142,116 L186,116" fill="none" stroke="#e8b04b" stroke-width="2"/>
   <path d="M186,116 L177.9,119.9 L177.9,112.1 Z" fill="#e8b04b"/>
   <path d="M302,116 L346,116" fill="none" stroke="#e8b04b" stroke-width="2"/>
   <path d="M346,116 L337.9,119.9 L337.9,112.1 Z" fill="#e8b04b"/>
   <rect x="530" y="46" width="130" height="44" rx="6" fill="#151f33" stroke="#3fb68b" stroke-width="1.5"/>
-  <text x="595.0" y="72.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">JVM · Linux</text>
+  <text x="595.0" y="72.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">JVM · Linux</text>
   <path d="M472,116 L526,68" fill="none" stroke="#3fb68b" stroke-width="2"/>
   <path d="M526,68 L522.5,76.3 L517.3,70.5 Z" fill="#3fb68b"/>
   <rect x="530" y="108" width="130" height="44" rx="6" fill="#151f33" stroke="#3fb68b" stroke-width="1.5"/>
-  <text x="595.0" y="134.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">JVM · macOS</text>
+  <text x="595.0" y="134.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">JVM · macOS</text>
   <path d="M472,116 L526,130" fill="none" stroke="#3fb68b" stroke-width="2"/>
   <path d="M526,130 L517.2,131.8 L519.1,124.2 Z" fill="#3fb68b"/>
   <rect x="530" y="170" width="130" height="44" rx="6" fill="#151f33" stroke="#3fb68b" stroke-width="1.5"/>
-  <text x="595.0" y="196.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">JVM · Windows</text>
+  <text x="595.0" y="196.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">JVM · Windows</text>
   <path d="M472,116 L526,192" fill="none" stroke="#3fb68b" stroke-width="2"/>
   <path d="M526,192 L518.1,187.7 L524.5,183.1 Z" fill="#3fb68b"/>
-  <text x="20" y="210" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal">the same .class file runs on every JVM</text>
+  <text x="20" y="210" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">the same .class file runs on every JVM</text>
 </svg>

@@ -1,0 +1,86 @@
+id = "php"
+title = "PHP Tutorial"
+language = "php"
+category = "Web"
+level = "Beginner"
+summary = "Modern PHP 8: syntax, strings, arrays, functions, classes, enums, exceptions, JSON, forms and safe database access, with diagrams and runnable examples."
+
+[[chapter]]
+id = "overview"
+title = "PHP Overview"
+section = "Getting Started"
+
+[[chapter]]
+id = "syntax"
+title = "Syntax and Variables"
+section = "Getting Started"
+
+[[chapter]]
+id = "types"
+title = "Types and Operators"
+section = "Getting Started"
+
+[[chapter]]
+id = "strings"
+title = "Strings"
+section = "The Basics"
+
+[[chapter]]
+id = "control-flow"
+title = "Conditions and match"
+section = "The Basics"
+
+[[chapter]]
+id = "loops"
+title = "Loops"
+section = "The Basics"
+
+[[chapter]]
+id = "arrays"
+title = "Arrays"
+section = "Arrays"
+
+[[chapter]]
+id = "array-functions"
+title = "Array Functions"
+section = "Arrays"
+
+[[chapter]]
+id = "functions"
+title = "Functions"
+section = "Functions"
+
+[[chapter]]
+id = "classes"
+title = "Classes and Objects"
+section = "Object-Oriented PHP"
+
+[[chapter]]
+id = "inheritance"
+title = "Inheritance, Interfaces and Traits"
+section = "Object-Oriented PHP"
+
+[[chapter]]
+id = "enums-readonly"
+title = "Enums and Readonly Properties"
+section = "Object-Oriented PHP"
+
+[[chapter]]
+id = "errors"
+title = "Errors and Exceptions"
+section = "Going Further"
+
+[[chapter]]
+id = "files-json"
+title = "Files and JSON"
+section = "Going Further"
+
+[[chapter]]
+id = "web"
+title = "PHP on the Web: Requests and Forms"
+section = "The Web"
+
+[[chapter]]
+id = "security"
+title = "Databases and Security"
+section = "The Web"

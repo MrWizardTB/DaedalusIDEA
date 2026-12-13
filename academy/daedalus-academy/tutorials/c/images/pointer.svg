@@ -1,17 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="560" height="190" viewBox="0 0 560 190">
   <rect x="0" y="0" width="560" height="190" rx="14" fill="#0b1120"/>
-  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold">int x = 42;  int *p = &amp;x;</text>
-  <text x="60" y="72" font-family="JetBrains Mono" font-size="15" fill="#e8b04b" text-anchor="start" font-weight="normal">p</text>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold" xml:space="preserve">int x = 42;  int *p = &amp;x;</text>
+  <text x="60" y="72" font-family="JetBrains Mono" font-size="15" fill="#e8b04b" text-anchor="start" font-weight="normal" xml:space="preserve">p</text>
   <rect x="60" y="82" width="160" height="48" rx="6" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="140.0" y="103.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">0x7ffc10</text>
-  <text x="140.0" y="120.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal">an address</text>
-  <text x="330" y="72" font-family="JetBrains Mono" font-size="15" fill="#e8b04b" text-anchor="start" font-weight="normal">x</text>
+  <text x="140.0" y="103.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">0x7ffc10</text>
+  <text x="140.0" y="120.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">an address</text>
+  <text x="330" y="72" font-family="JetBrains Mono" font-size="15" fill="#e8b04b" text-anchor="start" font-weight="normal" xml:space="preserve">x</text>
   <rect x="330" y="82" width="160" height="48" rx="6" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
-  <text x="410.0" y="103.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">42</text>
-  <text x="410.0" y="120.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal">at 0x7ffc10</text>
+  <text x="410.0" y="103.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">42</text>
+  <text x="410.0" y="120.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">at 0x7ffc10</text>
   <path d="M222,106 L326,106" fill="none" stroke="#e8b04b" stroke-width="2"/>
   <path d="M326,106 L317.9,109.9 L317.9,102.1 Z" fill="#e8b04b"/>
-  <text x="274.0" y="100.0" font-family="JetBrains Mono" font-size="11" fill="#e8b04b" text-anchor="middle" font-weight="normal">points to</text>
-  <text x="60" y="170" font-family="JetBrains Mono" font-size="12" fill="#9aa5b1" text-anchor="start" font-weight="normal">&amp;x  → the address of x</text>
-  <text x="330" y="170" font-family="JetBrains Mono" font-size="12" fill="#9aa5b1" text-anchor="start" font-weight="normal">*p  → x itself</text>
+  <text x="274.0" y="100.0" font-family="JetBrains Mono" font-size="11" fill="#e8b04b" text-anchor="middle" font-weight="normal" xml:space="preserve">points to</text>
+  <text x="60" y="170" font-family="JetBrains Mono" font-size="12" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">&amp;x  → the address of x</text>
+  <text x="330" y="170" font-family="JetBrains Mono" font-size="12" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">*p  → x itself</text>
 </svg>

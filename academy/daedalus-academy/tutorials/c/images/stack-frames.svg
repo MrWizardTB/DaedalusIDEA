@@ -1,18 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="560" height="260" viewBox="0 0 560 260">
   <rect x="0" y="0" width="560" height="260" rx="14" fill="#0b1120"/>
-  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold">The call stack during try_to_double(x)</text>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold" xml:space="preserve">The call stack during try_to_double(x)</text>
   <rect x="60" y="160" width="300" height="70" rx="6" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="76" y="182" font-family="JetBrains Mono" font-size="13" fill="#e8b04b" text-anchor="start" font-weight="normal">main</text>
+  <text x="76" y="182" font-family="JetBrains Mono" font-size="13" fill="#e8b04b" text-anchor="start" font-weight="normal" xml:space="preserve">main</text>
   <rect x="200" y="190" width="140" height="30" rx="4" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="270.0" y="209.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">x = 10</text>
+  <text x="270.0" y="209.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">x = 10</text>
   <rect x="60" y="80" width="300" height="70" rx="6" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
-  <text x="76" y="102" font-family="JetBrains Mono" font-size="13" fill="#e8b04b" text-anchor="start" font-weight="normal">try_to_double</text>
+  <text x="76" y="102" font-family="JetBrains Mono" font-size="13" fill="#e8b04b" text-anchor="start" font-weight="normal" xml:space="preserve">try_to_double</text>
   <rect x="200" y="110" width="140" height="30" rx="4" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="270.0" y="129.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">n = 20</text>
+  <text x="270.0" y="129.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">n = 20</text>
   <path d="M270,188 L270,144" fill="none" stroke="#9aa5b1" stroke-width="2" stroke-dasharray="5 4"/>
   <path d="M270,144 L273.9,152.1 L266.1,152.1 Z" fill="#9aa5b1"/>
-  <text x="380" y="175" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal">x is copied into n</text>
-  <text x="380" y="192" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal">n changes, x does not</text>
-  <text x="380" y="110" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal">new frame on top</text>
-  <text x="380" y="127" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal">removed on return</text>
+  <text x="380" y="175" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">x is copied into n</text>
+  <text x="380" y="192" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">n changes, x does not</text>
+  <text x="380" y="110" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">new frame on top</text>
+  <text x="380" y="127" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">removed on return</text>
 </svg>

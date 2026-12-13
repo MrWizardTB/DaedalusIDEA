@@ -1,31 +1,31 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="600" height="230" viewBox="0 0 600 230">
   <rect x="0" y="0" width="600" height="230" rx="14" fill="#0b1120"/>
-  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold">Table: books</text>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold" xml:space="preserve">Table: books</text>
   <rect x="40" y="60" width="150" height="30" rx="0" fill="#1f2b45" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="115.0" y="79.2" font-family="JetBrains Mono" font-size="12" fill="#e8b04b" text-anchor="middle" font-weight="normal">title</text>
+  <text x="115.0" y="79.2" font-family="JetBrains Mono" font-size="12" fill="#e8b04b" text-anchor="middle" font-weight="normal" xml:space="preserve">title</text>
   <rect x="190" y="60" width="170" height="30" rx="0" fill="#1f2b45" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="275.0" y="79.2" font-family="JetBrains Mono" font-size="12" fill="#e8b04b" text-anchor="middle" font-weight="normal">author</text>
+  <text x="275.0" y="79.2" font-family="JetBrains Mono" font-size="12" fill="#e8b04b" text-anchor="middle" font-weight="normal" xml:space="preserve">author</text>
   <rect x="360" y="60" width="80" height="30" rx="0" fill="#1f2b45" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="400.0" y="79.2" font-family="JetBrains Mono" font-size="12" fill="#e8b04b" text-anchor="middle" font-weight="normal">year</text>
+  <text x="400.0" y="79.2" font-family="JetBrains Mono" font-size="12" fill="#e8b04b" text-anchor="middle" font-weight="normal" xml:space="preserve">year</text>
   <rect x="40" y="90" width="150" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="115.0" y="108.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">Dune</text>
+  <text x="115.0" y="108.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">Dune</text>
   <rect x="190" y="90" width="170" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="275.0" y="108.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">Frank Herbert</text>
+  <text x="275.0" y="108.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">Frank Herbert</text>
   <rect x="360" y="90" width="80" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="400.0" y="108.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">1965</text>
+  <text x="400.0" y="108.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">1965</text>
   <rect x="40" y="118" width="150" height="28" rx="0" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
-  <text x="115.0" y="136.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">Neuromancer</text>
+  <text x="115.0" y="136.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">Neuromancer</text>
   <rect x="190" y="118" width="170" height="28" rx="0" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
-  <text x="275.0" y="136.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">William Gibson</text>
+  <text x="275.0" y="136.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">William Gibson</text>
   <rect x="360" y="118" width="80" height="28" rx="0" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
-  <text x="400.0" y="136.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">1984</text>
+  <text x="400.0" y="136.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">1984</text>
   <rect x="40" y="146" width="150" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="115.0" y="164.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">Foundation</text>
+  <text x="115.0" y="164.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">Foundation</text>
   <rect x="190" y="146" width="170" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="275.0" y="164.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">Isaac Asimov</text>
+  <text x="275.0" y="164.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">Isaac Asimov</text>
   <rect x="360" y="146" width="80" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="400.0" y="164.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">1951</text>
-  <text x="450" y="75" font-family="JetBrains Mono" font-size="11" fill="#e8b04b" text-anchor="start" font-weight="normal">← columns</text>
-  <text x="450" y="133" font-family="JetBrains Mono" font-size="11" fill="#e8b04b" text-anchor="start" font-weight="normal">← one row</text>
-  <text x="40" y="210" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal">every row has the same columns; each column has a type</text>
+  <text x="400.0" y="164.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">1951</text>
+  <text x="450" y="75" font-family="JetBrains Mono" font-size="11" fill="#e8b04b" text-anchor="start" font-weight="normal" xml:space="preserve">← columns</text>
+  <text x="450" y="133" font-family="JetBrains Mono" font-size="11" fill="#e8b04b" text-anchor="start" font-weight="normal" xml:space="preserve">← one row</text>
+  <text x="40" y="210" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">every row has the same columns; each column has a type</text>
 </svg>

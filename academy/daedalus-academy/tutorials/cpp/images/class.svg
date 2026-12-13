@@ -1,16 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="560" height="210" viewBox="0 0 560 210">
   <rect x="0" y="0" width="560" height="210" rx="14" fill="#0b1120"/>
-  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold">class Counter</text>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold" xml:space="preserve">class Counter</text>
   <rect x="160" y="50" width="240" height="140" rx="6" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
-  <text x="176" y="72" font-family="JetBrains Mono" font-size="12" fill="#3fb68b" text-anchor="start" font-weight="normal">public:</text>
-  <text x="196" y="94" font-family="JetBrains Mono" font-size="11" fill="#ece6d8" text-anchor="start" font-weight="normal">increment()  reset()  value()</text>
+  <text x="176" y="72" font-family="JetBrains Mono" font-size="12" fill="#3fb68b" text-anchor="start" font-weight="normal" xml:space="preserve">public:</text>
+  <text x="196" y="94" font-family="JetBrains Mono" font-size="11" fill="#ece6d8" text-anchor="start" font-weight="normal" xml:space="preserve">increment()  reset()  value()</text>
   <line x1="160" y1="110" x2="400" y2="110" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="176" y="132" font-family="JetBrains Mono" font-size="12" fill="#e86f51" text-anchor="start" font-weight="normal">private:</text>
+  <text x="176" y="132" font-family="JetBrains Mono" font-size="12" fill="#e86f51" text-anchor="start" font-weight="normal" xml:space="preserve">private:</text>
   <rect x="196" y="142" width="120" height="32" rx="6" fill="#1d1a12" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="256.0" y="162.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">count_</text>
-  <text x="30" y="100" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal">other code</text>
+  <text x="256.0" y="162.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">count_</text>
+  <text x="30" y="100" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">other code</text>
   <path d="M110,96 L156,90" fill="none" stroke="#3fb68b" stroke-width="2"/>
   <path d="M156,90 L148.5,94.9 L147.5,87.2 Z" fill="#3fb68b"/>
-  <text x="420" y="162" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal">only members</text>
-  <text x="420" y="178" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal">can touch it</text>
+  <text x="420" y="162" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">only members</text>
+  <text x="420" y="178" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">can touch it</text>
 </svg>

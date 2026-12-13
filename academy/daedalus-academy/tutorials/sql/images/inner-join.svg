@@ -1,37 +1,37 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="640" height="290" viewBox="0 0 640 290">
   <rect x="0" y="0" width="640" height="290" rx="14" fill="#0b1120"/>
-  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold">INNER JOIN customers and orders</text>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold" xml:space="preserve">INNER JOIN customers and orders</text>
   <rect x="30" y="60" width="110" height="30" rx="0" fill="#1f2b45" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="85.0" y="79.2" font-family="JetBrains Mono" font-size="12" fill="#e8b04b" text-anchor="middle" font-weight="normal">customers</text>
+  <text x="85.0" y="79.2" font-family="JetBrains Mono" font-size="12" fill="#e8b04b" text-anchor="middle" font-weight="normal" xml:space="preserve">customers</text>
   <rect x="30" y="90" width="110" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="85.0" y="108.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">Ada</text>
+  <text x="85.0" y="108.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">Ada</text>
   <rect x="30" y="118" width="110" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="85.0" y="136.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">Alan</text>
+  <text x="85.0" y="136.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">Alan</text>
   <rect x="30" y="146" width="110" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="85.0" y="164.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">Grace</text>
+  <text x="85.0" y="164.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">Grace</text>
   <rect x="30" y="174" width="110" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="85.0" y="192.2" font-family="JetBrains Mono" font-size="12" fill="#9aa5b1" text-anchor="middle" font-weight="normal">Linus</text>
+  <text x="85.0" y="192.2" font-family="JetBrains Mono" font-size="12" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">Linus</text>
   <rect x="500" y="60" width="110" height="30" rx="0" fill="#1f2b45" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="555.0" y="79.2" font-family="JetBrains Mono" font-size="12" fill="#e8b04b" text-anchor="middle" font-weight="normal">orders</text>
+  <text x="555.0" y="79.2" font-family="JetBrains Mono" font-size="12" fill="#e8b04b" text-anchor="middle" font-weight="normal" xml:space="preserve">orders</text>
   <rect x="500" y="90" width="110" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="555.0" y="108.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">keyboard</text>
+  <text x="555.0" y="108.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">keyboard</text>
   <rect x="500" y="118" width="110" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="555.0" y="136.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">monitor</text>
+  <text x="555.0" y="136.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">monitor</text>
   <rect x="500" y="146" width="110" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="555.0" y="164.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">mouse</text>
+  <text x="555.0" y="164.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">mouse</text>
   <rect x="500" y="174" width="110" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="555.0" y="192.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">laptop</text>
+  <text x="555.0" y="192.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">laptop</text>
   <rect x="500" y="202" width="110" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="555.0" y="220.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">dock</text>
+  <text x="555.0" y="220.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">dock</text>
   <rect x="500" y="230" width="110" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="555.0" y="248.2" font-family="JetBrains Mono" font-size="12" fill="#9aa5b1" text-anchor="middle" font-weight="normal">cable (9)</text>
+  <text x="555.0" y="248.2" font-family="JetBrains Mono" font-size="12" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">cable (9)</text>
   <defs><clipPath id="c320"><circle cx="290.0" cy="130" r="56"/></clipPath></defs>
   <circle cx="290.0" cy="130" r="56" fill="none" stroke="#ece6d8" stroke-width="1.5"/>
   <circle cx="350.0" cy="130" r="56" fill="none" stroke="#ece6d8" stroke-width="1.5"/>
   <circle cx="350.0" cy="130" r="56" fill="#2a5a43" clip-path="url(#c320)"/>
   <circle cx="290.0" cy="130" r="56" fill="none" stroke="#ece6d8" stroke-width="1.5"/>
   <circle cx="350.0" cy="130" r="56" fill="none" stroke="#ece6d8" stroke-width="1.5"/>
-  <text x="320" y="212" font-family="JetBrains Mono" font-size="12" fill="#e8b04b" text-anchor="middle" font-weight="normal">only matching pairs</text>
-  <text x="85" y="224" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal">Linus: no order</text>
-  <text x="555" y="248" font-family="JetBrains Mono" font-size="11" fill="#ece6d8" text-anchor="start" font-weight="normal"></text>
+  <text x="320" y="212" font-family="JetBrains Mono" font-size="12" fill="#e8b04b" text-anchor="middle" font-weight="normal" xml:space="preserve">only matching pairs</text>
+  <text x="85" y="224" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">Linus: no order</text>
+  <text x="555" y="248" font-family="JetBrains Mono" font-size="11" fill="#ece6d8" text-anchor="start" font-weight="normal" xml:space="preserve"></text>
 </svg>

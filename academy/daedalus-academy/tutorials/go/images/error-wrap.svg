@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="640" height="200" viewBox="0 0 640 200">
   <rect x="0" y="0" width="640" height="200" rx="14" fill="#0b1120"/>
-  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold">Wrapping errors with %w</text>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold" xml:space="preserve">Wrapping errors with %w</text>
   <rect x="20" y="70" width="600" height="100" rx="6" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="36" y="92" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="start" font-weight="normal">loadProfile: "load profile 7: …"</text>
+  <text x="36" y="92" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="start" font-weight="normal" xml:space="preserve">loadProfile: "load profile 7: …"</text>
   <rect x="60" y="104" width="520" height="56" rx="6" fill="#151f33" stroke="#4f9bd9" stroke-width="1.5"/>
-  <text x="76" y="124" font-family="JetBrains Mono" font-size="11" fill="#4f9bd9" text-anchor="start" font-weight="normal">wraps</text>
+  <text x="76" y="124" font-family="JetBrains Mono" font-size="11" fill="#4f9bd9" text-anchor="start" font-weight="normal" xml:space="preserve">wraps</text>
   <rect x="150" y="114" width="200" height="36" rx="6" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
-  <text x="250.0" y="136.55" font-family="JetBrains Mono" font-size="13" fill="#e8b04b" text-anchor="middle" font-weight="normal">ErrNotFound</text>
-  <text x="370" y="137" font-family="JetBrains Mono" font-size="11" fill="#3fb68b" text-anchor="start" font-weight="normal">errors.Is finds it inside</text>
-  <text x="20" y="190" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal">each layer adds context but keeps the original error</text>
+  <text x="250.0" y="136.55" font-family="JetBrains Mono" font-size="13" fill="#e8b04b" text-anchor="middle" font-weight="normal" xml:space="preserve">ErrNotFound</text>
+  <text x="370" y="137" font-family="JetBrains Mono" font-size="11" fill="#3fb68b" text-anchor="start" font-weight="normal" xml:space="preserve">errors.Is finds it inside</text>
+  <text x="20" y="190" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">each layer adds context but keeps the original error</text>
 </svg>

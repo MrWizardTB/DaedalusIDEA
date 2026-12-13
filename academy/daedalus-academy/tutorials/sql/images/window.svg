@@ -1,57 +1,57 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="660" height="240" viewBox="0 0 660 240">
   <rect x="0" y="0" width="660" height="240" rx="14" fill="#0b1120"/>
-  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold">sum(amount) OVER (PARTITION BY region)</text>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold" xml:space="preserve">sum(amount) OVER (PARTITION BY region)</text>
   <rect x="30" y="52" width="90" height="30" rx="0" fill="#1f2b45" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="75.0" y="71.2" font-family="JetBrains Mono" font-size="12" fill="#e8b04b" text-anchor="middle" font-weight="normal">rep</text>
+  <text x="75.0" y="71.2" font-family="JetBrains Mono" font-size="12" fill="#e8b04b" text-anchor="middle" font-weight="normal" xml:space="preserve">rep</text>
   <rect x="120" y="52" width="90" height="30" rx="0" fill="#1f2b45" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="165.0" y="71.2" font-family="JetBrains Mono" font-size="12" fill="#e8b04b" text-anchor="middle" font-weight="normal">region</text>
+  <text x="165.0" y="71.2" font-family="JetBrains Mono" font-size="12" fill="#e8b04b" text-anchor="middle" font-weight="normal" xml:space="preserve">region</text>
   <rect x="210" y="52" width="90" height="30" rx="0" fill="#1f2b45" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="255.0" y="71.2" font-family="JetBrains Mono" font-size="12" fill="#e8b04b" text-anchor="middle" font-weight="normal">amount</text>
+  <text x="255.0" y="71.2" font-family="JetBrains Mono" font-size="12" fill="#e8b04b" text-anchor="middle" font-weight="normal" xml:space="preserve">amount</text>
   <rect x="300" y="52" width="140" height="30" rx="0" fill="#1f2b45" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="370.0" y="71.2" font-family="JetBrains Mono" font-size="12" fill="#e8b04b" text-anchor="middle" font-weight="normal">region_total</text>
+  <text x="370.0" y="71.2" font-family="JetBrains Mono" font-size="12" fill="#e8b04b" text-anchor="middle" font-weight="normal" xml:space="preserve">region_total</text>
   <rect x="30" y="82" width="90" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="75.0" y="100.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">Ada</text>
+  <text x="75.0" y="100.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">Ada</text>
   <rect x="120" y="82" width="90" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="165.0" y="100.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">North</text>
+  <text x="165.0" y="100.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">North</text>
   <rect x="210" y="82" width="90" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="255.0" y="100.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">800</text>
+  <text x="255.0" y="100.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">800</text>
   <rect x="300" y="82" width="140" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="370.0" y="100.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">2100</text>
+  <text x="370.0" y="100.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">2100</text>
   <rect x="30" y="110" width="90" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="75.0" y="128.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">Alan</text>
+  <text x="75.0" y="128.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">Alan</text>
   <rect x="120" y="110" width="90" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="165.0" y="128.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">North</text>
+  <text x="165.0" y="128.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">North</text>
   <rect x="210" y="110" width="90" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="255.0" y="128.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">650</text>
+  <text x="255.0" y="128.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">650</text>
   <rect x="300" y="110" width="140" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="370.0" y="128.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">2100</text>
+  <text x="370.0" y="128.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">2100</text>
   <rect x="30" y="138" width="90" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="75.0" y="156.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">Bea</text>
+  <text x="75.0" y="156.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">Bea</text>
   <rect x="120" y="138" width="90" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="165.0" y="156.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">North</text>
+  <text x="165.0" y="156.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">North</text>
   <rect x="210" y="138" width="90" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="255.0" y="156.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">650</text>
+  <text x="255.0" y="156.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">650</text>
   <rect x="300" y="138" width="140" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="370.0" y="156.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">2100</text>
+  <text x="370.0" y="156.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">2100</text>
   <rect x="30" y="166" width="90" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="75.0" y="184.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">Grace</text>
+  <text x="75.0" y="184.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">Grace</text>
   <rect x="120" y="166" width="90" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="165.0" y="184.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">South</text>
+  <text x="165.0" y="184.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">South</text>
   <rect x="210" y="166" width="90" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="255.0" y="184.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">900</text>
+  <text x="255.0" y="184.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">900</text>
   <rect x="300" y="166" width="140" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="370.0" y="184.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">1250</text>
+  <text x="370.0" y="184.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">1250</text>
   <rect x="30" y="194" width="90" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="75.0" y="212.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">Linus</text>
+  <text x="75.0" y="212.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">Linus</text>
   <rect x="120" y="194" width="90" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="165.0" y="212.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">South</text>
+  <text x="165.0" y="212.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">South</text>
   <rect x="210" y="194" width="90" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="255.0" y="212.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">350</text>
+  <text x="255.0" y="212.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">350</text>
   <rect x="300" y="194" width="140" height="28" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="370.0" y="212.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">1250</text>
+  <text x="370.0" y="212.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">1250</text>
   <rect x="30" y="82" width="410" height="84" rx="0" fill="none" stroke="#4f9bd9" stroke-width="1.5"/>
   <rect x="30" y="166" width="410" height="56" rx="0" fill="none" stroke="#3fb68b" stroke-width="1.5"/>
-  <text x="460" y="124" font-family="JetBrains Mono" font-size="11" fill="#4f9bd9" text-anchor="start" font-weight="normal">North window</text>
-  <text x="460" y="196" font-family="JetBrains Mono" font-size="11" fill="#3fb68b" text-anchor="start" font-weight="normal">South window</text>
-  <text x="460" y="70" font-family="JetBrains Mono" font-size="11" fill="#e8b04b" text-anchor="start" font-weight="normal">every row kept</text>
+  <text x="460" y="124" font-family="JetBrains Mono" font-size="11" fill="#4f9bd9" text-anchor="start" font-weight="normal" xml:space="preserve">North window</text>
+  <text x="460" y="196" font-family="JetBrains Mono" font-size="11" fill="#3fb68b" text-anchor="start" font-weight="normal" xml:space="preserve">South window</text>
+  <text x="460" y="70" font-family="JetBrains Mono" font-size="11" fill="#e8b04b" text-anchor="start" font-weight="normal" xml:space="preserve">every row kept</text>
 </svg>

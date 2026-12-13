@@ -1,22 +1,22 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="680" height="150" viewBox="0 0 680 150">
   <rect x="0" y="0" width="680" height="150" rx="14" fill="#0b1120"/>
-  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold">From source to program</text>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold" xml:space="preserve">From source to program</text>
   <rect x="20" y="60" width="130" height="58" rx="6" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
-  <text x="85.0" y="86.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">hello.c</text>
-  <text x="85.0" y="103.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal">your source</text>
+  <text x="85.0" y="86.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">hello.c</text>
+  <text x="85.0" y="103.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">your source</text>
   <rect x="190" y="60" width="130" height="58" rx="6" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="255.0" y="86.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">preprocess</text>
-  <text x="255.0" y="103.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal">#include, #define</text>
+  <text x="255.0" y="86.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">preprocess</text>
+  <text x="255.0" y="103.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">#include, #define</text>
   <path d="M152,89 L186,89" fill="none" stroke="#e8b04b" stroke-width="2"/>
   <path d="M186,89 L177.9,92.9 L177.9,85.1 Z" fill="#e8b04b"/>
   <rect x="360" y="60" width="130" height="58" rx="6" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="425.0" y="86.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">compile</text>
-  <text x="425.0" y="103.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal">to machine code</text>
+  <text x="425.0" y="86.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">compile</text>
+  <text x="425.0" y="103.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">to machine code</text>
   <path d="M322,89 L356,89" fill="none" stroke="#e8b04b" stroke-width="2"/>
   <path d="M356,89 L347.9,92.9 L347.9,85.1 Z" fill="#e8b04b"/>
   <rect x="530" y="60" width="130" height="58" rx="6" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
-  <text x="595.0" y="86.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">./hello</text>
-  <text x="595.0" y="103.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal">the program</text>
+  <text x="567.7 575.5 583.3 591.1 598.9 606.7 614.5" y="86.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="start" font-weight="normal" xml:space="preserve">./hello</text>
+  <text x="595.0" y="103.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">the program</text>
   <path d="M492,89 L526,89" fill="none" stroke="#e8b04b" stroke-width="2"/>
   <path d="M526,89 L517.9,92.9 L517.9,85.1 Z" fill="#e8b04b"/>
 </svg>

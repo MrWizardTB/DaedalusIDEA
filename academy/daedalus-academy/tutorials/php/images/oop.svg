@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="230" viewBox="0 0 640 230">
+  <rect x="0" y="0" width="640" height="230" rx="14" fill="#0b1120"/>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold" xml:space="preserve">extends, implements, use</text>
+  <rect x="240" y="46" width="160" height="40" rx="6" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
+  <text x="320.0" y="70.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">Animal</text>
+  <rect x="240" y="150" width="160" height="40" rx="6" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="320.0" y="174.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">Dog</text>
+  <path d="M320,148 L320,90" fill="none" stroke="#ece6d8" stroke-width="2"/>
+  <path d="M320,90 L323.9,98.1 L316.1,98.1 Z" fill="#ece6d8"/>
+  <text x="330" y="124" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">extends</text>
+  <rect x="30" y="150" width="150" height="40" rx="6" fill="#151f33" stroke="#4f9bd9" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <text x="105.0" y="174.55" font-family="JetBrains Mono" font-size="13" fill="#4f9bd9" text-anchor="middle" font-weight="normal" xml:space="preserve">Shape</text>
+  <path d="M238,170 L184,170" fill="none" stroke="#4f9bd9" stroke-width="2" stroke-dasharray="5 4"/>
+  <path d="M184,170 L192.1,166.1 L192.1,173.9 Z" fill="#4f9bd9"/>
+  <text x="186" y="208" font-family="JetBrains Mono" font-size="11" fill="#4f9bd9" text-anchor="middle" font-weight="normal" xml:space="preserve">implements (a promise)</text>
+  <rect x="470" y="150" width="150" height="40" rx="6" fill="#151f33" stroke="#3fb68b" stroke-width="1.5"/>
+  <text x="545.0" y="174.55" font-family="JetBrains Mono" font-size="13" fill="#3fb68b" text-anchor="middle" font-weight="normal" xml:space="preserve">Timestamps</text>
+  <path d="M468,170 L404,170" fill="none" stroke="#3fb68b" stroke-width="2"/>
+  <path d="M404,170 L412.1,166.1 L412.1,173.9 Z" fill="#3fb68b"/>
+  <text x="520" y="208" font-family="JetBrains Mono" font-size="11" fill="#3fb68b" text-anchor="middle" font-weight="normal" xml:space="preserve">use (copies methods in)</text>
+</svg>

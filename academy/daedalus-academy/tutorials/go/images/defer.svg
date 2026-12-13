@@ -1,15 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="560" height="230" viewBox="0 0 560 230">
   <rect x="0" y="0" width="560" height="230" rx="14" fill="#0b1120"/>
-  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold">defer: last in, first out</text>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold" xml:space="preserve">defer: last in, first out</text>
   <rect x="60" y="56" width="180" height="40" rx="6" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
-  <text x="150.0" y="80.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">deferred 3</text>
+  <text x="150.0" y="80.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">deferred 3</text>
   <rect x="60" y="104" width="180" height="40" rx="6" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="150.0" y="128.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">deferred 2</text>
+  <text x="150.0" y="128.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">deferred 2</text>
   <rect x="60" y="152" width="180" height="40" rx="6" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="150.0" y="176.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">deferred 1</text>
-  <text x="60" y="214" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal">pushed 1, 2, 3</text>
+  <text x="150.0" y="176.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">deferred 1</text>
+  <text x="60" y="214" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">pushed 1, 2, 3</text>
   <path d="M300,76 L300,180" fill="none" stroke="#3fb68b" stroke-width="2"/>
   <path d="M300,180 L296.1,171.9 L303.9,171.9 Z" fill="#3fb68b"/>
-  <text x="320" y="110" font-family="JetBrains Mono" font-size="12" fill="#3fb68b" text-anchor="start" font-weight="normal">run on return:</text>
-  <text x="320" y="130" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="start" font-weight="normal">3, then 2, then 1</text>
+  <text x="320" y="110" font-family="JetBrains Mono" font-size="12" fill="#3fb68b" text-anchor="start" font-weight="normal" xml:space="preserve">run on return:</text>
+  <text x="320" y="130" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="start" font-weight="normal" xml:space="preserve">3, then 2, then 1</text>
 </svg>

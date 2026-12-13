@@ -1,20 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="640" height="230" viewBox="0 0 640 230">
   <rect x="0" y="0" width="640" height="230" rx="14" fill="#0b1120"/>
-  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold">Virtual dispatch</text>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold" xml:space="preserve">Virtual dispatch</text>
   <rect x="30" y="90" width="130" height="40" rx="6" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
-  <text x="95.0" y="114.55" font-family="JetBrains Mono" font-size="13" fill="#e8b04b" text-anchor="middle" font-weight="normal">Shape* s</text>
+  <text x="95.0" y="114.55" font-family="JetBrains Mono" font-size="13" fill="#e8b04b" text-anchor="middle" font-weight="normal" xml:space="preserve">Shape* s</text>
   <rect x="230" y="60" width="160" height="100" rx="6" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
-  <text x="246" y="82" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="start" font-weight="normal">Circle object</text>
+  <text x="246" y="82" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="start" font-weight="normal" xml:space="preserve">Circle object</text>
   <rect x="246" y="96" width="128" height="26" rx="0" fill="#151f33" stroke="#4f9bd9" stroke-width="1.5"/>
-  <text x="310.0" y="113.2" font-family="JetBrains Mono" font-size="12" fill="#4f9bd9" text-anchor="middle" font-weight="normal">vptr</text>
-  <text x="246" y="146" font-family="JetBrains Mono" font-size="12" fill="#9aa5b1" text-anchor="start" font-weight="normal">r_ = 1.0</text>
+  <text x="310.0" y="113.2" font-family="JetBrains Mono" font-size="12" fill="#4f9bd9" text-anchor="middle" font-weight="normal" xml:space="preserve">vptr</text>
+  <text x="246" y="146" font-family="JetBrains Mono" font-size="12" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">r_ = 1.0</text>
   <rect x="450" y="60" width="170" height="100" rx="6" fill="#151f33" stroke="#4f9bd9" stroke-width="1.5"/>
-  <text x="466" y="82" font-family="JetBrains Mono" font-size="12" fill="#4f9bd9" text-anchor="start" font-weight="normal">Circle's vtable</text>
-  <text x="466" y="110" font-family="JetBrains Mono" font-size="11" fill="#ece6d8" text-anchor="start" font-weight="normal">area → Circle::area</text>
-  <text x="466" y="132" font-family="JetBrains Mono" font-size="11" fill="#ece6d8" text-anchor="start" font-weight="normal">name → Circle::name</text>
+  <text x="466" y="82" font-family="JetBrains Mono" font-size="12" fill="#4f9bd9" text-anchor="start" font-weight="normal" xml:space="preserve">Circle's vtable</text>
+  <text x="466.0 472.6 479.2 485.8 492.4 499.0 505.6 512.2 518.8 525.4 532.0 538.6 545.2 551.8 558.4 565.0 571.6 578.2 584.8" y="110" font-family="JetBrains Mono" font-size="11" fill="#ece6d8" text-anchor="start" font-weight="normal" xml:space="preserve">area → Circle::area</text>
+  <text x="466.0 472.6 479.2 485.8 492.4 499.0 505.6 512.2 518.8 525.4 532.0 538.6 545.2 551.8 558.4 565.0 571.6 578.2 584.8" y="132" font-family="JetBrains Mono" font-size="11" fill="#ece6d8" text-anchor="start" font-weight="normal" xml:space="preserve">name → Circle::name</text>
   <path d="M162,110 L226,110" fill="none" stroke="#e8b04b" stroke-width="2"/>
   <path d="M226,110 L217.9,113.9 L217.9,106.1 Z" fill="#e8b04b"/>
   <path d="M376,109 L446,100" fill="none" stroke="#4f9bd9" stroke-width="2"/>
   <path d="M446,100 L438.5,104.9 L437.5,97.2 Z" fill="#4f9bd9"/>
-  <text x="30" y="205" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal">s-&gt;area() looks up the real object's function at run time</text>
+  <text x="30.0 36.6 43.2 49.8 56.4 63.0 69.6 76.2 82.8 89.4 96.0 102.6 109.2 115.8 122.4 129.0 135.6 142.2 148.8 155.4 162.0 168.6 175.2 181.8 188.4 195.0 201.6 208.2 214.8 221.4 228.0 234.6 241.2 247.8 254.4 261.0 267.6 274.2 280.8 287.4 294.0 300.6 307.2 313.8 320.4 327.0 333.6 340.2 346.8 353.4 360.0 366.6 373.2 379.8 386.4 393.0 399.6" y="205" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">s-&gt;area() looks up the real object's function at run time</text>
 </svg>
