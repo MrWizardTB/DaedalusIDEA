@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="200" viewBox="0 0 680 200">
+  <rect x="0" y="0" width="680" height="200" rx="14" fill="#0b1120"/>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold" xml:space="preserve">sort | uniq -c | sort -rn</text>
+  <rect x="20" y="74" width="135" height="54" rx="6" fill="#151f33" stroke="#4f9bd9" stroke-width="1.5"/>
+  <text x="87.5" y="98.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">sort</text>
+  <text x="87.5" y="115.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">group lines</text>
+  <rect x="185" y="74" width="135" height="54" rx="6" fill="#151f33" stroke="#3fb68b" stroke-width="1.5"/>
+  <text x="252.5" y="98.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">uniq -c</text>
+  <text x="252.5" y="115.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">count runs</text>
+  <path d="M157,101 L182,101" fill="none" stroke="#e8b04b" stroke-width="2"/>
+  <path d="M182,101 L173.9,104.9 L173.9,97.1 Z" fill="#e8b04b"/>
+  <text x="169.5" y="95.0" font-family="JetBrains Mono" font-size="11" fill="#e8b04b" text-anchor="middle" font-weight="normal" xml:space="preserve">|</text>
+  <rect x="350" y="74" width="135" height="54" rx="6" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
+  <text x="417.5" y="98.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">sort -rn</text>
+  <text x="417.5" y="115.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">biggest first</text>
+  <path d="M322,101 L347,101" fill="none" stroke="#e8b04b" stroke-width="2"/>
+  <path d="M347,101 L338.9,104.9 L338.9,97.1 Z" fill="#e8b04b"/>
+  <text x="334.5" y="95.0" font-family="JetBrains Mono" font-size="11" fill="#e8b04b" text-anchor="middle" font-weight="normal" xml:space="preserve">|</text>
+  <rect x="515" y="74" width="135" height="54" rx="6" fill="#151f33" stroke="#ece6d8" stroke-width="1.5"/>
+  <text x="582.5" y="98.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">head -2</text>
+  <text x="582.5" y="115.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">top two</text>
+  <path d="M487,101 L512,101" fill="none" stroke="#e8b04b" stroke-width="2"/>
+  <path d="M512,101 L503.9,104.9 L503.9,97.1 Z" fill="#e8b04b"/>
+  <text x="499.5" y="95.0" font-family="JetBrains Mono" font-size="11" fill="#e8b04b" text-anchor="middle" font-weight="normal" xml:space="preserve">|</text>
+  <text x="20" y="170" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">each | connects one program's output to the next one's input</text>
+</svg>

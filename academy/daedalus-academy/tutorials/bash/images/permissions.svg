@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="230" viewBox="0 0 640 230">
+  <rect x="0" y="0" width="640" height="230" rx="14" fill="#0b1120"/>
+  <text x="20.0 28.4 36.8 45.2 53.6 62.0 70.4 78.8 87.2 95.6 104.0 112.4 120.8 129.2 137.6 146.0" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold" xml:space="preserve">-rw-r----- (640)</text>
+  <rect x="40" y="60" width="40" height="40" rx="0" fill="#151f33" stroke="#9aa5b1" stroke-width="1.5"/>
+  <text x="60.0" y="84.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">-</text>
+  <rect x="80" y="60" width="40" height="40" rx="0" fill="#151f33" stroke="#4f9bd9" stroke-width="1.5"/>
+  <text x="100.0" y="84.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">r</text>
+  <rect x="120" y="60" width="40" height="40" rx="0" fill="#151f33" stroke="#4f9bd9" stroke-width="1.5"/>
+  <text x="140.0" y="84.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">w</text>
+  <rect x="160" y="60" width="40" height="40" rx="0" fill="#151f33" stroke="#4f9bd9" stroke-width="1.5"/>
+  <text x="180.0" y="84.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">-</text>
+  <rect x="200" y="60" width="40" height="40" rx="0" fill="#151f33" stroke="#3fb68b" stroke-width="1.5"/>
+  <text x="220.0" y="84.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">r</text>
+  <rect x="240" y="60" width="40" height="40" rx="0" fill="#151f33" stroke="#3fb68b" stroke-width="1.5"/>
+  <text x="260.0" y="84.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">-</text>
+  <rect x="280" y="60" width="40" height="40" rx="0" fill="#151f33" stroke="#3fb68b" stroke-width="1.5"/>
+  <text x="300.0" y="84.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">-</text>
+  <rect x="320" y="60" width="40" height="40" rx="0" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
+  <text x="340.0" y="84.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">-</text>
+  <rect x="360" y="60" width="40" height="40" rx="0" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
+  <text x="380.0" y="84.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">-</text>
+  <rect x="400" y="60" width="40" height="40" rx="0" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
+  <text x="420.0" y="84.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">-</text>
+  <text x="60" y="120" font-family="JetBrains Mono" font-size="10" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">type</text>
+  <text x="140" y="120" font-family="JetBrains Mono" font-size="11" fill="#4f9bd9" text-anchor="middle" font-weight="normal" xml:space="preserve">owner (u)</text>
+  <text x="140" y="140" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">4+2 = 6</text>
+  <text x="260" y="120" font-family="JetBrains Mono" font-size="11" fill="#3fb68b" text-anchor="middle" font-weight="normal" xml:space="preserve">group (g)</text>
+  <text x="260" y="140" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">4 = 4</text>
+  <text x="380" y="120" font-family="JetBrains Mono" font-size="11" fill="#e8b04b" text-anchor="middle" font-weight="normal" xml:space="preserve">others (o)</text>
+  <text x="380" y="140" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">0</text>
+  <text x="40" y="186" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="start" font-weight="normal" xml:space="preserve">r = 4   w = 2   x = 1</text>
+  <text x="40" y="208" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">add them per group to get the octal digit</text>
+</svg>

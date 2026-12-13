@@ -1,0 +1,71 @@
+id = "bash"
+title = "Bash and the Command Line"
+language = "bash"
+category = "Tools"
+level = "Beginner"
+summary = "The Linux and macOS command line: files, pipes, grep, sed and awk, then Bash scripting with variables, conditions, loops, functions and robust scripts."
+
+[[chapter]]
+id = "overview"
+title = "The Shell and Bash"
+section = "Getting Started"
+
+[[chapter]]
+id = "navigation"
+title = "Navigating the File System"
+section = "Getting Started"
+
+[[chapter]]
+id = "files"
+title = "Working with Files"
+section = "Getting Started"
+
+[[chapter]]
+id = "viewing"
+title = "Reading Text Files"
+section = "Text"
+
+[[chapter]]
+id = "redirection"
+title = "Pipes and Redirection"
+section = "Text"
+
+[[chapter]]
+id = "text-tools"
+title = "grep, sed, awk, sort, cut"
+section = "Text"
+
+[[chapter]]
+id = "variables"
+title = "Variables and Quoting"
+section = "Scripting"
+
+[[chapter]]
+id = "conditions"
+title = "Tests and Conditions"
+section = "Scripting"
+
+[[chapter]]
+id = "loops"
+title = "Loops"
+section = "Scripting"
+
+[[chapter]]
+id = "functions"
+title = "Functions, Arguments and Exit Codes"
+section = "Scripting"
+
+[[chapter]]
+id = "arrays"
+title = "Arrays and String Tricks"
+section = "Scripting"
+
+[[chapter]]
+id = "permissions"
+title = "Permissions and Processes"
+section = "System"
+
+[[chapter]]
+id = "scripts"
+title = "Writing Robust Scripts"
+section = "System"

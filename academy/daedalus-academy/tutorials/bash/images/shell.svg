@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="200" viewBox="0 0 660 200">
+  <rect x="0" y="0" width="660" height="200" rx="14" fill="#0b1120"/>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold" xml:space="preserve">How a command runs</text>
+  <rect x="20" y="70" width="140" height="54" rx="6" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="90.0" y="94.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">you type</text>
+  <text x="90.0" y="111.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">ls -l docs</text>
+  <rect x="230" y="70" width="160" height="54" rx="6" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
+  <text x="310.0" y="94.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">bash</text>
+  <text x="310.0" y="111.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">finds + starts ls</text>
+  <rect x="460" y="70" width="180" height="54" rx="6" fill="#151f33" stroke="#4f9bd9" stroke-width="1.5"/>
+  <text x="550.0" y="94.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">the ls program</text>
+  <text x="550.0" y="111.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">reads the folder</text>
+  <path d="M162,97 L226,97" fill="none" stroke="#e8b04b" stroke-width="2"/>
+  <path d="M226,97 L217.9,100.9 L217.9,93.1 Z" fill="#e8b04b"/>
+  <path d="M392,97 L456,97" fill="none" stroke="#4f9bd9" stroke-width="2"/>
+  <path d="M456,97 L447.9,100.9 L447.9,93.1 Z" fill="#4f9bd9"/>
+  <text x="330" y="160" font-family="JetBrains Mono" font-size="11" fill="#3fb68b" text-anchor="middle" font-weight="normal" xml:space="preserve">output comes back to your terminal</text>
+</svg>
