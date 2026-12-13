@@ -73,7 +73,7 @@ async function main() {
   const start = Date.now();
   const [a, b, c] = await Promise.all([wait(30, "a"), wait(30, "b"), wait(30, "c")]);
   const elapsed = Date.now() - start;
-  console.log(a + b + c, elapsed < 80 ? "in parallel" : "in sequence");
+  console.log(a + b + c, elapsed < 90 ? "in parallel" : "in sequence");
 
   const results = await Promise.allSettled([wait(5, "ok"), Promise.reject(new Error("nope"))]);
   console.log(results.map((r) => r.status));
