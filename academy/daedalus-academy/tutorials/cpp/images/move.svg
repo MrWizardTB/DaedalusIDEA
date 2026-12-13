@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="250" viewBox="0 0 640 250">
+  <rect x="0" y="0" width="640" height="250" rx="14" fill="#0b1120"/>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold">Copy vs move</text>
+  <text x="30" y="66" font-family="JetBrains Mono" font-size="12" fill="#e8b04b" text-anchor="start" font-weight="normal">b = a  (copy)</text>
+  <rect x="30" y="76" width="80" height="32" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="70.0" y="96.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">a</text>
+  <rect x="30" y="120" width="80" height="32" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="70.0" y="140.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">b</text>
+  <rect x="200" y="76" width="70" height="32" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="235.0" y="96.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">lots</text>
+  <rect x="270" y="76" width="70" height="32" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="305.0" y="96.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">of</text>
+  <rect x="340" y="76" width="70" height="32" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="375.0" y="96.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">data</text>
+  <rect x="200" y="120" width="70" height="32" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="235.0" y="140.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">lots</text>
+  <rect x="270" y="120" width="70" height="32" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="305.0" y="140.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">of</text>
+  <rect x="340" y="120" width="70" height="32" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="375.0" y="140.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">data</text>
+  <path d="M112,92 L196,92" fill="none" stroke="#e8b04b" stroke-width="2"/>
+  <path d="M196,92 L187.9,95.9 L187.9,88.1 Z" fill="#e8b04b"/>
+  <path d="M112,136 L196,136" fill="none" stroke="#e8b04b" stroke-width="2"/>
+  <path d="M196,136 L187.9,139.9 L187.9,132.1 Z" fill="#e8b04b"/>
+  <text x="430" y="112" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal">two buffers</text>
+  <text x="30" y="186" font-family="JetBrains Mono" font-size="12" fill="#e8b04b" text-anchor="start" font-weight="normal">c = std::move(a)</text>
+  <rect x="30" y="196" width="80" height="32" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="70.0" y="216.55" font-family="JetBrains Mono" font-size="13" fill="#9aa5b1" text-anchor="middle" font-weight="normal">a</text>
+  <rect x="130" y="196" width="80" height="32" rx="0" fill="#151f33" stroke="#3fb68b" stroke-width="1.5"/>
+  <text x="170.0" y="216.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">c</text>
+  <rect x="300" y="196" width="70" height="32" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="335.0" y="216.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">lots</text>
+  <rect x="370" y="196" width="70" height="32" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="405.0" y="216.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">of</text>
+  <rect x="440" y="196" width="70" height="32" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="475.0" y="216.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">data</text>
+  <path d="M212,212 L296,212" fill="none" stroke="#3fb68b" stroke-width="2"/>
+  <path d="M296,212 L287.9,215.9 L287.9,208.1 Z" fill="#3fb68b"/>
+  <text x="520" y="216" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal">a is now empty</text>
+</svg>

@@ -1,0 +1,96 @@
+id = "cpp"
+title = "C++ Tutorial"
+language = "cpp"
+category = "Programming"
+level = "Intermediate"
+summary = "Modern C++ (C++20): the standard library, classes, RAII, smart pointers, move semantics and templates, with diagrams and runnable examples."
+
+[[chapter]]
+id = "overview"
+title = "C++ Overview"
+section = "Getting Started"
+
+[[chapter]]
+id = "basics"
+title = "Program Structure, I/O and Types"
+section = "Getting Started"
+
+[[chapter]]
+id = "control-flow"
+title = "Control Flow"
+section = "Getting Started"
+
+[[chapter]]
+id = "functions"
+title = "Functions and Overloading"
+section = "Functions"
+
+[[chapter]]
+id = "references"
+title = "References and Pointers"
+section = "Functions"
+
+[[chapter]]
+id = "strings"
+title = "std::string"
+section = "The Standard Library"
+
+[[chapter]]
+id = "vectors"
+title = "std::vector and std::array"
+section = "The Standard Library"
+
+[[chapter]]
+id = "maps-sets"
+title = "Maps and Sets"
+section = "The Standard Library"
+
+[[chapter]]
+id = "algorithms"
+title = "Algorithms and Lambdas"
+section = "The Standard Library"
+
+[[chapter]]
+id = "classes"
+title = "Classes"
+section = "Classes"
+
+[[chapter]]
+id = "constructors"
+title = "Constructors, Destructors and RAII"
+section = "Classes"
+
+[[chapter]]
+id = "operators"
+title = "Operator Overloading"
+section = "Classes"
+
+[[chapter]]
+id = "inheritance"
+title = "Inheritance and Virtual Functions"
+section = "Classes"
+
+[[chapter]]
+id = "smart-pointers"
+title = "Smart Pointers"
+section = "Memory"
+
+[[chapter]]
+id = "move"
+title = "Copy and Move"
+section = "Memory"
+
+[[chapter]]
+id = "templates"
+title = "Templates"
+section = "Generic Code"
+
+[[chapter]]
+id = "exceptions"
+title = "Exceptions and std::optional"
+section = "Generic Code"
+
+[[chapter]]
+id = "modern"
+title = "Modern C++ Features"
+section = "Generic Code"

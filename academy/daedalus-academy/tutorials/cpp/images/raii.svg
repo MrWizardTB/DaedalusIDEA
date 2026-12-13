@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="190" viewBox="0 0 640 190">
+  <rect x="0" y="0" width="640" height="190" rx="14" fill="#0b1120"/>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold">RAII: the resource follows its owner</text>
+  <line x1="40" y1="120" x2="600" y2="120" stroke="#2a3854" stroke-width="2"/>
+  <text x="40" y="150" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal">scope begins</text>
+  <text x="600" y="150" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="end" font-weight="normal">scope ends</text>
+  <rect x="110" y="64" width="160" height="40" rx="6" fill="#151f33" stroke="#3fb68b" stroke-width="1.5"/>
+  <text x="190.0" y="88.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">constructor</text>
+  <text x="190" y="58" font-family="JetBrains Mono" font-size="11" fill="#3fb68b" text-anchor="middle" font-weight="normal">acquire (open file)</text>
+  <rect x="400" y="64" width="160" height="40" rx="6" fill="#151f33" stroke="#e86f51" stroke-width="1.5"/>
+  <text x="480.0" y="88.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">destructor</text>
+  <text x="480" y="58" font-family="JetBrains Mono" font-size="11" fill="#e86f51" text-anchor="middle" font-weight="normal">release (close file)</text>
+  <rect x="272" y="110" width="126" height="20" rx="4" fill="#2a5a43" stroke="none" stroke-width="1.5"/>
+  <text x="335" y="175" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal">the file is open exactly while the object exists</text>
+</svg>
