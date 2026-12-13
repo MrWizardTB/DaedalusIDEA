@@ -1,0 +1,101 @@
+id = "go"
+title = "Go Tutorial"
+language = "go"
+category = "Programming"
+level = "Beginner"
+summary = "Go from the first package main to slices, interfaces, errors, goroutines and channels: simple, fast and concurrent, with diagrams and runnable examples."
+
+[[chapter]]
+id = "overview"
+title = "Go Overview"
+section = "Getting Started"
+
+[[chapter]]
+id = "setup"
+title = "Installing and Running Go"
+section = "Getting Started"
+
+[[chapter]]
+id = "syntax"
+title = "Packages and Program Structure"
+section = "Getting Started"
+
+[[chapter]]
+id = "variables"
+title = "Variables, Types and Constants"
+section = "The Basics"
+
+[[chapter]]
+id = "control-flow"
+title = "if, switch and for"
+section = "The Basics"
+
+[[chapter]]
+id = "functions"
+title = "Functions"
+section = "The Basics"
+
+[[chapter]]
+id = "closures"
+title = "Closures and defer"
+section = "The Basics"
+
+[[chapter]]
+id = "arrays-slices"
+title = "Arrays and Slices"
+section = "Data"
+
+[[chapter]]
+id = "maps"
+title = "Maps"
+section = "Data"
+
+[[chapter]]
+id = "strings"
+title = "Strings, Bytes and Runes"
+section = "Data"
+
+[[chapter]]
+id = "pointers"
+title = "Pointers"
+section = "Data"
+
+[[chapter]]
+id = "structs"
+title = "Structs"
+section = "Types"
+
+[[chapter]]
+id = "methods"
+title = "Methods"
+section = "Types"
+
+[[chapter]]
+id = "interfaces"
+title = "Interfaces"
+section = "Types"
+
+[[chapter]]
+id = "errors"
+title = "Errors"
+section = "Types"
+
+[[chapter]]
+id = "generics"
+title = "Generics"
+section = "Types"
+
+[[chapter]]
+id = "goroutines"
+title = "Goroutines and WaitGroups"
+section = "Concurrency"
+
+[[chapter]]
+id = "channels"
+title = "Channels and select"
+section = "Concurrency"
+
+[[chapter]]
+id = "modules"
+title = "Modules, Packages and Testing"
+section = "Going Further"
