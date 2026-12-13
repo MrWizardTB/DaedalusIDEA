@@ -1,0 +1,101 @@
+id = "java"
+title = "Java Tutorial"
+language = "java"
+category = "Programming"
+level = "Beginner"
+summary = "Modern Java (21): types, control flow, classes, interfaces, records, collections and streams, with diagrams and runnable examples on every page."
+
+[[chapter]]
+id = "overview"
+title = "Java Overview"
+section = "Getting Started"
+
+[[chapter]]
+id = "setup"
+title = "Installing and Running Java"
+section = "Getting Started"
+
+[[chapter]]
+id = "syntax"
+title = "Program Structure"
+section = "Getting Started"
+
+[[chapter]]
+id = "variables"
+title = "Variables and Types"
+section = "The Basics"
+
+[[chapter]]
+id = "operators"
+title = "Operators"
+section = "The Basics"
+
+[[chapter]]
+id = "strings"
+title = "Strings"
+section = "The Basics"
+
+[[chapter]]
+id = "conditions"
+title = "if and switch"
+section = "Control Flow"
+
+[[chapter]]
+id = "loops"
+title = "Loops"
+section = "Control Flow"
+
+[[chapter]]
+id = "arrays"
+title = "Arrays"
+section = "Control Flow"
+
+[[chapter]]
+id = "methods"
+title = "Methods"
+section = "Methods"
+
+[[chapter]]
+id = "classes"
+title = "Classes and Objects"
+section = "Object-Oriented Java"
+
+[[chapter]]
+id = "encapsulation"
+title = "Constructors and Encapsulation"
+section = "Object-Oriented Java"
+
+[[chapter]]
+id = "inheritance"
+title = "Inheritance"
+section = "Object-Oriented Java"
+
+[[chapter]]
+id = "interfaces"
+title = "Interfaces and Abstract Classes"
+section = "Object-Oriented Java"
+
+[[chapter]]
+id = "enums-records"
+title = "Enums and Records"
+section = "Object-Oriented Java"
+
+[[chapter]]
+id = "exceptions"
+title = "Exceptions"
+section = "Going Further"
+
+[[chapter]]
+id = "collections"
+title = "Collections: List, Set, Map"
+section = "Going Further"
+
+[[chapter]]
+id = "generics"
+title = "Generics"
+section = "Going Further"
+
+[[chapter]]
+id = "lambdas-streams"
+title = "Lambdas and Streams"
+section = "Going Further"

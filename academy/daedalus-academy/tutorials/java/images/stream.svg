@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="170" viewBox="0 0 680 170">
+  <rect x="0" y="0" width="680" height="170" rx="14" fill="#0b1120"/>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold">nums.stream().filter(n &gt; 6).map(n * 10).sorted().toList()</text>
+  <rect x="20" y="70" width="118" height="56" rx="6" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
+  <text x="79.0" y="95.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">source</text>
+  <text x="79.0" y="112.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal">5 12 7 20 3 18</text>
+  <rect x="152" y="70" width="118" height="56" rx="6" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="211.0" y="95.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">filter</text>
+  <text x="211.0" y="112.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal">12 7 20 18</text>
+  <path d="M140,98 L150,98" fill="none" stroke="#e8b04b" stroke-width="2"/>
+  <path d="M150,98 L141.9,101.9 L141.9,94.1 Z" fill="#e8b04b"/>
+  <rect x="284" y="70" width="118" height="56" rx="6" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="343.0" y="95.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">map</text>
+  <text x="343.0" y="112.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal">120 70 200 180</text>
+  <path d="M272,98 L282,98" fill="none" stroke="#e8b04b" stroke-width="2"/>
+  <path d="M282,98 L273.9,101.9 L273.9,94.1 Z" fill="#e8b04b"/>
+  <rect x="416" y="70" width="118" height="56" rx="6" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="475.0" y="95.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">sorted</text>
+  <text x="475.0" y="112.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal">70 120 180 200</text>
+  <path d="M404,98 L414,98" fill="none" stroke="#e8b04b" stroke-width="2"/>
+  <path d="M414,98 L405.9,101.9 L405.9,94.1 Z" fill="#e8b04b"/>
+  <rect x="548" y="70" width="118" height="56" rx="6" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
+  <text x="607.0" y="95.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal">toList</text>
+  <text x="607.0" y="112.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal">[…]</text>
+  <path d="M536,98 L546,98" fill="none" stroke="#e8b04b" stroke-width="2"/>
+  <path d="M546,98 L537.9,101.9 L537.9,94.1 Z" fill="#e8b04b"/>
+  <text x="20" y="152" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal">nothing runs until the terminal step (toList)</text>
+</svg>

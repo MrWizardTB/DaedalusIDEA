@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="540" height="200" viewBox="0 0 540 200">
+  <rect x="0" y="0" width="540" height="200" rx="14" fill="#0b1120"/>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold">int[][] grid = {{1,2,3},{4,5,6}};</text>
+  <text x="30" y="66" font-family="JetBrains Mono" font-size="12" fill="#e8b04b" text-anchor="start" font-weight="normal">grid</text>
+  <rect x="30" y="76" width="70" height="40" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="65.0" y="100.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">[0]</text>
+  <rect x="30" y="116" width="70" height="40" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="65.0" y="140.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">[1]</text>
+  <rect x="240" y="70" width="56" height="40" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="268.0" y="94.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">1</text>
+  <rect x="296" y="70" width="56" height="40" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="324.0" y="94.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">2</text>
+  <rect x="352" y="70" width="56" height="40" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="380.0" y="94.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">3</text>
+  <rect x="240" y="130" width="56" height="40" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="268.0" y="154.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">4</text>
+  <rect x="296" y="130" width="56" height="40" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="324.0" y="154.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">5</text>
+  <rect x="352" y="130" width="56" height="40" rx="0" fill="#151f33" stroke="#2a3854" stroke-width="1.5"/>
+  <text x="380.0" y="154.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal">6</text>
+  <path d="M102,96 L236,90" fill="none" stroke="#e8b04b" stroke-width="2"/>
+  <path d="M236,90 L228.1,94.3 L227.7,86.5 Z" fill="#e8b04b"/>
+  <path d="M102,136 L236,150" fill="none" stroke="#e8b04b" stroke-width="2"/>
+  <path d="M236,150 L227.5,153.1 L228.3,145.3 Z" fill="#e8b04b"/>
+  <text x="420" y="95" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal">row 0</text>
+  <text x="420" y="155" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal">row 1</text>
+</svg>
