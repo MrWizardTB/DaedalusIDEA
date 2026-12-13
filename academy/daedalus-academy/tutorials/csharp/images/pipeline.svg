@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="200" viewBox="0 0 680 200">
+  <rect x="0" y="0" width="680" height="200" rx="14" fill="#0b1120"/>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold" xml:space="preserve">From C# source to running code</text>
+  <rect x="20" y="70" width="140" height="56" rx="6" fill="#151f33" stroke="#ece6d8" stroke-width="1.5"/>
+  <text x="90.0" y="95.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">Program.cs</text>
+  <text x="90.0" y="112.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">C# source</text>
+  <rect x="185" y="70" width="140" height="56" rx="6" fill="#151f33" stroke="#4f9bd9" stroke-width="1.5"/>
+  <text x="255.0" y="95.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">compiler</text>
+  <text x="255.0" y="112.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">Roslyn</text>
+  <path d="M161,98 L183,98" fill="none" stroke="#2a3854" stroke-width="2"/>
+  <path d="M183,98 L174.9,101.9 L174.9,94.1 Z" fill="#2a3854"/>
+  <rect x="350" y="70" width="140" height="56" rx="6" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
+  <text x="420.0" y="95.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">IL</text>
+  <text x="420.0" y="112.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">in a .dll</text>
+  <path d="M326,98 L348,98" fill="none" stroke="#2a3854" stroke-width="2"/>
+  <path d="M348,98 L339.9,101.9 L339.9,94.1 Z" fill="#2a3854"/>
+  <rect x="515" y="70" width="140" height="56" rx="6" fill="#151f33" stroke="#3fb68b" stroke-width="1.5"/>
+  <text x="585.0" y="95.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">.NET runtime</text>
+  <text x="585.0" y="112.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">JIT → machine code</text>
+  <path d="M491,98 L513,98" fill="none" stroke="#2a3854" stroke-width="2"/>
+  <path d="M513,98 L504.9,101.9 L504.9,94.1 Z" fill="#2a3854"/>
+  <text x="20" y="170" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">the garbage collector frees objects nobody refers to</text>
+</svg>

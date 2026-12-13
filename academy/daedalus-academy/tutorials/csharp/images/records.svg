@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="230" viewBox="0 0 660 230">
+  <rect x="0" y="0" width="660" height="230" rx="14" fill="#0b1120"/>
+  <text x="20.0 28.4 36.8 45.2 53.6 62.0 70.4 78.8 87.2 95.6 104.0 112.4 120.8 129.2 137.6 146.0 154.4 162.8 171.2 179.6 188.0 196.4 204.8 213.2 221.6 230.0 238.4 246.8 255.2" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold" xml:space="preserve">== on a class and on a record</text>
+  <text x="30" y="62" font-family="JetBrains Mono" font-size="12" fill="#4f9bd9" text-anchor="start" font-weight="normal" xml:space="preserve">class</text>
+  <rect x="30" y="76" width="120" height="40" rx="6" fill="#151f33" stroke="#4f9bd9" stroke-width="1.5"/>
+  <text x="90.0" y="99.85" font-family="JetBrains Mono" font-size="11" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">obj1 {3, 4}</text>
+  <rect x="170" y="76" width="120" height="40" rx="6" fill="#151f33" stroke="#4f9bd9" stroke-width="1.5"/>
+  <text x="230.0" y="99.85" font-family="JetBrains Mono" font-size="11" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">obj2 {3, 4}</text>
+  <text x="30" y="150" font-family="JetBrains Mono" font-size="11" fill="#e86f51" text-anchor="start" font-weight="normal" xml:space="preserve">different objects → False</text>
+  <text x="360" y="62" font-family="JetBrains Mono" font-size="12" fill="#3fb68b" text-anchor="start" font-weight="normal" xml:space="preserve">record</text>
+  <rect x="360" y="76" width="120" height="40" rx="6" fill="#151f33" stroke="#3fb68b" stroke-width="1.5"/>
+  <text x="420.0" y="99.85" font-family="JetBrains Mono" font-size="11" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">a (3, 4)</text>
+  <rect x="500" y="76" width="120" height="40" rx="6" fill="#151f33" stroke="#3fb68b" stroke-width="1.5"/>
+  <text x="560.0" y="99.85" font-family="JetBrains Mono" font-size="11" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">b (3, 4)</text>
+  <text x="360" y="150" font-family="JetBrains Mono" font-size="11" fill="#3fb68b" text-anchor="start" font-weight="normal" xml:space="preserve">same data → True</text>
+  <text x="30" y="200" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">records also give ToString, with-copies and deconstruction</text>
+</svg>

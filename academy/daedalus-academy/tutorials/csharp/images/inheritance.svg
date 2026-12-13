@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="620" height="250" viewBox="0 0 620 250">
+  <rect x="0" y="0" width="620" height="250" rx="14" fill="#0b1120"/>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold" xml:space="preserve">Inheritance</text>
+  <rect x="240" y="46" width="140" height="40" rx="6" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
+  <text x="310.0" y="70.55" font-family="JetBrains Mono" font-size="13" fill="#e8b04b" text-anchor="middle" font-weight="normal" xml:space="preserve">Shape</text>
+  <rect x="80" y="130" width="140" height="40" rx="6" fill="#151f33" stroke="#4f9bd9" stroke-width="1.5"/>
+  <text x="150.0" y="154.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">Circle</text>
+  <rect x="400" y="130" width="140" height="40" rx="6" fill="#151f33" stroke="#4f9bd9" stroke-width="1.5"/>
+  <text x="470.0" y="154.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">Rectangle</text>
+  <rect x="400" y="200" width="140" height="40" rx="6" fill="#151f33" stroke="#3fb68b" stroke-width="1.5"/>
+  <text x="470.0" y="224.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">Square</text>
+  <path d="M150,128 L290,90" fill="none" stroke="#2a3854" stroke-width="2"/>
+  <path d="M290,90 L283.2,95.9 L281.2,88.3 Z" fill="#2a3854"/>
+  <path d="M470,128 L330,90" fill="none" stroke="#2a3854" stroke-width="2"/>
+  <path d="M330,90 L338.8,88.3 L336.8,95.9 Z" fill="#2a3854"/>
+  <path d="M470,198 L470,172" fill="none" stroke="#2a3854" stroke-width="2"/>
+  <path d="M470,172 L473.9,180.1 L466.1,180.1 Z" fill="#2a3854"/>
+  <text x="40" y="210" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">arrows point to the base class</text>
+</svg>

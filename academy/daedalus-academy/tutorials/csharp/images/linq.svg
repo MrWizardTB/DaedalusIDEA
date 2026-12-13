@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="200" viewBox="0 0 680 200">
+  <rect x="0" y="0" width="680" height="200" rx="14" fill="#0b1120"/>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold" xml:space="preserve">books.Where(…).OrderBy(…).Select(…)</text>
+  <rect x="20" y="70" width="140" height="54" rx="6" fill="#151f33" stroke="#ece6d8" stroke-width="1.5"/>
+  <text x="90.0" y="94.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">books</text>
+  <text x="90.0" y="111.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">4 items</text>
+  <rect x="185" y="70" width="140" height="54" rx="6" fill="#151f33" stroke="#4f9bd9" stroke-width="1.5"/>
+  <text x="255.0" y="94.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">Where</text>
+  <text x="255.0" y="111.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">Year &gt; 1900</text>
+  <path d="M161,97 L183,97" fill="none" stroke="#2a3854" stroke-width="2"/>
+  <path d="M183,97 L174.9,100.9 L174.9,93.1 Z" fill="#2a3854"/>
+  <rect x="350" y="70" width="140" height="54" rx="6" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
+  <text x="420.0" y="94.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">OrderBy</text>
+  <text x="420.0" y="111.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">Title</text>
+  <path d="M326,97 L348,97" fill="none" stroke="#2a3854" stroke-width="2"/>
+  <path d="M348,97 L339.9,100.9 L339.9,93.1 Z" fill="#2a3854"/>
+  <rect x="515" y="70" width="140" height="54" rx="6" fill="#151f33" stroke="#3fb68b" stroke-width="1.5"/>
+  <text x="585.0" y="94.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">Select</text>
+  <text x="585.0" y="111.0" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="middle" font-weight="normal" xml:space="preserve">text</text>
+  <path d="M491,97 L513,97" fill="none" stroke="#2a3854" stroke-width="2"/>
+  <path d="M513,97 L504.9,100.9 L504.9,93.1 Z" fill="#2a3854"/>
+  <text x="20" y="170" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">nothing runs until the result is enumerated</text>
+</svg>

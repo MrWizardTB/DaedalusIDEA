@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="230" viewBox="0 0 640 230">
+  <rect x="0" y="0" width="640" height="230" rx="14" fill="#0b1120"/>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold" xml:space="preserve">Value types and reference types</text>
+  <text x="30" y="64" font-family="JetBrains Mono" font-size="12" fill="#4f9bd9" text-anchor="start" font-weight="normal" xml:space="preserve">int a = 1; int b = a;</text>
+  <rect x="30" y="80" width="80" height="40" rx="6" fill="#151f33" stroke="#4f9bd9" stroke-width="1.5"/>
+  <text x="70.0" y="104.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">a: 1</text>
+  <rect x="130" y="80" width="80" height="40" rx="6" fill="#151f33" stroke="#4f9bd9" stroke-width="1.5"/>
+  <text x="170.0" y="104.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">b: 1</text>
+  <text x="30" y="144" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">two separate copies</text>
+  <text x="330" y="64" font-family="JetBrains Mono" font-size="12" fill="#e8b04b" text-anchor="start" font-weight="normal" xml:space="preserve">int[] x = …; var y = x;</text>
+  <rect x="330" y="80" width="60" height="40" rx="6" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
+  <text x="360.0" y="104.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">x</text>
+  <rect x="330" y="150" width="60" height="40" rx="6" fill="#151f33" stroke="#e8b04b" stroke-width="1.5"/>
+  <text x="360.0" y="174.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">y</text>
+  <rect x="470" y="110" width="140" height="46" rx="6" fill="#151f33" stroke="#3fb68b" stroke-width="1.5"/>
+  <text x="540.0" y="137.55" font-family="JetBrains Mono" font-size="13" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">{ 99, 2, 3 }</text>
+  <path d="M392,100 L466,126" fill="none" stroke="#e8b04b" stroke-width="2"/>
+  <path d="M466,126 L457.1,127.0 L459.7,119.6 Z" fill="#e8b04b"/>
+  <path d="M392,170 L466,142" fill="none" stroke="#e8b04b" stroke-width="2"/>
+  <path d="M466,142 L459.8,148.5 L457.0,141.2 Z" fill="#e8b04b"/>
+  <text x="470" y="180" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">one object on the heap</text>
+</svg>

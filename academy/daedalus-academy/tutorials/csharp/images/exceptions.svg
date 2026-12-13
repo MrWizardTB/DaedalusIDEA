@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="240" viewBox="0 0 640 240">
+  <rect x="0" y="0" width="640" height="240" rx="14" fill="#0b1120"/>
+  <text x="20" y="30" font-family="JetBrains Mono" font-size="14" fill="#e8b04b" text-anchor="start" font-weight="bold" xml:space="preserve">An exception climbs the call stack</text>
+  <rect x="60" y="50" width="240" height="36" rx="6" fill="#151f33" stroke="#3fb68b" stroke-width="1.5"/>
+  <text x="180.0" y="72.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">Main: try / catch</text>
+  <rect x="60" y="94" width="240" height="36" rx="6" fill="#151f33" stroke="#4f9bd9" stroke-width="1.5"/>
+  <text x="180.0" y="116.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">Checkout()</text>
+  <rect x="60" y="138" width="240" height="36" rx="6" fill="#151f33" stroke="#4f9bd9" stroke-width="1.5"/>
+  <text x="180.0" y="160.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">Charge()</text>
+  <rect x="60" y="182" width="240" height="36" rx="6" fill="#151f33" stroke="#e86f51" stroke-width="1.5"/>
+  <text x="180.0" y="204.2" font-family="JetBrains Mono" font-size="12" fill="#ece6d8" text-anchor="middle" font-weight="normal" xml:space="preserve">throw new …Exception</text>
+  <path d="M330,200 L330,70" fill="none" stroke="#e86f51" stroke-width="2"/>
+  <path d="M330,70 L333.9,78.1 L326.1,78.1 Z" fill="#e86f51"/>
+  <text x="346" y="140" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">unwinds until a</text>
+  <text x="346" y="158" font-family="JetBrains Mono" font-size="11" fill="#9aa5b1" text-anchor="start" font-weight="normal" xml:space="preserve">matching catch</text>
+</svg>

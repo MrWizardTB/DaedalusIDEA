@@ -1,0 +1,76 @@
+id = "csharp"
+title = "C# Tutorial"
+language = "csharp"
+category = "Programming"
+level = "Beginner"
+summary = "Modern C# on .NET: types, strings, control flow, methods, collections, classes, records, null safety, exceptions, LINQ, generics and async code, with diagrams and runnable examples."
+
+[[chapter]]
+id = "overview"
+title = "C# Overview"
+section = "Getting Started"
+
+[[chapter]]
+id = "basics"
+title = "Variables and Types"
+section = "Getting Started"
+
+[[chapter]]
+id = "strings"
+title = "Strings"
+section = "Getting Started"
+
+[[chapter]]
+id = "control-flow"
+title = "Conditions, switch and Loops"
+section = "Getting Started"
+
+[[chapter]]
+id = "methods"
+title = "Methods"
+section = "Getting Started"
+
+[[chapter]]
+id = "collections"
+title = "Arrays, Lists and Dictionaries"
+section = "Core Language"
+
+[[chapter]]
+id = "nullability"
+title = "Null Safety"
+section = "Core Language"
+
+[[chapter]]
+id = "exceptions"
+title = "Exceptions"
+section = "Core Language"
+
+[[chapter]]
+id = "classes"
+title = "Classes and Properties"
+section = "Object-Oriented C#"
+
+[[chapter]]
+id = "inheritance"
+title = "Inheritance and Interfaces"
+section = "Object-Oriented C#"
+
+[[chapter]]
+id = "records"
+title = "Records, Structs and Enums"
+section = "Object-Oriented C#"
+
+[[chapter]]
+id = "linq"
+title = "LINQ"
+section = "Going Further"
+
+[[chapter]]
+id = "generics"
+title = "Generics and Delegates"
+section = "Going Further"
+
+[[chapter]]
+id = "async"
+title = "async and await"
+section = "Going Further"
