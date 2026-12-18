@@ -137,6 +137,9 @@ enum Outcome {
 }
 
 /// Start `cmd` in `dir` (words, no shell, as the Run window does).
+/// Programs that need a running server, cluster or daemon.
+const SERVER_CLIENTS: &[&str] = &["psql", "mysql", "kubectl", "docker", "podman"];
+
 fn run(dir: &Path, cmd: &str, offline: bool) -> Outcome {
     let Ok(words) = split_args(cmd) else {
         return Outcome::Failed(format!("cannot split {cmd:?}"));
@@ -171,6 +174,15 @@ fn run(dir: &Path, cmd: &str, offline: bool) -> Outcome {
         if which(p).is_none() {
             return Outcome::Skipped(format!("{p} not on PATH"));
         }
+    }
+    // Database clients, kubectl and Docker talk to a server, cluster or
+    // daemon: having the program is not enough (CI machines have the
+    // clients but nothing running), so these only run by hand.
+    if let Some(n) = std::iter::once(prog.as_str())
+        .chain(programs.iter().map(String::as_str))
+        .find(|p| SERVER_CLIENTS.contains(p))
+    {
+        return Outcome::Skipped(format!("{n} needs a running server"));
     }
     if offline
         && let Some(n) = words

@@ -243,6 +243,14 @@ impl DaedalusApp {
         {
             self.bus.push(Command::ShowWindow(w));
         }
+        // `DAEDALUS_SHOW_SETTINGS=<page title>`: open Settings on that page.
+        if let Ok(title) = std::env::var("DAEDALUS_SHOW_SETTINGS")
+            && let Some(p) = daedalus_core::settings::SettingsPage::ALL
+                .into_iter()
+                .find(|p| p.title().eq_ignore_ascii_case(&title))
+        {
+            self.bus.push(Command::ShowSettingsPage(p));
+        }
         self
     }
 

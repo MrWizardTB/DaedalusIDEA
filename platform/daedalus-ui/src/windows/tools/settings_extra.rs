@@ -12,8 +12,16 @@ use egui::{Id, RichText, ScrollArea, Ui, vec2};
 use crate::theme;
 use crate::widgets::{self, ButtonKind};
 
+/// A dim explanation that wraps at the page width.
 fn note(ui: &mut Ui, text: &str) {
-    widgets::text(ui, text, theme::ui_font(12.0), theme::text_secondary());
+    ui.add(
+        egui::Label::new(
+            RichText::new(text)
+                .font(theme::ui_font(12.0))
+                .color(theme::text_secondary()),
+        )
+        .wrap(),
+    );
 }
 
 // ---- Language Servers ---------------------------------------------------------
@@ -152,6 +160,8 @@ fn server_row(
     in_use: Option<&str>,
     bus: &mut CommandBus,
 ) {
+    let builtin = s.exe == server_registry::BUILTIN_EXE;
+    // Line 1: choice, status badges and the homepage link on the right.
     ui.horizontal(|ui| {
         if ui.radio(preferred == Some(s.exe), s.name).clicked() {
             bus.push(Command::SetPreferredServer {
@@ -159,7 +169,6 @@ fn server_row(
                 exe: Some(s.exe.to_owned()),
             });
         }
-        let builtin = s.exe == server_registry::BUILTIN_EXE;
         match &s.installed {
             Some(_) if in_use == Some(s.exe) => badge(ui, "in use", theme::success()),
             Some(_) => badge(ui, "installed", theme::text_secondary()),
@@ -173,32 +182,33 @@ fn server_row(
                 "Builds or runs project code, or downloads schemas: starts only when you pick it",
             );
         }
-        // Leave room for the homepage link.
-        let link_w = if s.homepage.is_empty() { 0.0 } else { 70.0 };
-        let room = (ui.available_width() - link_w - 8.0).max(40.0);
-        if let Some(p) = &s.installed {
-            let full = if builtin {
-                "built in".to_owned()
-            } else {
-                daedalus_core::project::tilde(p)
-            };
-            let font = theme::ui_font(12.0);
-            let shown = shorten_path(ui, &full, font.clone(), room);
-            ui.label(RichText::new(shown).font(font).color(theme::text_dim()))
-                .on_hover_text(p.display().to_string());
-        }
         if !s.homepage.is_empty() {
-            ui.hyperlink_to(
-                RichText::new("homepage").font(theme::ui_font(12.0)),
-                s.homepage,
-            )
-            .on_hover_text(if s.on_langserver_org {
-                "Listed on langserver.org"
-            } else {
-                "Project homepage"
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.hyperlink_to(
+                    RichText::new("homepage").font(theme::ui_font(12.0)),
+                    s.homepage,
+                )
+                .on_hover_text(if s.on_langserver_org {
+                    "Listed on langserver.org"
+                } else {
+                    "Project homepage"
+                });
             });
         }
     });
+    // Line 2: where it lives, shortened to the card width (full path on hover).
+    if let Some(p) = s.installed.as_ref().filter(|_| !builtin) {
+        let full = daedalus_core::project::tilde(p);
+        ui.horizontal(|ui| {
+            ui.add_space(24.0);
+            let font = theme::ui_font(12.0);
+            let room = (ui.available_width() - 4.0).max(40.0);
+            let shown = shorten_path(ui, &full, font.clone(), room);
+            ui.label(RichText::new(shown).font(font).color(theme::text_dim()))
+                .on_hover_text(p.display().to_string());
+        });
+    }
+    ui.add_space(2.0);
 }
 
 fn badge(ui: &mut Ui, text: &str, color: egui::Color32) -> egui::Response {

@@ -102,17 +102,20 @@ pub fn show(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
     } else {
         cfg.model.trim()
     };
+    // Model on its own line, the local endpoint under it.
     widgets::text(
         ui,
-        widgets::elide(
-            ui,
-            &format!("{model} · {}", cfg.endpoint),
-            theme::ui_font(12.0),
-            width,
-        ),
-        theme::ui_font(12.0),
+        widgets::elide(ui, model, theme::semibold(12.0), width),
+        theme::semibold(12.0),
+        theme::text_secondary(),
+    );
+    widgets::text(
+        ui,
+        widgets::elide(ui, cfg.endpoint.trim(), theme::ui_font(11.0), width),
+        theme::ui_font(11.0),
         theme::text_dim(),
     );
+    ui.add_space(4.0);
 
     let mut prompt = ai.prompt.clone();
     let edit = ui.add_sized(
@@ -127,23 +130,46 @@ pub fn show(ui: &mut Ui, state: &AppState, bus: &mut CommandBus) {
     let send_key =
         edit.has_focus() && ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Enter));
     let running = ai.running.is_some();
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
-        ui.add_enabled_ui(!running, |ui| {
-            if widgets::button(ui, ButtonKind::Accent, "Ask").clicked() || (send_key && !running) {
-                act(bus, AiAction::Ask);
+    // Ask fills the row; the two Explain buttons share the next one, or
+    // stack when the tool window is too narrow for both labels.
+    ui.add_enabled_ui(!running, |ui| {
+        if widgets::button_sized(ui, ButtonKind::Accent, "Ask", Some(width), 30.0).clicked()
+            || (send_key && !running)
+        {
+            act(bus, AiAction::Ask);
+        }
+        let gap = 6.0;
+        let explain = [
+            ("Explain Selection", AiAction::ExplainSelection),
+            ("Explain Error", AiAction::ExplainError),
+        ];
+        if width >= 250.0 {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = gap;
+                let half = (width - gap) / 2.0;
+                for (label, action) in explain {
+                    if widgets::button_sized(ui, ButtonKind::Secondary, label, Some(half), 30.0)
+                        .clicked()
+                    {
+                        act(bus, action);
+                    }
+                }
+            });
+        } else {
+            for (label, action) in explain {
+                if widgets::button_sized(ui, ButtonKind::Secondary, label, Some(width), 30.0)
+                    .clicked()
+                {
+                    act(bus, action);
+                }
             }
-            if widgets::button(ui, ButtonKind::Secondary, "Explain Selection").clicked() {
-                act(bus, AiAction::ExplainSelection);
-            }
-            if widgets::button(ui, ButtonKind::Secondary, "Explain Error").clicked() {
-                act(bus, AiAction::ExplainError);
-            }
-        });
-        if running && widgets::button(ui, ButtonKind::Secondary, "Cancel").clicked() {
-            act(bus, AiAction::Cancel);
         }
     });
+    if running
+        && widgets::button_sized(ui, ButtonKind::Secondary, "Cancel", Some(width), 30.0).clicked()
+    {
+        act(bus, AiAction::Cancel);
+    }
     if widgets::checkbox(
         ui,
         ai.include_context,
