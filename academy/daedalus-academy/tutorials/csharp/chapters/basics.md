@@ -10,12 +10,14 @@ char grade = 'A';
 string name = "Ada";
 
 Console.WriteLine($"{name} {age} {active} {grade}");
+Console.WriteLine($"{price} {balance}");
 Console.WriteLine(population);
 Console.WriteLine(int.MaxValue);
 ```
 
 ```output
 Ada 36 True A
+9.5 1234.50
 8100000000
 2147483647
 ```
